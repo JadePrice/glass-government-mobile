@@ -9,6 +9,7 @@ The emulator does not replace a real iPhone. It cannot check VoiceOver, iOS spee
 - The **debug APK** from CI (`glass-government-mobile-android-debug` artifact) has no JavaScript inside it. It loads the app's code from a Metro dev server.
 - `up` starts Metro from this checkout and forwards it into the emulator (`adb reverse tcp:8081`), so **the emulator runs whatever commit the checkout is on**. You only reinstall the APK when native code changes (new or upgraded native modules, `app.json` plugin changes).
 - Metro runs in CI mode and does not watch files. After pushing new commits to the build host, run `restart-metro`.
+- To test a **numbered release** exactly as testers get it, install its signed APK instead (`install glass-government-X.Y.Z.apk`). It has the JS bundle inside and ignores Metro. Its signature differs from the debug build's, so uninstall first when switching between them (`tools/android-emulator.sh adb uninstall org.glassgovernment.mobile`, which clears the app's data). `up` still works; Metro then simply goes unused.
 
 ## Requirements
 

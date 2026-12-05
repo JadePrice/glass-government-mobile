@@ -1,5 +1,6 @@
 import React from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { appVersionLabel } from "../src/appInfo";
 import { openRoute } from "../src/reader/nav";
 import {
   minTouchTargetStyle,
@@ -115,6 +116,10 @@ export default function SettingsScreen() {
       >
         <Text style={[styles.chipText, { color: colors.ink, fontFamily: fontFamilies.display }]}>Run the self-test</Text>
       </Pressable>
+
+      <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+        {`Version ${appVersionLabel() ?? "unknown"}`}
+      </Text>
     </ScrollView>
   );
 }

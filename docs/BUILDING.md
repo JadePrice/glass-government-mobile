@@ -56,7 +56,7 @@ CI=1 npx expo prebuild --platform android --clean
 cd android && ./gradlew assembleDebug --no-daemon
 ```
 
-A clean first build took about 27 minutes. The **debug** APK needs a running Metro dev server; it is not usable on its own. For an APK you can install and open with no computer attached, build release instead (`./gradlew assembleRelease --no-daemon`), with a signing config set up first.
+A clean first build took about 27 minutes. The **debug** APK needs a running Metro dev server; it is not usable on its own. For an APK you can install and open with no computer attached, use a numbered release: its APK is built and signed by `.github/workflows/release.yml` ([RELEASING.md](./RELEASING.md)).
 
 ### On a shared build host
 
@@ -86,6 +86,8 @@ A clean first build took about 27 minutes. The **debug** APK needs a running Met
 The build host can run the debug APK in a headless Android emulator, with Metro serving this checkout: [ANDROID_EMULATOR.md](./ANDROID_EMULATOR.md). `tools/android-emulator.sh selftest` runs the in-app self-test from the command line.
 
 ## iOS
+
+Testers should install a numbered release (GitHub Releases, see [RELEASING.md](./RELEASING.md)); the steps below apply to its `glass-government-X.Y.Z-unsigned.ipa` the same way.
 
 No Mac build is set up (no Xcode installed for this project). The CI job `ios-unsigned-device-ipa` (on `macos-26` with Xcode 26, which SDK 58 needs for Swift 6.2; or by `workflow_dispatch`) builds `GlassGovernment-unsigned.ipa`, a Release ARM64 build with the JS bundle embedded. To install it on an iPhone:
 

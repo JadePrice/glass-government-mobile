@@ -6,18 +6,9 @@ import { defaultFileStore } from "../src/data/files";
 import { STATIC_JURISDICTIONS_URL, STATIC_MEETINGS_URL } from "../src/data/legisSync";
 import { MANIFEST_URL } from "../src/data/roomSync";
 import { sha256Text } from "../src/data/textHash";
+import { appVersionLabel } from "../src/appInfo";
 import { formatReport, runSelfTest, type CheckResult, type SelfTestDeps } from "../src/selftest/selfTest";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../src/theme/ThemeContext";
-
-function appVersion(): string | undefined {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const mod = require("expo-constants") as { default?: { expoConfig?: { version?: string } } };
-    return mod?.default?.expoConfig?.version;
-  } catch {
-    return undefined;
-  }
-}
 
 const deviceDeps: SelfTestDeps = {
   fetchImpl: (...args) => fetch(...args),
@@ -110,7 +101,7 @@ export default function SelfTestScreen({ deps = deviceDeps }: { deps?: SelfTestD
         {button(
           "Share report",
           "Share the self-test report",
-          () => void Share.share({ message: formatReport(results, { appVersion: appVersion() }) }),
+          () => void Share.share({ message: formatReport(results, { appVersion: appVersionLabel() }) }),
           !finished || results.length === 0,
         )}
       </View>
