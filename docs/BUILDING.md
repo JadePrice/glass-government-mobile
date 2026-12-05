@@ -82,7 +82,7 @@ A clean first build took about 27 minutes. The **debug** APK needs a running Met
 
 ## iOS
 
-No Mac build is set up (no Xcode installed for this project). The CI job `ios-unsigned-device-ipa` (on `macos-15`, or by `workflow_dispatch`) builds `GlassGovernment-unsigned.ipa`, a Release ARM64 build with the JS bundle embedded. To install it on an iPhone:
+No Mac build is set up (no Xcode installed for this project). The CI job `ios-unsigned-device-ipa` (on `macos-26` with Xcode 26, which SDK 58 needs for Swift 6.2; or by `workflow_dispatch`) builds `GlassGovernment-unsigned.ipa`, a Release ARM64 build with the JS bundle embedded. To install it on an iPhone:
 
 1. Download the `glass-government-mobile-ios-unsigned-ipa` artifact.
 2. On the phone: **Settings → Privacy & Security → Developer Mode**.
