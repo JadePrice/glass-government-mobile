@@ -7,11 +7,6 @@
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#f7f5f0"
-    },
     "platforms": [
       "ios",
       "android"
@@ -42,6 +37,15 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#f7f5f0",
+          "imageWidth": 200
+        }
+      ],
       "expo-sqlite",
       [
         "expo-font",

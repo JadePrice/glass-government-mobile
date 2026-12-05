@@ -118,7 +118,7 @@ export function rowToStoredRecord(row: RawRecordRow): StoredRecord {
 
 async function defaultDeleteFile(path: string): Promise<void> {
   try {
-    const FileSystem = await import("expo-file-system");
+    const FileSystem = await import("expo-file-system/legacy");
     await FileSystem.deleteAsync(path, { idempotent: true });
   } catch {
     // Ignore when running outside Expo runtime without injected deleteFile.

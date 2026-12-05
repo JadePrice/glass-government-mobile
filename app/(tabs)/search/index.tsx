@@ -395,7 +395,7 @@ export default function SearchScreen() {
                 subject="Search results"
                 reason={`No offline records or meetings matched "${query.trim()}".`}
               />
-            ) : null
+            ) : undefined
           }
         />
       )}

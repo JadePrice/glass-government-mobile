@@ -37,7 +37,7 @@ function enqueueDownload<T>(task: () => Promise<T>): Promise<T> {
 
 async function getRecordsDir(): Promise<string> {
   try {
-    const FileSystem = await import("expo-file-system");
+    const FileSystem = await import("expo-file-system/legacy");
     const base = FileSystem.documentDirectory ?? "file:///documents/";
     return `${base}gg-records/`;
   } catch {
@@ -46,7 +46,7 @@ async function getRecordsDir(): Promise<string> {
 }
 
 async function defaultDownloadFile(url: string, dest: string): Promise<string> {
-  const FileSystem = await import("expo-file-system");
+  const FileSystem = await import("expo-file-system/legacy");
   const dir = dest.slice(0, dest.lastIndexOf("/") + 1);
   if (dir) {
     await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
@@ -65,7 +65,7 @@ async function defaultHashFile(uri: string): Promise<string> {
 
 async function defaultDeleteFile(uri: string): Promise<void> {
   try {
-    const FileSystem = await import("expo-file-system");
+    const FileSystem = await import("expo-file-system/legacy");
     await FileSystem.deleteAsync(uri, { idempotent: true });
   } catch {
     // Ignore when running outside Expo runtime without injected deleteFile.

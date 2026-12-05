@@ -475,7 +475,7 @@ export default function LibraryScreen() {
                   ))}
                 </ScrollView>
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <View style={styles.emptyWrap}>

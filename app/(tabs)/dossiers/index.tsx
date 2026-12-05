@@ -217,7 +217,7 @@ export default function DossiersScreen() {
 
       try {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const FileSystem = require("expo-file-system") as typeof import("expo-file-system");
+        const FileSystem = require("expo-file-system/legacy") as typeof import("expo-file-system/legacy");
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const Sharing = require("expo-sharing") as typeof import("expo-sharing");
         if (
@@ -248,7 +248,7 @@ export default function DossiersScreen() {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const DocumentPicker = require("expo-document-picker") as typeof import("expo-document-picker");
       // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const FileSystem = require("expo-file-system") as typeof import("expo-file-system");
+      const FileSystem = require("expo-file-system/legacy") as typeof import("expo-file-system/legacy");
       const picked = await DocumentPicker.getDocumentAsync({
         type: ["application/json", "text/plain"],
         copyToCacheDirectory: true,

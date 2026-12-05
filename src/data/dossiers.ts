@@ -388,7 +388,7 @@ export async function toggleStarredBody(
 
 async function defaultDeleteAllFiles(): Promise<void> {
   try {
-    const FileSystem = await import("expo-file-system");
+    const FileSystem = await import("expo-file-system/legacy");
     if (FileSystem.documentDirectory) {
       await FileSystem.deleteAsync(`${FileSystem.documentDirectory}gg-records/`, {
         idempotent: true,
