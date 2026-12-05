@@ -11,7 +11,7 @@ export interface FileLike {
   ext?: string | null;
   mime?: string | null;
   /** Set by the feed for archived web pages (html or wacz snapshots). */
-  snapshot_kind?: string | null;
+  snapshot?: { kind?: string | null } | null;
 }
 
 interface RendererSpec {
@@ -39,7 +39,7 @@ export function normMime(mime: string | null | undefined): string {
 const RENDERERS: RendererSpec[] = [
   {
     kind: "archive",
-    accepts: (ext, _mime, f) => ARCHIVE_KINDS.has(normExt(f.snapshot_kind)) || ext === "wacz",
+    accepts: (ext, _mime, f) => ARCHIVE_KINDS.has(normExt(f.snapshot?.kind)) || ext === "wacz",
   },
   { kind: "pdf", accepts: (ext, mime) => PDF_EXTS.has(ext) || mime === "application/pdf" },
   {

@@ -15,6 +15,7 @@ import { getRecord, getRecordPages, setLastReadPage } from "../../src/data/roomS
 import { Fallback, type FallbackAction } from "../../src/reader/Fallback";
 import { goBack, recordPath, useRouteParams } from "../../src/reader/nav";
 import { parsePageTarget } from "../../src/reader/pageNav";
+import { FileHandoff, formatBytes } from "../../src/reader/FileHandoff";
 import { ImageReader } from "../../src/reader/ImageReader";
 import { PdfReader } from "../../src/reader/PdfReader";
 import { TableReader } from "../../src/reader/TableReader";
@@ -68,10 +69,14 @@ export function fallbackMessage(kind: RendererKind | null, record: StoredRecord,
   if (!record.file) return record.display?.no_file || "No file is attached to this record. Its text, if any, is in Text mode.";
   const type = describeFileType(record.file);
   switch (kind) {
-    case "archive":
-      return "This record is an archived web page. It opens in your browser.";
-    case "download-only":
-      return `This is a ${type} file. Save it, then open it in another app.`;
+    case "archive": {
+      const captured = record.file.snapshot?.captured;
+      return `This record is an archived web page${captured ? ` captured ${captured}` : ""}. The app does not replay web pages; it opens on Glass Government in your browser.`;
+    }
+    case "download-only": {
+      const size = formatBytes(record.file.bytes);
+      return `This is a ${type} file${size ? ` (${size})` : ""}. Save it on the record screen, then open it in another app.`;
+    }
     default:
       return `This ${type} file can't be shown in the reader. Open the official source instead.`;
   }
@@ -251,6 +256,32 @@ export default function ReaderScreen(props: ReaderScreenProps) {
         );
     } else {
       reason = needsSave(kind);
+    }
+  } else if (kind === "download-only") {
+    if (local.kind === "local" && record.file) {
+      body = (
+        <FileHandoff
+          uri={local.uri}
+          title={record.title}
+          ext={local.ext}
+          mime={record.file.mime}
+          bytes={record.file.bytes}
+          extraActions={actions}
+        />
+      );
+    } else {
+      actions.unshift({ key: "save", label: "Back to the record to save it", onPress: goBack });
+    }
+  } else if (kind === "archive") {
+    const pageUrl = record.file?.snapshot?.page_url;
+    const browserUrl = pageUrl && isAllowedExternalUrl(pageUrl) ? pageUrl : officialUrl;
+    if (browserUrl) {
+      actions.unshift({
+        key: "browser",
+        label: "Open in your browser",
+        hint: "Opens the archived page on Glass Government.",
+        onPress: () => void Linking.openURL(browserUrl),
+      });
     }
   }
   if (!body) {

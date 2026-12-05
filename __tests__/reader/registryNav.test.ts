@@ -16,7 +16,7 @@ describe("renderer registry", () => {
   });
 
   it("never shows an archived page's html as text", () => {
-    expect(pickRenderer({ ext: "html", mime: "text/html", snapshot_kind: "html" })).toBe("archive");
+    expect(pickRenderer({ ext: "html", mime: "text/html", snapshot: { kind: "html" } })).toBe("archive");
   });
 
   it("returns null for no file or an unknown type", () => {

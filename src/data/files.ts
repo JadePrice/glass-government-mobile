@@ -194,3 +194,30 @@ export async function readText(uri: string): Promise<string> {
   const { File } = await fs();
   return new File(uri).text();
 }
+
+/**
+ * Hand a saved, verified file to the system (owner decision D4): the
+ * platform preview (Quick Look on iOS, an app chooser on Android) when it can
+ * show the type, and the share sheet for "Open in..." and Save to Files.
+ */
+export async function canPreviewFile(uri: string, mimeType?: string): Promise<boolean> {
+  try {
+    const { File } = await fs();
+    const f = new File(uri);
+    return f.exists && (await f.canPreview(mimeType ? { mimeType } : undefined));
+  } catch {
+    return false;
+  }
+}
+
+export async function previewFile(uri: string, opts: { title?: string; mimeType?: string } = {}): Promise<void> {
+  const { File } = await fs();
+  await new File(uri).preview(opts);
+}
+
+export async function shareFile(uri: string, opts: { mimeType?: string; title?: string } = {}): Promise<boolean> {
+  const Sharing = await import("expo-sharing");
+  if (!(await Sharing.isAvailableAsync())) return false;
+  await Sharing.shareAsync(uri, { mimeType: opts.mimeType, dialogTitle: opts.title });
+  return true;
+}

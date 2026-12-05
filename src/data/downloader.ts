@@ -66,6 +66,14 @@ export async function downloadAndVerifyRecord(
       error: "Text-only record has no attached file to download.",
     };
   }
+  if (record.file.snapshot) {
+    // Archived web pages open on the site (owner decision D3); a saved copy
+    // would be a capture the app can't show and the retraction purge can't name.
+    return {
+      ok: false,
+      error: "Archived web pages open on Glass Government in your browser; they are not saved in the app.",
+    };
+  }
 
   const useView =
     Boolean(deps?.useViewCopy) &&

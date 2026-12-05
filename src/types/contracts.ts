@@ -1,3 +1,11 @@
+export interface MobileSnapshotSpec {
+  kind: string;
+  captured: string;
+  source: string;
+  /** The record's canonical page on the site. */
+  page_url: string;
+}
+
 export interface MobileFileSpec {
   url: string;
   download_url: string;
@@ -7,6 +15,8 @@ export interface MobileFileSpec {
   mime: string;
   view_url?: string;
   view_sha256?: string;
+  /** Archived web page (html or wacz); opened on the site, not in the app (D3). */
+  snapshot?: MobileSnapshotSpec;
 }
 
 export interface RecordNotice {
