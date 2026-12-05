@@ -81,6 +81,10 @@ A clean first build took about 27 minutes. The **debug** APK needs a running Met
 
    Over `MemoryHigh` the build is slowed; over `MemoryMax` it is killed, not the host.
 
+### Testing on the emulator
+
+The build host can run the debug APK in a headless Android emulator, with Metro serving this checkout: [ANDROID_EMULATOR.md](./ANDROID_EMULATOR.md). `tools/android-emulator.sh selftest` runs the in-app self-test from the command line.
+
 ## iOS
 
 No Mac build is set up (no Xcode installed for this project). The CI job `ios-unsigned-device-ipa` (on `macos-26` with Xcode 26, which SDK 58 needs for Swift 6.2; or by `workflow_dispatch`) builds `GlassGovernment-unsigned.ipa`, a Release ARM64 build with the JS bundle embedded. To install it on an iPhone:

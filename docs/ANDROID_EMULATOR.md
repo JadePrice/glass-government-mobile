@@ -1,0 +1,82 @@
+# Testing on the Android emulator
+
+A headless Android emulator on the Linux build host runs the real app (debug build, real network, real native modules), so a person or an agent can check a change before it goes to a phone. `tools/android-emulator.sh` does everything: start and stop, screenshots, tapping by accessibility label, and running the in-app self-test.
+
+The emulator does not replace a real iPhone. It cannot check VoiceOver, iOS speech voices, the iOS PDF view, or anything about sideloading. Use it to catch problems before each round of phone testing.
+
+## How it fits together
+
+- The **debug APK** from CI (`glass-government-mobile-android-debug` artifact) has no JavaScript inside it. It loads the app's code from a Metro dev server.
+- `up` starts Metro from this checkout and forwards it into the emulator (`adb reverse tcp:8081`), so **the emulator runs whatever commit the checkout is on**. You only reinstall the APK when native code changes (new or upgraded native modules, `app.json` plugin changes).
+- Metro runs in CI mode and does not watch files. After pushing new commits to the build host, run `restart-metro`.
+
+## Requirements
+
+- Linux with hardware virtualization and read/write access to `/dev/kvm` (check with `ls -l /dev/kvm`; being in the `kvm` group, or a desktop session's ACL, gives it). Without KVM the emulator is too slow to use.
+- About 4 GB of free memory while running, and about 8 GB of disk for the emulator and one system image.
+- JDK 17 (`JAVA_HOME`), the Android SDK (`ANDROID_HOME`) with `cmdline-tools/latest`, and Node 22. Set these in `.envrc.local` (see `.envrc.local.example`); the script loads `.envrc` itself.
+- `npm ci` done in the checkout (Metro needs `node_modules/`).
+- `python3` and `curl` on the host.
+
+## One-time setup
+
+```bash
+tools/android-emulator.sh setup        # emulator, platform-tools, Android 15 image; creates AVD "gg-pixel"
+# download the debug APK from the latest green CI run, then:
+tools/android-emulator.sh install path/to/app-debug.apk
+```
+
+The AVD is a Pixel 7 screen (1080 x 2400), Android 15 (API 35, Google APIs, x86_64), 3 GB of memory. Override with `GG_AVD` and `GG_AVD_IMAGE` if needed.
+
+## Everyday commands
+
+| Command | What it does |
+|---|---|
+| `up` | Boot the emulator with no window, start Metro, launch the app. About 2 minutes from cold, then about 40 seconds for the first bundle. |
+| `status` | Devices, emulator and Metro state. |
+| `restart-metro` | Load newly pushed commits and relaunch the app. |
+| `shot [file.png]` | Screenshot (default `$GG_EMU_STATE/shot.png`). |
+| `labels` | Every piece of text and accessibility label on screen, one per line. |
+| `tap "<label>"` | Tap the first element whose text or accessibility label matches exactly. |
+| `back` | Android back button. On Library it leaves the app; use `launch` to return. |
+| `launch` | Bring the app to the front. |
+| `type "<text>"` | Type into the focused field. |
+| `scroll down` / `scroll up` | Swipe the screen. |
+| `adb <args>` | Run any adb command with the SDK's paths set. |
+| `selftest` | Open Settings, run the self-test, print each result and the summary line. |
+| `logs` | Recent app JavaScript logs and crashes. |
+| `down` | Stop the emulator and Metro. |
+
+Logs and pid files live in `$GG_EMU_STATE` (default `~/.cache/gg-emulator`): `emulator.log`, `metro.log`.
+
+## Testing as an agent
+
+Drive the app by **accessibility labels**, not screen coordinates. Every button in the app has one (see `accessibilityLabel` in the code), so `labels` shows what you can press and `tap` presses it. If an expected label is missing, that is often a real accessibility bug: report it.
+
+A typical pass:
+
+```bash
+T=tools/android-emulator.sh
+$T up
+sleep 45                      # first bundle
+$T selftest                   # must print "... 0 failed."
+$T labels                     # Library: search box, filters, records
+$T tap "Search the library by title, agency or summary"
+$T type "axon"
+$T shot /tmp/library-search.png
+$T back                       # closes the keyboard / leaves a screen
+$T down
+```
+
+Look at every screenshot you take; a test that only reads labels misses layout problems (cut-off text, overlap, wrong colors in dark mode).
+
+What to report for each finding: the screen, the steps, what you expected, what happened, and the screenshot path. Note whether it is Android-only or likely on iOS too (shared JavaScript code is usually both).
+
+## Known quirks
+
+- **"... isn't responding" dialogs** are normal with software rendering: System UI after a cold boot, the home screen launcher whenever the app is left. `tap`, `labels`, `launch` and `selftest` clear them first (Wait for System UI, Close app for anything else).
+- **Restarting Metro reloads the app once**, which returns it to Library. Wait until the app is idle before tapping.
+- **`uiautomator` sometimes cannot read the screen** while it redraws ("null root node"). The script retries; if `labels` prints nothing, try again a second later.
+- **`expo start` rewrites `tsconfig.json` and `.gitignore`** unless `EXPO_NO_TYPESCRIPT_SETUP=1` is set. The script sets it. Never commit those edits; if they appear, `git checkout -- tsconfig.json .gitignore`.
+- **A dev-mode banner** ("Open debugger to view warnings") can cover the tab bar. Tap its close button or ignore it; release builds do not show it.
+- The emulator's voices are Google's, not Apple's. A pass on "Listen voices" here says nothing about the iPhone.
