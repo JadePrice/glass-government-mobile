@@ -10,7 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { thumbnailUri, matchesLibraryQuery } from "../../../src/data/libraryView";
+import { matchesLibraryQuery, summaryPreview, thumbnailUri } from "../../../src/data/libraryView";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { getAppDb } from "../../../src/data/db";
 import { listRecords, syncReadingRoom } from "../../../src/data/roomSync";
@@ -249,7 +249,7 @@ export default function LibraryScreen() {
           {[rec.agency, rec.date].filter(Boolean).join(" • ")}
         </Text>
 
-        {rec.summary ? (
+        {summaryPreview(rec.summary) ? (
           <Text
             numberOfLines={2}
             style={[
@@ -257,7 +257,7 @@ export default function LibraryScreen() {
               { color: colors["ink-soft"], fontFamily: fontFamilies.body },
             ]}
           >
-            {rec.summary}
+            {summaryPreview(rec.summary)}
           </Text>
         ) : null}
 

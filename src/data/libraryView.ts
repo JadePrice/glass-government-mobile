@@ -31,3 +31,16 @@ export function matchesLibraryQuery(
 function fold(s: string): string {
   return (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
+
+/**
+ * A summary as one tidy line for the Library row. Some catalog summaries are
+ * raw page text: a page number on its own line, runs of blank lines, then the
+ * real text. Clamped to two lines, that showed only "1 …". Drop a lone leading
+ * page number and collapse every run of whitespace to one space.
+ */
+export function summaryPreview(summary: string | null | undefined): string {
+  return (summary ?? "")
+    .replace(/^\s*\d{1,4}[ \t]*\r?\n/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}

@@ -1,4 +1,4 @@
-import { matchesLibraryQuery, thumbnailUri } from "../../src/data/libraryView";
+import { matchesLibraryQuery, summaryPreview, thumbnailUri } from "../../src/data/libraryView";
 
 describe("thumbnailUri", () => {
   it("resolves the catalog's site-relative thumbnail on the allowed origin", () => {
@@ -22,5 +22,21 @@ describe("matchesLibraryQuery", () => {
     expect(matchesLibraryQuery(rec, "ALPR")).toBe(true);
     expect(matchesLibraryQuery(rec, "contrâct")).toBe(true);
     expect(matchesLibraryQuery(rec, "flock madison")).toBe(false);
+  });
+});
+
+describe("summaryPreview", () => {
+  it("drops a lone leading page number and collapses blank lines (catalog raw page text)", () => {
+    const raw = "1 \n \n \n \n \nNOVEMBER 2024 \n \nPolice Departments Shouldn’t Allow Officers";
+    expect(summaryPreview(raw)).toBe("NOVEMBER 2024 Police Departments Shouldn’t Allow Officers");
+  });
+
+  it("keeps a number that is part of the first line", () => {
+    expect(summaryPreview("2024 budget\nfor police")).toBe("2024 budget for police");
+  });
+
+  it("handles empty and missing summaries", () => {
+    expect(summaryPreview("")).toBe("");
+    expect(summaryPreview(null)).toBe("");
   });
 });

@@ -5,17 +5,9 @@ import { getAppDb } from "../src/data/db";
 import { defaultFileStore } from "../src/data/files";
 import { STATIC_JURISDICTIONS_URL, STATIC_MEETINGS_URL } from "../src/data/legisSync";
 import { MANIFEST_URL } from "../src/data/roomSync";
+import { sha256Text } from "../src/data/textHash";
 import { formatReport, runSelfTest, type CheckResult, type SelfTestDeps } from "../src/selftest/selfTest";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../src/theme/ThemeContext";
-
-async function sha256Text(text: string): Promise<string | null> {
-  const subtle = globalThis.crypto?.subtle;
-  if (!subtle || typeof subtle.digest !== "function") return null;
-  const digest = await subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, "0"))
-    .join("");
-}
 
 function appVersion(): string | undefined {
   try {
@@ -32,7 +24,7 @@ const deviceDeps: SelfTestDeps = {
   manifestUrl: MANIFEST_URL,
   meetingsUrl: STATIC_MEETINGS_URL,
   jurisdictionsUrl: STATIC_JURISDICTIONS_URL,
-  sha256Text,
+  sha256Text: (text) => sha256Text(text),
   localCatalog: async () => {
     const db = await getAppDb();
     const count = await db.getFirstAsync<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM records");

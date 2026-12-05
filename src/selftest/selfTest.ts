@@ -101,7 +101,7 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
     catalogDocs = ((r.body as { documents?: CatalogDoc[] })?.documents ?? []).filter(Boolean);
     const sha = await deps.sha256Text(r.text);
     if (sha === null) {
-      return result("catalog", "Catalog checksum", "warn", `${catalogDocs.length} records. This device could not compute SHA-256 for text, so the catalog was not checked.`);
+      return result("catalog", "Catalog checksum", "fail", `${catalogDocs.length} records, but this device could not compute SHA-256, so Library will refuse to update.`);
     }
     const want = (m.catalog_sha256 ?? "").trim().toLowerCase();
     if (!want) return result("catalog", "Catalog checksum", "warn", `${catalogDocs.length} records. The feed gives no checksum.`);
@@ -183,7 +183,7 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
     const n = await deps.voiceCount();
     return n > 0
       ? result("voices", "Listen voices", "pass", `${n} voice${n === 1 ? "" : "s"} available.`)
-      : result("voices", "Listen voices", "warn", "No voices reported. Listen may not work; check Settings → Accessibility → Spoken Content.");
+      : result("voices", "Listen voices", "warn", "No voices reported. Listen may not work; check the phone's text-to-speech or Spoken Content settings.");
   });
 
   return out;
