@@ -57,6 +57,29 @@ cd android && ./gradlew assembleDebug --no-daemon
 
 A clean first build took about 27 minutes. The **debug** APK needs a running Metro dev server; it is not usable on its own. For an APK you can install and open with no computer attached, build release instead (`./gradlew assembleRelease --no-daemon`), with a signing config set up first.
 
+### On a shared build host
+
+`expo prebuild` regenerates `android/gradle.properties` with parallel builds on every core and a 2 GB heap, plus separate Kotlin and native compiler processes. On an 8-core, 15 GB machine running other services, that reached load 22 and left the machine unreachable over SSH until the build eased off. Two limits keep the host usable:
+
+1. Gradle settings in `$GRADLE_USER_HOME/gradle.properties` override the project's and survive prebuild:
+
+   ```properties
+   org.gradle.jvmargs=-Xmx3g -XX:MaxMetaspaceSize=768m
+   org.gradle.workers.max=4
+   org.gradle.parallel=true
+   org.gradle.daemon=false
+   kotlin.daemon.jvmargs=-Xmx1536m
+   ```
+
+2. A hard memory ceiling and low priority for the whole build (Linux with systemd):
+
+   ```bash
+   cd android && systemd-run --user --scope -p MemoryHigh=7G -p MemoryMax=9G \
+     nice -n 10 ionice -c3 ./gradlew assembleDebug --no-daemon
+   ```
+
+   Over `MemoryHigh` the build is slowed; over `MemoryMax` it is killed, not the host.
+
 ## iOS
 
 No Mac build is set up (no Xcode installed for this project). The CI job `ios-unsigned-device-ipa` (on `macos-15`, or by `workflow_dispatch`) builds `GlassGovernment-unsigned.ipa`, a Release ARM64 build with the JS bundle embedded. To install it on an iPhone:
