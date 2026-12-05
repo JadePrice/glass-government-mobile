@@ -4,7 +4,7 @@ import type {
   DossierItem,
   DossierItemKind,
 } from "../types/contracts";
-import { clearViewerCache } from "../reader/viewerSource";
+import { defaultFileStore } from "./files";
 import type { SqliteAdapter } from "./db";
 
 function generateId(prefix: string): string {
@@ -388,18 +388,8 @@ export async function toggleStarredBody(
 }
 
 async function defaultDeleteAllFiles(): Promise<void> {
-  try {
-    const FileSystem = await import("expo-file-system/legacy");
-    if (FileSystem.documentDirectory) {
-      await FileSystem.deleteAsync(`${FileSystem.documentDirectory}gg-records/`, {
-        idempotent: true,
-      });
-    }
-    // PDF copies older builds let react-native-pdf keep in the cache directory.
-    await clearViewerCache(FileSystem);
-  } catch {
-    // Ignore when running outside Expo runtime without injected deleteAllFiles.
-  }
+  // The records folder plus any react-native-pdf cache copies from older builds.
+  await defaultFileStore.removeAll();
 }
 
 export async function wipeAllLocalData(

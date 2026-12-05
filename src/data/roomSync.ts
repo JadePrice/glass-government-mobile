@@ -13,6 +13,7 @@ import type {
 } from "../types/contracts";
 import { assertAllowedFetchUrl } from "./allowlist";
 import type { SqliteAdapter } from "./db";
+import { defaultFileStore } from "./files";
 
 export const MANIFEST_URL =
   "https://glassgovernment.org/library/mobile/manifest.v1.json";
@@ -117,12 +118,7 @@ export function rowToStoredRecord(row: RawRecordRow): StoredRecord {
 }
 
 async function defaultDeleteFile(path: string): Promise<void> {
-  try {
-    const FileSystem = await import("expo-file-system/legacy");
-    await FileSystem.deleteAsync(path, { idempotent: true });
-  } catch {
-    // Ignore when running outside Expo runtime without injected deleteFile.
-  }
+  await defaultFileStore.remove(path);
 }
 
 async function safeDeleteFile(
