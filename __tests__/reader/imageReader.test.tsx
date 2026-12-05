@@ -52,7 +52,9 @@ describe("ImageReader", () => {
 
   it("outlines only matching OCR boxes, hidden from screen readers", async () => {
     await render(<ImageReader uri="file:///a.png" title="Scan" page={page} highlight="flock" />);
-    const boxes = screen.UNSAFE_root.findAll((n) => n.props.testID === "ocr-box" && typeof n.type === "string");
+    // Hidden from screen readers on purpose, so ask for hidden elements.
+    expect(screen.queryAllByTestId("ocr-box")).toHaveLength(0);
+    const boxes = screen.queryAllByTestId("ocr-box", { includeHiddenElements: true });
     expect(boxes).toHaveLength(1);
     expect(boxes[0].props.accessibilityElementsHidden).toBe(true);
     expect(matchingBoxes(page.boxes, "")).toEqual([]);
