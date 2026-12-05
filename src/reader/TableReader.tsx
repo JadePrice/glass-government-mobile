@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { readText } from "../data/files";
-import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 import { parseDelimited } from "./contracts/delimited";
 import {
   cellLabel,
@@ -37,6 +37,7 @@ export interface TableReaderProps {
 const CELL_WIDTH = 150;
 
 export function TableReader({ uri, title, ext, bytes, read = readText, share, onTooLarge }: TableReaderProps) {
+  const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies } = useTheme();
   const tooLarge = typeof bytes === "number" && bytes > MAX_TABLE_BYTES;
   const [data, setData] = useState<{ headers: string[]; rows: TableRow[] } | null>(null);
@@ -180,7 +181,7 @@ export function TableReader({ uri, title, ext, bytes, read = readText, share, on
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   fill: { flex: 1 },
   bar: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8, padding: 8, borderBottomWidth: 1 },
   input: { borderWidth: 1, paddingHorizontal: 10, fontSize: 16, minWidth: 180, flexGrow: 1 },

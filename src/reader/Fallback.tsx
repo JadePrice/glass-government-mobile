@@ -1,6 +1,6 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 
 /**
  * The reader's fallback, after the web engine's contract: when a renderer
@@ -22,6 +22,7 @@ export interface FallbackProps {
 }
 
 export function Fallback({ message, actions = [] }: FallbackProps) {
+  const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies } = useTheme();
   return (
     <View
@@ -59,7 +60,7 @@ export function Fallback({ message, actions = [] }: FallbackProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   box: { borderWidth: 1, padding: 14, gap: 12, margin: 12 },
   message: { fontSize: 16, lineHeight: 22 },
   actions: { flexDirection: "row", flexWrap: "wrap", gap: 8 },

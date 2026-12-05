@@ -29,6 +29,11 @@ export function openReader(slug: string, page?: number | null): void {
   router()?.push(readerPath(slug, page));
 }
 
+/** Any app route, e.g. "/settings". */
+export function openRoute(path: string): void {
+  router()?.push(path);
+}
+
 export function goBack(): void {
   const r = router();
   if (!r) return;

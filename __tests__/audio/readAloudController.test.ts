@@ -193,6 +193,26 @@ describe("readAloudController", () => {
     controller.dispose();
   });
 
+  it("stops after endPage when one is given (this page only)", async () => {
+    const mock = createMockBridge();
+    const controller = createReadAloudController(mock.bridge);
+    controller.loadDocument({ slug: "s", title: "T", pages: SAMPLE_PAGES, startPage: 2, endPage: 2 });
+    await controller.play(2);
+    expect(controller.getState().currentPage).toBe(2);
+    mock.emit("onPageFinished", { page: 2 });
+    await Promise.resolve();
+    expect(controller.getState().status).toBe("idle");
+    expect(mock.getSpeakCalls()).toHaveLength(1);
+
+    // A later load without endPage reads on again.
+    controller.loadDocument({ slug: "s", title: "T", pages: SAMPLE_PAGES, startPage: 1 });
+    await controller.play(1);
+    mock.emit("onPageFinished", { page: 1 });
+    await Promise.resolve();
+    expect(controller.getState().currentPage).toBe(2);
+    expect(controller.getState().status).toBe("playing");
+  });
+
   it("auto-advances pages on onPageFinished and stops cleanly after the last page", async () => {
     const mock = createMockBridge();
     const controller = createReadAloudController(mock.bridge);

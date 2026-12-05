@@ -65,7 +65,7 @@ export function PdfReader({
   jumpTo,
   PdfComponent,
 }: PdfReaderProps) {
-  const { colors, radii, fontFamilies } = useTheme();
+  const { colors, radii, fontFamilies, textScale } = useTheme();
   const Pdf = PdfComponent === undefined ? loadPdfComponent() : PdfComponent;
   const viewRef = useRef<PdfViewHandle | null>(null);
   const [page, setPage] = useState(initialPage && initialPage > 0 ? initialPage : 1);
@@ -159,7 +159,7 @@ export function PdfReader({
             { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius, opacity: hasText ? 1 : 0.6 },
           ]}
         >
-          <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15, fontWeight: "700" }}>
+          <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15 * textScale, fontWeight: "700" }}>
             {hasText ? "Read this page as text" : "No text on this page"}
           </Text>
         </Pressable>

@@ -25,7 +25,7 @@ import { TableReader } from "../../src/reader/TableReader";
 import { TextReader } from "../../src/reader/TextReader";
 import { articleFor, describeFileType, pickRenderer, type RendererKind } from "../../src/reader/registry";
 import { resolveLocalFile, resolveViewerSource } from "../../src/reader/viewerSource";
-import { minTouchTargetStyle, useTheme } from "../../src/theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../src/theme/ThemeContext";
 import type { PageTextEntry, PagesDocument, StoredRecord } from "../../src/types/contracts";
 
 /**
@@ -86,10 +86,11 @@ export function fallbackMessage(kind: RendererKind | null, record: StoredRecord,
 }
 
 export default function ReaderScreen(props: ReaderScreenProps) {
+  const styles = useScaledStyles(baseStyles);
   const params = useRouteParams();
   const slug = props.slug ?? params.slug ?? "";
   const startPage = props.page !== undefined ? props.page : parsePageTarget(params.page);
-  const { colors, radii, fontFamilies, reduceMotion } = useTheme();
+  const { colors, radii, fontFamilies, reduceMotion, textScale } = useTheme();
   const load = props.loadRecord ?? defaultLoad;
 
   const [loading, setLoading] = useState(true);
@@ -166,7 +167,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
         onPress={goBack}
         style={[styles.close, minTouchTargetStyle, { borderColor: colors.rule, borderRadius: radii.radius }]}
       >
-        <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 16, fontWeight: "700" }}>Close</Text>
+        <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 16 * textScale, fontWeight: "700" }}>Close</Text>
       </Pressable>
       <Text
         ref={titleRef}
@@ -310,7 +311,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
       {...extra}
       style={[styles.tool, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius }]}
     >
-      <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15, fontWeight: "700" }}>{label}</Text>
+      <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15 * textScale, fontWeight: "700" }}>{label}</Text>
     </Pressable>
   );
   const tools = paged ? (
@@ -343,7 +344,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   screen: { flex: 1 },
   header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: 1 },
   close: { borderWidth: 1, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },

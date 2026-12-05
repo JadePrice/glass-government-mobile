@@ -18,7 +18,7 @@ export function NowReadingControls({
 }: {
   controller?: Pick<ReadAloudController, "subscribe" | "getState" | "pause" | "resume" | "stop">;
 }) {
-  const { colors, radii, fontFamilies } = useTheme();
+  const { colors, radii, fontFamilies, textScale } = useTheme();
   const [state, setState] = useState<ReadAloudState>(() => controller.getState());
 
   useEffect(() => controller.subscribe(setState), [controller]);
@@ -38,7 +38,7 @@ export function NowReadingControls({
         { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius },
       ]}
     >
-      <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 14, fontWeight: "700" }}>{label}</Text>
+      <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 14 * textScale, fontWeight: "700" }}>{label}</Text>
     </Pressable>
   );
 

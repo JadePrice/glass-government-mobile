@@ -1,6 +1,8 @@
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
-import { ThemeProvider, useTheme } from "../src/theme/ThemeContext";
+import { ThemeProvider, useTheme, type ThemePrefs } from "../src/theme/ThemeContext";
+import { getAppDb } from "../src/data/db";
+import { loadPrefs, savePrefs } from "../src/data/prefs";
 
 async function loadBundledFontsAsync(): Promise<boolean> {
   try {
@@ -111,6 +113,8 @@ function RootNavigator() {
           name="read/[slug]"
           options={{ headerShown: false, presentation: "fullScreenModal" }}
         />
+        <Stack.Screen name="settings" options={{ title: "Settings" }} />
+        <Stack.Screen name="self-test" options={{ title: "Self-test" }} />
       </Stack>
     </>
   );
@@ -131,8 +135,29 @@ export default function RootLayout() {
     };
   }, []);
 
+  const [prefs, setPrefs] = useState<ThemePrefs | null>(null);
+  useEffect(() => {
+    let active = true;
+    void getAppDb()
+      .then((db) => loadPrefs(db))
+      .then((p) => {
+        if (active) setPrefs(p);
+      })
+      .catch(() => {
+        // No database (tests) or a read error: keep the defaults.
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+  const persistPrefs = useCallback((next: ThemePrefs) => {
+    void getAppDb()
+      .then((db) => savePrefs(db, next))
+      .catch(() => {});
+  }, []);
+
   return (
-    <ThemeProvider fontsLoaded={fontsLoaded}>
+    <ThemeProvider fontsLoaded={fontsLoaded} loadedPrefs={prefs} onPrefsChange={persistPrefs}>
       <RootNavigator />
     </ThemeProvider>
   );

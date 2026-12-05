@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 import type { OcrBox, PageTextEntry } from "../types/contracts";
 import { MACHINE_TEXT_NOTICE } from "./contracts/messages";
 import { ZOOM_STEPS, zoomIn, zoomLabel, zoomOut } from "./pageNav";
@@ -42,7 +42,8 @@ export function imageA11yLabel(title: string, hasText: boolean): string {
 }
 
 export function ImageReader({ uri, title, page, highlight }: ImageReaderProps) {
-  const { colors, status, radii, fontFamilies } = useTheme();
+  const styles = useScaledStyles(baseStyles);
+  const { colors, status, radii, fontFamilies, textScale } = useTheme();
   const [scale, setScale] = useState<number>(ZOOM_STEPS[0]);
   const [rotation, setRotation] = useState(0);
   const [showText, setShowText] = useState(false);
@@ -144,10 +145,10 @@ export function ImageReader({ uri, title, page, highlight }: ImageReaderProps) {
       </View>
       {showText && hasText ? (
         <ScrollView style={[styles.transcript, { borderColor: colors.rule }]} testID="image-transcript">
-          <Text accessibilityRole="text" style={{ color: status["warn-ink"], fontFamily: fontFamilies.body, fontSize: 14, marginBottom: 8 }}>
+          <Text accessibilityRole="text" style={{ color: status["warn-ink"], fontFamily: fontFamilies.body, fontSize: 14 * textScale, marginBottom: 8 }}>
             {MACHINE_TEXT_NOTICE}
           </Text>
-          <Text selectable style={{ color: colors.ink, fontFamily: fontFamilies.body, fontSize: 16, lineHeight: 24 }}>
+          <Text selectable style={{ color: colors.ink, fontFamily: fontFamilies.body, fontSize: 16 * textScale, lineHeight: 24 * textScale }}>
             {text}
           </Text>
         </ScrollView>
@@ -156,7 +157,7 @@ export function ImageReader({ uri, title, page, highlight }: ImageReaderProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   fill: { flex: 1 },
   center: { alignItems: "center", justifyContent: "center", flexGrow: 1 },
   bar: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 8, borderTopWidth: 1 },

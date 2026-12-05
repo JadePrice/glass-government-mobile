@@ -25,7 +25,7 @@
       "package": "org.glassgovernment.mobile",
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#1d1b18"
+        "backgroundColor": "#f0ead2"
       },
       "permissions": [
         "READ_CALENDAR",

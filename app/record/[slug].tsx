@@ -9,12 +9,14 @@ import {
   StyleSheet,
   Text,
   TextInput,
+  useWindowDimensions,
   View,
 } from "react-native";
 import {
   readAloudController,
   type ReadAloudState,
 } from "../../src/audio/readAloudController";
+import { pagesStartingAt, splitParagraphs } from "../../src/audio/listenFrom";
 import type { VoiceOption } from "../../modules/tts-media-session";
 import { ContentGate } from "../../src/components/ContentGate";
 import { GapBanner } from "../../src/components/GapBanner";
@@ -43,7 +45,7 @@ import {
   getRecordPages,
   setLastReadPage,
 } from "../../src/data/roomSync";
-import { minTouchTargetStyle, useTheme } from "../../src/theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../src/theme/ThemeContext";
 import type {
   Dossier,
   PagesDocument,
@@ -104,9 +106,48 @@ function formatMb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+/**
+ * The record screen's inline PDF. The page and source go in once, when it
+ * mounts (keyed by the file): feeding the reported page back as the `page`
+ * prop made the view jump back to it while a pinch was still moving, and a new
+ * source object each render is a reload risk. Both showed as flashing.
+ */
+function RecordPdfPreview({
+  Pdf,
+  uri,
+  startPage,
+  onLoadComplete,
+  onPageChanged,
+  onError,
+  style,
+}: {
+  Pdf: React.ComponentType<Record<string, unknown>>;
+  uri: string;
+  startPage: number;
+  onLoadComplete: (n: number) => void;
+  onPageChanged: (n: number) => void;
+  onError: () => void;
+  style: unknown;
+}) {
+  const [page] = useState(startPage);
+  const source = useMemo(() => ({ uri, cache: false }), [uri]);
+  return (
+    <Pdf
+      source={source}
+      page={page}
+      onLoadComplete={onLoadComplete}
+      onPageChanged={onPageChanged}
+      onError={onError}
+      style={style}
+    />
+  );
+}
+
 export default function RecordDetailScreen() {
+  const styles = useScaledStyles(baseStyles);
+  const { height: windowHeight } = useWindowDimensions();
   const { slug, initialPage, initialMode } = readRouteParams();
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, textScale } = useTheme();
 
   const [loading, setLoading] = useState(true);
   // Focus management: when the full-screen reader closes, a screen reader's
@@ -136,6 +177,7 @@ export default function RecordDetailScreen() {
   const [pdfLoadError, setPdfLoadError] = useState<boolean>(false);
 
   const [textFontSize, setTextFontSize] = useState<number>(16);
+  const [pickParagraph, setPickParagraph] = useState(false);
   const [lineHeightScale, setLineHeightScale] = useState<number>(1.55);
 
   const [downloadBusy, setDownloadBusy] = useState(false);
@@ -433,6 +475,26 @@ export default function RecordDetailScreen() {
       });
     }
     void ctrl.play?.(currentPage);
+  };
+
+  // Start Listen at a chosen page and paragraph; `onlyThisPage` stops after it.
+  const startListening = (pageN: number, paragraph: number, onlyThisPage: boolean) => {
+    if (pages.length === 0 || !record) return;
+    const ctrl = readAloudController as unknown as {
+      loadDocument?: (opts: { slug: string; title: string; pages: PageTextEntry[]; startPage?: number; endPage?: number }) => boolean;
+      play?: (startPage?: number) => Promise<void>;
+    };
+    const ok = ctrl.loadDocument?.({
+      slug: record.slug,
+      title: record.title,
+      pages: pagesStartingAt(pages, pageN, paragraph),
+      startPage: pageN,
+      ...(onlyThisPage ? { endPage: pageN } : {}),
+    });
+    if (ok === false) return;
+    setPickParagraph(false);
+    setMode("listen");
+    void ctrl.play?.(pageN);
   };
 
   const handlePrevAudioPage = () => {
@@ -847,16 +909,18 @@ export default function RecordDetailScreen() {
                     { borderColor: colors.rule, backgroundColor: colors["page-bg"], borderRadius: radii.radius },
                   ]}
                 >
-                  <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15, fontWeight: "700" }}>
+                  <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15 * textScale, fontWeight: "700" }}>
                     Open full screen
                   </Text>
                 </Pressable>
 
                 {viewerSource.kind === "pdf" && PdfComponent && !pdfLoadError ? (
-                  <View style={styles.pdfFrame}>
-                    <PdfComponent
-                      source={{ uri: viewerSource.uri, cache: false }}
-                      page={currentPage}
+                  <View style={[styles.pdfFrame, { height: Math.max(360, Math.round(windowHeight * 0.62)) }]}>
+                    <RecordPdfPreview
+                      key={viewerSource.uri}
+                      Pdf={PdfComponent}
+                      uri={viewerSource.uri}
+                      startPage={currentPage}
                       onLoadComplete={(numPages: number) => setPdfPageCount(numPages)}
                       onPageChanged={(pageNum: number) => {
                         void updatePage(pageNum);
@@ -1078,17 +1142,76 @@ export default function RecordDetailScreen() {
                     </Pressable>
                   </View>
 
-                  <Text
-                    selectable
-                    style={{
-                      color: colors.ink,
-                      fontFamily: fontFamilies.body,
-                      fontSize: textFontSize,
-                      lineHeight: Math.round(textFontSize * lineHeightScale),
-                    }}
-                  >
-                    {currentPageEntry?.text || "(No text extracted on this page.)"}
-                  </Text>
+                  <View style={styles.listenRow}>
+                    {[
+                      { key: "from", label: "Listen from this page", a11y: `Listen from page ${currentPage} to the end`, run: () => startListening(currentPage, 0, false) },
+                      { key: "only", label: "This page only", a11y: `Listen to page ${currentPage} only`, run: () => startListening(currentPage, 0, true) },
+                      {
+                        key: "pick",
+                        label: pickParagraph ? "Done picking" : "Pick a paragraph",
+                        a11y: pickParagraph ? "Stop picking a paragraph" : "Pick a paragraph to start listening from",
+                        run: () => setPickParagraph((v) => !v),
+                      },
+                    ].map((b) => (
+                      <Pressable
+                        key={b.key}
+                        accessibilityRole="button"
+                        accessibilityLabel={b.a11y}
+                        accessibilityState={b.key === "pick" ? { selected: pickParagraph } : undefined}
+                        disabled={!currentPageEntry?.text?.trim()}
+                        onPress={b.run}
+                        style={[
+                          styles.aidBtn,
+                          minTouchTargetStyle,
+                          {
+                            borderColor: colors.rule,
+                            backgroundColor: colors["surface-sunk"],
+                            borderRadius: radii.radius,
+                            opacity: currentPageEntry?.text?.trim() ? 1 : 0.45,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.aidText, { color: colors.ink, fontFamily: fontFamilies.display }]}>{b.label}</Text>
+                      </Pressable>
+                    ))}
+                  </View>
+
+                  {currentPageEntry?.text?.trim() ? (
+                    splitParagraphs(currentPageEntry.text).map((para, i) => (
+                      <View key={`${currentPage}-${i}`} style={styles.paragraphRow}>
+                        {pickParagraph ? (
+                          <Pressable
+                            accessibilityRole="button"
+                            accessibilityLabel={`Listen from paragraph ${i + 1} on page ${currentPage}`}
+                            onPress={() => startListening(currentPage, i, false)}
+                            style={[
+                              styles.paragraphPlay,
+                              minTouchTargetStyle,
+                              { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius },
+                            ]}
+                          >
+                            <Text style={[styles.aidText, { color: colors.ink, fontFamily: fontFamilies.display }]}>▶</Text>
+                          </Pressable>
+                        ) : null}
+                        <Text
+                          selectable
+                          style={{
+                            flex: 1,
+                            color: colors.ink,
+                            fontFamily: fontFamilies.body,
+                            fontSize: textFontSize * textScale,
+                            lineHeight: Math.round(textFontSize * textScale * lineHeightScale),
+                          }}
+                        >
+                          {para}
+                        </Text>
+                      </View>
+                    ))
+                  ) : (
+                    <Text style={{ color: colors.ink, fontFamily: fontFamilies.body, fontSize: textFontSize * textScale }}>
+                      (No text extracted on this page.)
+                    </Text>
+                  )}
                 </>
               )}
             </View>
@@ -1340,7 +1463,7 @@ export default function RecordDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   readerOpener: {
     borderWidth: 1,
     alignSelf: "flex-start",
@@ -1358,12 +1481,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   content: {
-    padding: 14,
-    gap: 12,
+    paddingHorizontal: 8,
+    paddingVertical: 12,
+    gap: 10,
   },
   card: {
     borderWidth: 1,
-    padding: 14,
+    padding: 12,
     gap: 10,
   },
   summaryText: {
@@ -1417,9 +1541,25 @@ const styles = StyleSheet.create({
     fontSize: 13,
     textAlign: "center",
   },
+  listenRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  paragraphRow: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "flex-start",
+    marginBottom: 10,
+  },
+  paragraphPlay: {
+    borderWidth: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
   pdfFrame: {
-    height: 460,
-    width: "100%",
+    // Edge to edge inside the card: cancel the card's 12pt padding.
+    marginHorizontal: -12,
   },
   pdfView: {
     flex: 1,
