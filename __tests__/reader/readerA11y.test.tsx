@@ -1,6 +1,6 @@
 import React, { useImperativeHandle } from "react";
 import { AccessibilityInfo, StyleSheet } from "react-native";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
 import { Fallback } from "../../src/reader/Fallback";
 import { PageControls } from "../../src/reader/PageControls";
 import { pageA11yLabel, PdfReader, type PdfViewHandle } from "../../src/reader/PdfReader";
@@ -80,8 +80,8 @@ describe("PdfReader", () => {
 
     // The viewer loads and reports page 2: that is the only writer of the page.
     const props = calls.props as { onLoadComplete: (n: number) => void; onPageChanged: (n: number, of: number) => void };
-    await waitFor(() => props.onLoadComplete(5));
-    await waitFor(() => props.onPageChanged(2, 5));
+    await act(async () => props.onLoadComplete(5));
+    await act(async () => props.onPageChanged(2, 5));
     expect(screen.getByText("Page 2 of 5")).toBeTruthy();
     expect(announce).toHaveBeenLastCalledWith("Page 2 of 5");
     expect(screen.getByRole("image").props.accessibilityLabel).toBe(pageA11yLabel(2, 5, false));
@@ -91,7 +91,7 @@ describe("PdfReader", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Next page" }));
     expect(calls.setPage).toEqual([3]);
     expect(screen.getByText("Page 2 of 5")).toBeTruthy();
-    await waitFor(() => (calls.props as typeof props).onPageChanged(3, 5));
+    await act(async () => (calls.props as typeof props).onPageChanged(3, 5));
     expect(announce).toHaveBeenLastCalledWith("Page 3 of 5");
     await fireEvent.press(screen.getByRole("button", { name: "Read page 3 as text" }));
     expect(onShowText).toHaveBeenCalledWith(3);
