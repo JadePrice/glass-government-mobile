@@ -32,6 +32,8 @@ export interface PdfReaderProps {
   onPageChange?: (page: number, total: number) => void;
   onShowText?: (page: number) => void;
   onLoadError?: () => void;
+  /** A page another control asked for (search, citations); seq makes repeats count. */
+  jumpTo?: { page: number; seq: number } | null;
   /** Injected in tests; defaults to react-native-pdf. */
   PdfComponent?: React.ComponentType<Record<string, unknown>> | null;
 }
@@ -60,6 +62,7 @@ export function PdfReader({
   onPageChange,
   onShowText,
   onLoadError,
+  jumpTo,
   PdfComponent,
 }: PdfReaderProps) {
   const { colors, radii, fontFamilies } = useTheme();
@@ -75,6 +78,10 @@ export function PdfReader({
     announced.current = page;
     AccessibilityInfo.announceForAccessibility(pageLabel(page, total));
   }, [page, total]);
+
+  useEffect(() => {
+    if (jumpTo && viewRef.current) viewRef.current.setPage(clampPage(jumpTo.page, total || jumpTo.page));
+  }, [jumpTo, total]);
 
   const goTo = useCallback(
     (n: number) => {

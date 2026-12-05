@@ -12,7 +12,10 @@ import {
 import { isAllowedExternalUrl } from "../../src/data/allowlist";
 import { getAppDb } from "../../src/data/db";
 import { getRecord, getRecordPages, setLastReadPage } from "../../src/data/roomSync";
+import { CitePanel } from "../../src/reader/CitePanel";
+import { citePage, type PageCite } from "../../src/reader/contracts/cite";
 import { Fallback, type FallbackAction } from "../../src/reader/Fallback";
+import { SearchPanel } from "../../src/reader/SearchPanel";
 import { goBack, recordPath, useRouteParams } from "../../src/reader/nav";
 import { parsePageTarget } from "../../src/reader/pageNav";
 import { FileHandoff, formatBytes } from "../../src/reader/FileHandoff";
@@ -40,7 +43,7 @@ function pagesOf(raw: unknown): PageTextEntry[] {
   return [];
 }
 
-function openRecordScreen(slug: string, page: number | null, mode?: "text"): void {
+function openRecordScreen(slug: string, page: number | null, mode?: "text" | "listen"): void {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { router } = require("expo-router") as { router?: { push: (p: string) => void } };
@@ -135,6 +138,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
 
   const onPageChange = useCallback(
     (n: number) => {
+      setCurrentPage(n);
       void (async () => {
         try {
           await setLastReadPage(await getAppDb(), slug, n);
@@ -147,6 +151,12 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   );
 
   const [pdfFailed, setPdfFailed] = useState(false);
+  const [currentPage, setCurrentPage] = useState<number>(startPage ?? 1);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [jumpTo, setJumpTo] = useState<{ page: number; seq: number } | null>(null);
+  const [cite, setCite] = useState<PageCite | null>(null);
+  const pageEntry = useCallback((n: number) => pages.find((p) => p.n === n), [pages]);
 
   const header = (
     <View style={[styles.header, { borderColor: colors.rule, backgroundColor: colors.surface }]}>
@@ -233,6 +243,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
           onPageChange={onPageChange}
           onShowText={pages.length > 0 ? (n) => openRecordScreen(slug, n, "text") : undefined}
           onLoadError={() => setPdfFailed(true)}
+          jumpTo={jumpTo}
         />
       );
     } else if (pdfFailed) {
@@ -242,7 +253,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     }
   } else if (kind === "image") {
     if (local.kind === "local") {
-      body = <ImageReader uri={local.uri} title={record.title} page={pages.find((p) => p.n === 1) ?? null} />;
+      body = <ImageReader uri={local.uri} title={record.title} page={pages.find((p) => p.n === 1) ?? null} highlight={highlight} />;
     } else {
       reason = needsSave(kind);
     }
@@ -288,9 +299,45 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     body = <Fallback message={fallbackMessage(kind, record, reason)} actions={actions} />;
   }
 
+  // Search, cite and listen work wherever a renderer shows pages.json pages.
+  const paged = (kind === "pdf" && source.kind === "pdf" && !pdfFailed) || (kind === "image" && local.kind === "local");
+  const toolButton = (key: string, label: string, onPress: () => void, extra: object = {}) => (
+    <Pressable
+      key={key}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      {...extra}
+      style={[styles.tool, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius }]}
+    >
+      <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15, fontWeight: "700" }}>{label}</Text>
+    </Pressable>
+  );
+  const tools = paged ? (
+    <View style={[styles.tools, { borderColor: colors.rule }]}>
+      {toolButton("search", "Search", () => setSearchOpen((v) => !v), { accessibilityState: { expanded: searchOpen } })}
+      {toolButton("cite", "Cite this page", () => setCite(citePage(currentPage, pageEntry(currentPage), false)))}
+      {pages.length > 0
+        ? toolButton("listen", "Listen from this page", () => openRecordScreen(slug, currentPage, "listen"), {
+            accessibilityHint: "Opens Listen on the record screen at this page. Playback starts only when you press Play.",
+          })
+        : null}
+    </View>
+  ) : null;
+
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
       {header}
+      {tools}
+      {paged && searchOpen ? (
+        <SearchPanel
+          pages={pages}
+          onQueryChange={(q) => setHighlight(q || null)}
+          onJump={(n) => setJumpTo((j) => ({ page: n, seq: (j?.seq ?? 0) + 1 }))}
+          onCite={(n) => setCite(citePage(n, pageEntry(n), true))}
+        />
+      ) : null}
+      {cite ? <CitePanel cite={cite} onClose={() => setCite(null)} /> : null}
       {body}
     </View>
   );
@@ -301,4 +348,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: 1 },
   close: { borderWidth: 1, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },
   title: { flex: 1, fontSize: 18, fontWeight: "700" },
+  tools: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 8, borderBottomWidth: 1 },
+  tool: { borderWidth: 1, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },
 });
