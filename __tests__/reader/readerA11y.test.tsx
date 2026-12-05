@@ -165,7 +165,7 @@ describe("ReaderScreen", () => {
 
   it("words the fallback by file type", () => {
     const r = record({ file: { url: "", download_url: "", sha256: "", bytes: 1, ext: "docx", mime: "" } });
-    expect(fallbackMessage("download-only", r, null)).toBe("This is a DOCX file. Save it, then open it in another app.");
+    expect(fallbackMessage("download-only", r, null)).toBe("This is a DOCX file (1 KB). Save it on the record screen, then open it in another app.");
     expect(fallbackMessage(null, record({ file: null }), null)).toMatch(/No file is attached/);
   });
 });

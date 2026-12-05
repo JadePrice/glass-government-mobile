@@ -96,7 +96,7 @@ describe("download-only files (D4)", () => {
   it("state size and type before the download", async () => {
     const file = { url: "", download_url: "", sha256: "", bytes: 52000, ext: "xlsx", mime: "" };
     await render(<ReaderScreen slug="r" page={null} loadRecord={async () => ({ record: rec({ file }), pages: [] })} />);
-    expect(await screen.findByText("This is a XLSX file (51 KB). Save it on the record screen, then open it in another app.")).toBeTruthy();
+    expect(await screen.findByText("This is an XLSX file (51 KB). Save it on the record screen, then open it in another app.")).toBeTruthy();
     expect(formatBytes(0)).toBe("");
   });
 });

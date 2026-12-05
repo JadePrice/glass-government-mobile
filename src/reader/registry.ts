@@ -67,3 +67,8 @@ export function describeFileType(file: FileLike | null | undefined): string {
   const ext = normExt(file?.ext);
   return ext ? ext.toUpperCase() : "file";
 }
+
+/** "a" or "an" before a type name read aloud by its letters or as a word ("an XLSX", "a DOCX"). */
+export function articleFor(type: string): string {
+  return /^[AEIOUX]/i.test(type) ? "an" : "a";
+}

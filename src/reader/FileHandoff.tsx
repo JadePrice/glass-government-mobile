@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { canPreviewFile, previewFile, shareFile } from "../data/files";
 import { Fallback, type FallbackAction } from "./Fallback";
+import { articleFor } from "./registry";
 
 /**
  * Download-only files (docx, xlsx, zip, tiff...) after a verified download
@@ -75,7 +76,7 @@ export function FileHandoff({ uri, title, ext, mime, bytes, extraActions = [], o
 
   const message =
     problem ??
-    `This is a ${type} file${size ? ` (${size})` : ""}, saved and checked on this device. The app does not show this type itself; open it with ${
+    `This is ${articleFor(type)} ${type} file${size ? ` (${size})` : ""}, saved and checked on this device. The app does not show this type itself; open it with ${
       previewable ? "the system viewer or " : ""
     }another app.`;
   return <Fallback message={message} actions={[...actions, ...extraActions]} />;

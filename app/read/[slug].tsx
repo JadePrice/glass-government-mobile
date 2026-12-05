@@ -20,7 +20,7 @@ import { ImageReader } from "../../src/reader/ImageReader";
 import { PdfReader } from "../../src/reader/PdfReader";
 import { TableReader } from "../../src/reader/TableReader";
 import { TextReader } from "../../src/reader/TextReader";
-import { describeFileType, pickRenderer, type RendererKind } from "../../src/reader/registry";
+import { articleFor, describeFileType, pickRenderer, type RendererKind } from "../../src/reader/registry";
 import { resolveLocalFile, resolveViewerSource } from "../../src/reader/viewerSource";
 import { minTouchTargetStyle, useTheme } from "../../src/theme/ThemeContext";
 import type { PageTextEntry, PagesDocument, StoredRecord } from "../../src/types/contracts";
@@ -75,7 +75,7 @@ export function fallbackMessage(kind: RendererKind | null, record: StoredRecord,
     }
     case "download-only": {
       const size = formatBytes(record.file.bytes);
-      return `This is a ${type} file${size ? ` (${size})` : ""}. Save it on the record screen, then open it in another app.`;
+      return `This is ${articleFor(type)} ${type} file${size ? ` (${size})` : ""}. Save it on the record screen, then open it in another app.`;
     }
     default:
       return `This ${type} file can't be shown in the reader. Open the official source instead.`;
