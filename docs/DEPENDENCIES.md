@@ -12,7 +12,8 @@ Upgrade steps that worked for 52 → 58:
 
 1. Install the new `expo` and let `npx expo install --fix` rewrite the Expo-managed versions in `package.json`. If its own `npm install` fails on peer conflicts, finish `package.json` by hand from `node_modules/expo/bundledNativeModules.json`, then delete `node_modules/` and `package-lock.json` and run `npm install` once.
 2. Pin `react-dom` to the SDK's React version even though the app has no web target. An optional peer otherwise pulls a newer `react-dom` that conflicts with the pinned React.
-3. `npx expo-doctor` must pass every check. `npm run typecheck`, `npm test`, the autolinking check, both `expo export`s and an Android build must pass before merging (see `BUILDING.md`).
+3. Check packages the SDK pins that arrive indirectly: `npm ls react-native-reanimated react-native-worklets react-native-gesture-handler`. `expo-router` needs all three through `react-native-drawer-layout`, so npm installs them even when `package.json` doesn't list them, at whatever version is newest, and `expo-doctor` only checks listed packages. They're listed in `package.json` so `npx expo install --fix` keeps them at the SDK's versions.
+4. `npx expo-doctor` must pass every check. `npm run typecheck`, `npm test`, the autolinking check, both `expo export`s and an Android build must pass before merging (see `BUILDING.md`).
 
 ## Libraries outside the Expo SDK
 
