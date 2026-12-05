@@ -9,7 +9,7 @@ export default function IndexScreen() {
     };
     if (router?.Redirect) {
       const Redirect = router.Redirect;
-      return <Redirect href="/(tabs)/meetings" />;
+      return <Redirect href="/(tabs)/library" />;
     }
   } catch {
     // Safe fallback outside Expo Router runtime (e.g. Jest unit tests)

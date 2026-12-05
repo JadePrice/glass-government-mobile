@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { NowReadingControls } from "../../src/components/NowReadingControls";
 import { useTheme } from "../../src/theme/ThemeContext";
 
 function getExpoRouterTabs(): React.ComponentType<Record<string, unknown>> & {
@@ -61,6 +62,7 @@ export default function TabsLayout() {
           fontWeight: "700",
         },
         headerShadowVisible: false,
+        headerRight: () => <NowReadingControls />,
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.rule,

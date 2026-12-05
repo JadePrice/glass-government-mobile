@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -11,6 +11,7 @@ import {
 import { GapBanner } from "../../../src/components/GapBanner";
 import { getAppDb } from "../../../src/data/db";
 import { listRecords, syncReadingRoom } from "../../../src/data/roomSync";
+import { useFocusEffectSafe } from "../../../src/reader/nav";
 import { minTouchTargetStyle, useTheme } from "../../../src/theme/ThemeContext";
 import type { StoredRecord } from "../../../src/types/contracts";
 
@@ -70,6 +71,26 @@ export default function LibraryScreen() {
   useEffect(() => {
     void loadLocal().then(() => handleSync());
   }, [loadLocal, handleSync]);
+
+  // Tabs stay mounted, so re-read the local catalog whenever the tab comes back:
+  // a save, a delete or "Wipe all local data" on another tab changes it. After a
+  // wipe the catalog is empty, so fetch it again instead of listing stale rows.
+  const firstFocus = useRef(true);
+  useFocusEffectSafe(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      void (async () => {
+        const db = await getAppDb();
+        const rows = await listRecords(db);
+        const list = Array.isArray(rows) ? rows : [];
+        setRecords(list);
+        if (list.length === 0) void handleSync();
+      })();
+    }, [handleSync]),
+  );
 
   const agencies = useMemo(() => {
     const set = new Set<string>();

@@ -138,13 +138,13 @@ describe("Native routing & screen integration regressions", () => {
     }
   });
 
-  it("redirects root / route to /(tabs)/meetings", async () => {
+  it("redirects root / route to /(tabs)/library", async () => {
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {
       renderer = createMounted(<IndexScreen />);
     });
 
-    expect(mockRedirectRender).toHaveBeenCalledWith({ href: "/(tabs)/meetings" });
+    expect(mockRedirectRender).toHaveBeenCalledWith({ href: "/(tabs)/library" });
     expect(collectText(renderer.root)).toContain("REDIRECT:/(tabs)/meetings");
   });
 
