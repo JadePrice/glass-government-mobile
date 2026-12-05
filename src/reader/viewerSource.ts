@@ -62,3 +62,18 @@ export async function clearViewerCache(fs: CacheDirFs): Promise<number> {
   }
   return removed;
 }
+
+/**
+ * The record's saved, verified file for any renderer (images, text, tables,
+ * download-only previews). Same rule as the PDF viewer: only a file the app
+ * saved and checked against its SHA-256, read in place, never a remote URL.
+ */
+export type LocalFile = { kind: "local"; uri: string; ext: string } | { kind: "needs-save" } | { kind: "no-file" };
+
+export function resolveLocalFile(record: ViewerRecord): LocalFile {
+  if (!record.file) return { kind: "no-file" };
+  const ext = (record.file.ext || "").toLowerCase().replace(/^\./, "");
+  const path = record.local_pdf_path;
+  if (record.download_state !== "verified" || !path || !path.startsWith("file://")) return { kind: "needs-save" };
+  return { kind: "local", uri: path, ext };
+}

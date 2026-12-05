@@ -15,9 +15,10 @@ import { getRecord, getRecordPages, setLastReadPage } from "../../src/data/roomS
 import { Fallback, type FallbackAction } from "../../src/reader/Fallback";
 import { goBack, recordPath, useRouteParams } from "../../src/reader/nav";
 import { parsePageTarget } from "../../src/reader/pageNav";
+import { ImageReader } from "../../src/reader/ImageReader";
 import { PdfReader } from "../../src/reader/PdfReader";
 import { describeFileType, pickRenderer, type RendererKind } from "../../src/reader/registry";
-import { resolveViewerSource } from "../../src/reader/viewerSource";
+import { resolveLocalFile, resolveViewerSource } from "../../src/reader/viewerSource";
 import { minTouchTargetStyle, useTheme } from "../../src/theme/ThemeContext";
 import type { PageTextEntry, PagesDocument, StoredRecord } from "../../src/types/contracts";
 
@@ -65,7 +66,6 @@ export function fallbackMessage(kind: RendererKind | null, record: StoredRecord,
   if (!record.file) return record.display?.no_file || "No file is attached to this record. Its text, if any, is in Text mode.";
   const type = describeFileType(record.file);
   switch (kind) {
-    case "image":
     case "text":
     case "table":
       return `This ${type} file can't be shown in the reader yet. Read its text in Text mode or open the official source.`;
@@ -188,6 +188,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
 
   const kind = pickRenderer(record.file);
   const source = resolveViewerSource(record);
+  const local = resolveLocalFile(record);
   const officialUrl = record.archive_url && isAllowedExternalUrl(record.archive_url) ? record.archive_url : null;
 
   const actions: FallbackAction[] = [];
@@ -208,27 +209,41 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     });
   }
 
-  let body: React.ReactNode;
-  if (kind === "pdf" && source.kind === "pdf" && !pdfFailed) {
-    body = (
-      <PdfReader
-        uri={source.uri}
-        initialPage={startPage}
-        pagesWithText={pagesWithText}
-        reduceMotion={reduceMotion}
-        onPageChange={onPageChange}
-        onShowText={pages.length > 0 ? (n) => openRecordScreen(slug, n, "text") : undefined}
-        onLoadError={() => setPdfFailed(true)}
-      />
-    );
-  } else {
-    let reason: string | null = null;
-    if (kind === "pdf" && pdfFailed) {
+  const needsSave = (k: RendererKind | null) => {
+    actions.unshift({ key: "save", label: "Back to the record to save it", onPress: goBack });
+    return k === "pdf" || k === "image"
+      ? "Save this record on the record screen to read it here. The reader opens only saved, checked files."
+      : null;
+  };
+
+  let body: React.ReactNode = null;
+  let reason: string | null = null;
+  if (kind === "pdf") {
+    if (source.kind === "pdf" && !pdfFailed) {
+      body = (
+        <PdfReader
+          uri={source.uri}
+          initialPage={startPage}
+          pagesWithText={pagesWithText}
+          reduceMotion={reduceMotion}
+          onPageChange={onPageChange}
+          onShowText={pages.length > 0 ? (n) => openRecordScreen(slug, n, "text") : undefined}
+          onLoadError={() => setPdfFailed(true)}
+        />
+      );
+    } else if (pdfFailed) {
       reason = "The saved PDF could not be opened. It may be damaged; delete it and save it again from the record screen.";
-    } else if (kind === "pdf" && source.kind === "needs-save") {
-      reason = "Save this record on the record screen to read it here. The reader opens only saved, checked files.";
-      actions.unshift({ key: "save", label: "Back to the record to save it", onPress: goBack });
+    } else {
+      reason = needsSave(kind);
     }
+  } else if (kind === "image") {
+    if (local.kind === "local") {
+      body = <ImageReader uri={local.uri} title={record.title} page={pages.find((p) => p.n === 1) ?? null} />;
+    } else {
+      reason = needsSave(kind);
+    }
+  }
+  if (!body) {
     body = <Fallback message={fallbackMessage(kind, record, reason)} actions={actions} />;
   }
 

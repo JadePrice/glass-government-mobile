@@ -86,6 +86,14 @@ export interface PageTextEntry {
   text: string;
   image_url?: string;
   cite?: Record<string, unknown>;
+  /** OCR word or line boxes, as fractions of the page: [ymin, xmin, ymax, xmax]. */
+  boxes?: OcrBox[];
+}
+
+export interface OcrBox {
+  box: [number, number, number, number];
+  text?: string;
+  confidence?: number | null;
 }
 
 export interface PagesDocument {

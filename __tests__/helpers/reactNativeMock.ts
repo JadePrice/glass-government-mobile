@@ -9,6 +9,7 @@ export const AccessibilityInfo = {
   isReduceMotionEnabled: async () => false,
   addEventListener: () => ({ remove: () => {} }),
   announceForAccessibility: (_msg: string) => {},
+  setAccessibilityFocus: (_node: number) => {},
 };
 
 export const Linking = {
@@ -47,3 +48,7 @@ export const FlatList = "FlatList";
 export const TextInput = "TextInput";
 export const Modal = "Modal";
 export const ActivityIndicator = "ActivityIndicator";
+export const Image = "Image";
+
+
+export const findNodeHandle = (_ref: unknown): number | null => null;
