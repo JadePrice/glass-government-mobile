@@ -8,6 +8,7 @@ Source is edited and committed on one machine; dependencies, tests and native bu
 |---|---|
 | Node.js | 22.13 or later in the 22 line (`.nvmrc`; tested with 22.14.0, npm 10.9.2) |
 | Java | OpenJDK 17 |
+| Xcode (iOS builds) | 26 or later (Swift 6.2); Expo SDK 58 does not build with Xcode 16 |
 | Android SDK | `platform-tools`, `platforms;android-35`, `build-tools;35.0.0`, `build-tools;34.0.0`, `ndk;26.1.10909125` |
 
 Machine-specific paths (Node, Java, Android SDK, cache locations, the LLM_WIKI checkout) go in `.envrc.local`, which git ignores. Copy `.envrc.local.example` and fill it in. `.envrc` loads it, through direnv or `source .envrc`.
@@ -82,11 +83,11 @@ A clean first build took about 27 minutes. The **debug** APK needs a running Met
 
 ## iOS
 
-No Mac build is set up (no Xcode installed for this project). The CI job `ios-unsigned-device-ipa` (on `macos-15`, or by `workflow_dispatch`) builds `GlassGovernment-unsigned.ipa`, a Release ARM64 build with the JS bundle embedded. To install it on an iPhone:
+No Mac build is set up (no Xcode installed for this project). The CI job `ios-unsigned-device-ipa` (on `macos-26` with Xcode 26, which SDK 58 needs for Swift 6.2; or by `workflow_dispatch`) builds `GlassGovernment-unsigned.ipa`, a Release ARM64 build with the JS bundle embedded. To install it on an iPhone:
 
 1. Download the `glass-government-mobile-ios-unsigned-ipa` artifact.
-2. On the phone: **Settings → Privacy & Security → Developer Mode**.
-3. Sign and install over USB with a free Apple ID, using Sideloadly or AltServer / SideStore. A free account's signature lasts 7 days, so the app has to be re-signed every week.
+2. Sign and install over USB with a free Apple ID, using Sideloadly or AltServer / SideStore. A free account's signature lasts 7 days, so the app has to be re-signed every week. The build needs iOS 16.4 or later.
+3. First install only, on the phone: trust the signing Apple ID in **Settings → General → VPN & Device Management**, then turn on **Settings → Privacy & Security → Developer Mode** (the phone restarts). The Developer Mode switch only appears once a sideloaded app is installed.
 
 ## Keeping in step with the website
 
