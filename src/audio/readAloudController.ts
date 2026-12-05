@@ -52,6 +52,8 @@ export interface LoadDocumentOptions {
   title: string;
   pages: PageTextEntry[];
   startPage?: number;
+  /** Stop after this page instead of reading to the end (e.g. "this page only"). */
+  endPage?: number;
 }
 
 export interface ReadAloudController {
@@ -183,6 +185,9 @@ export function createReadAloudController(
     }
   }
 
+  // Last page to read before stopping; null reads to the end.
+  let endPage: number | null = null;
+
   const subscriptions: BridgeSubscription[] = [
     bridge.addListener("onPageFinished", (event) => {
       if (disposed || state.status !== "playing") {
@@ -192,7 +197,7 @@ export function createReadAloudController(
         return;
       }
 
-      if (state.currentPage < state.totalPages) {
+      if (state.currentPage < Math.min(state.totalPages, endPage ?? state.totalPages)) {
         state = {
           ...state,
           currentPage: state.currentPage + 1,
@@ -267,6 +272,10 @@ export function createReadAloudController(
         typeof slugOrOptions === "string"
           ? maybeStartPage
           : (slugOrOptions.startPage ?? 1);
+      endPage =
+        typeof slugOrOptions === "string" || typeof slugOrOptions.endPage !== "number"
+          ? null
+          : slugOrOptions.endPage;
 
       playbackGeneration += 1;
       if (state.status === "playing" || state.status === "paused") {

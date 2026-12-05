@@ -33,6 +33,7 @@ import {
   minTouchTargetStyle,
   ThemeMode,
   useTheme,
+  useScaledStyles,
 } from "../../../src/theme/ThemeContext";
 import type { Dossier, DossierItem, StoredRecord } from "../../../src/types/contracts";
 
@@ -89,6 +90,7 @@ function navigateToDossierItem(item: DossierItem) {
 }
 
 export default function DossiersScreen() {
+  const styles = useScaledStyles(baseStyles);
   const { mode, setMode, colors, status, radii, fontFamilies, activeButtonStyle } =
     useTheme();
 
@@ -1089,7 +1091,7 @@ export default function DossiersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   screen: {
     flex: 1,
   },

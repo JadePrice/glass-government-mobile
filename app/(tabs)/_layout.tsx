@@ -1,7 +1,8 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { NowReadingControls } from "../../src/components/NowReadingControls";
-import { useTheme } from "../../src/theme/ThemeContext";
+import { openRoute } from "../../src/reader/nav";
+import { minTouchTargetStyle, useTheme } from "../../src/theme/ThemeContext";
 
 function getExpoRouterTabs(): React.ComponentType<Record<string, unknown>> & {
   Screen: React.ComponentType<Record<string, unknown>>;
@@ -44,6 +45,21 @@ function renderTabIcon(name: string, color: string, size: number) {
   return <Text style={{ color, fontSize: size * 0.8 }}>•</Text>;
 }
 
+function SettingsButton() {
+  const { colors } = useTheme();
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel="Settings"
+      accessibilityHint="Appearance, text size and the self-test."
+      onPress={() => openRoute("/settings")}
+      style={[minTouchTargetStyle, { justifyContent: "center", alignItems: "center", marginLeft: 8 }]}
+    >
+      {renderTabIcon("settings-outline", colors.ink, 22)}
+    </Pressable>
+  );
+}
+
 export default function TabsLayout() {
   const { colors, fontFamilies } = useTheme();
   const Tabs = getExpoRouterTabs();
@@ -63,6 +79,7 @@ export default function TabsLayout() {
         },
         headerShadowVisible: false,
         headerRight: () => <NowReadingControls />,
+        headerLeft: () => <SettingsButton />,
         tabBarStyle: {
           backgroundColor: colors.surface,
           borderTopColor: colors.rule,

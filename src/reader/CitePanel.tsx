@@ -15,7 +15,7 @@ export interface CitePanelProps {
 }
 
 export function CitePanel({ cite, onClose, share }: CitePanelProps) {
-  const { colors, radii, fontFamilies } = useTheme();
+  const { colors, radii, fontFamilies, textScale } = useTheme();
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(cite.announcement);
   }, [cite]);
@@ -23,7 +23,7 @@ export function CitePanel({ cite, onClose, share }: CitePanelProps) {
   const btn = [styles.button, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius }];
   return (
     <View style={[styles.panel, { borderColor: colors.rule, backgroundColor: colors.surface }]} testID="cite-panel">
-      <Text accessibilityRole="header" style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700", fontSize: 16 }}>
+      <Text accessibilityRole="header" style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700", fontSize: 16 * textScale }}>
         {cite.title}
       </Text>
       {cite.note ? (

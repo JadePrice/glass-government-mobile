@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { readText } from "../data/files";
-import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 
 /**
  * A saved, verified text file (txt, md, json, xml, html) shown verbatim:
@@ -33,7 +33,8 @@ export interface TextReaderProps {
 const SIZES = [14, 16, 18, 21, 24, 28];
 
 export function TextReader({ uri, bytes, read = readText, onTooLarge }: TextReaderProps) {
-  const { colors, radii, fontFamilies } = useTheme();
+  const styles = useScaledStyles(baseStyles);
+  const { colors, radii, fontFamilies, textScale } = useTheme();
   const tooLarge = typeof bytes === "number" && bytes > MAX_TEXT_BYTES;
   const [text, setText] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,7 +83,7 @@ export function TextReader({ uri, bytes, read = readText, onTooLarge }: TextRead
         onPress={() => setSizeIdx((i) => i + delta)}
         style={[styles.button, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius, opacity: disabled ? 0.5 : 1 }]}
       >
-        <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 16, fontWeight: "700" }}>{body}</Text>
+        <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 16 * textScale, fontWeight: "700" }}>{body}</Text>
       </Pressable>
     );
   };
@@ -97,7 +98,7 @@ export function TextReader({ uri, bytes, read = readText, onTooLarge }: TextRead
         data={blocks}
         keyExtractor={(_b, i) => String(i)}
         renderItem={({ item }) => (
-          <Text selectable style={{ color: colors.ink, fontFamily: fontFamilies.mono, fontSize: size, lineHeight: Math.round(size * 1.5) }}>
+          <Text selectable style={{ color: colors.ink, fontFamily: fontFamilies.mono, fontSize: size * textScale, lineHeight: Math.round(size * textScale * 1.5) }}>
             {item}
           </Text>
         )}
@@ -108,9 +109,9 @@ export function TextReader({ uri, bytes, read = readText, onTooLarge }: TextRead
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   fill: { flex: 1 },
-  content: { padding: 14 },
+  content: { paddingHorizontal: 10, paddingVertical: 14 },
   bar: { flexDirection: "row", gap: 8, padding: 8, borderBottomWidth: 1 },
   button: { borderWidth: 1, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },
   message: { fontSize: 16, lineHeight: 22, padding: 16 },

@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { AccessibilityInfo, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 import type { PageTextEntry } from "../types/contracts";
 import { searchStatus } from "./contracts/cite";
 import { searchPages, type PageHit } from "./contracts/search";
@@ -19,6 +19,7 @@ export interface SearchPanelProps {
 }
 
 export function SearchPanel({ pages, onJump, onCite, onQueryChange }: SearchPanelProps) {
+  const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies } = useTheme();
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<PageHit[] | null>(null);
@@ -110,7 +111,7 @@ export function SearchPanel({ pages, onJump, onCite, onQueryChange }: SearchPane
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   panel: { borderBottomWidth: 1, padding: 8, gap: 6 },
   row: { flexDirection: "row", gap: 8, alignItems: "center", flexWrap: "wrap" },
   input: { borderWidth: 1, paddingHorizontal: 10, fontSize: 16, flexGrow: 1, minWidth: 160 },

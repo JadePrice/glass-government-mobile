@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
-import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 import { clampPage, pageLabel, parsePageTarget, zoomLabel } from "./pageNav";
 
 /**
@@ -29,6 +29,7 @@ export function PageControls({
   canZoomIn = true,
   canZoomOut = true,
 }: PageControlsProps) {
+  const styles = useScaledStyles(baseStyles);
   const { colors, radii, fontFamilies } = useTheme();
   const [draft, setDraft] = useState("");
   const atFirst = page <= 1;
@@ -95,7 +96,7 @@ export function PageControls({
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   bar: { borderTopWidth: 1, paddingHorizontal: 8, paddingVertical: 6, gap: 6 },
   row: { flexDirection: "row", alignItems: "center", flexWrap: "wrap", gap: 8 },
   button: { borderWidth: 1, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },

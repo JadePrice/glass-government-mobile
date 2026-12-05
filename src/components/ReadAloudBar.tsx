@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { MACHINE_AUDIO_DISCLAIMER } from "../audio/readAloudController";
-import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 
 export const READ_ALOUD_SPEEDS = [0.75, 1.0, 1.25, 1.5] as const;
 
@@ -44,6 +44,7 @@ export function ReadAloudBar({
   onSelectRate,
   onSelectVoice,
 }: ReadAloudBarProps) {
+  const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
   const [showVoices, setShowVoices] = useState(false);
 
@@ -306,7 +307,7 @@ export function ReadAloudBar({
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   container: {
     borderWidth: 1,
     padding: 14,

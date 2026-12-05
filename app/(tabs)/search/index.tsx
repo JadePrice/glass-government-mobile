@@ -12,7 +12,7 @@ import {
 import { GapBanner } from "../../../src/components/GapBanner";
 import { getAppDb } from "../../../src/data/db";
 import { expandCivicQuery, searchAll } from "../../../src/search/fts";
-import { minTouchTargetStyle, useTheme } from "../../../src/theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import type { SearchHit } from "../../../src/types/contracts";
 
 type SearchScope = "all" | "library" | "meetings";
@@ -37,6 +37,7 @@ function navigateToHit(hit: SearchHit) {
 }
 
 export default function SearchScreen() {
+  const styles = useScaledStyles(baseStyles);
   const { colors, radii, fontFamilies, activeButtonStyle } = useTheme();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
@@ -403,7 +404,7 @@ export default function SearchScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   screen: {
     flex: 1,
   },

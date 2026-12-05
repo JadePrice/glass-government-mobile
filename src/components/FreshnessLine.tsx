@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { useTheme } from "../theme/ThemeContext";
+import { useTheme, useScaledStyles } from "../theme/ThemeContext";
 import type { SourceMode } from "../types/contracts";
 
 export interface FreshnessLineProps {
@@ -43,6 +43,7 @@ export function FreshnessLine({
   mode = "offline-export",
   label,
 }: FreshnessLineProps) {
+  const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies } = useTheme();
 
   const resolvedMode: SourceMode = mode ?? "offline-export";
@@ -107,7 +108,7 @@ export function FreshnessLine({
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
