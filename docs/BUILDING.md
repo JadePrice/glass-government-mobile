@@ -14,16 +14,24 @@ Machine-specific paths (Node, Java, Android SDK, cache locations, the LLM_WIKI c
 
 ## Getting source to the build host
 
-Commit on the source machine, then sync the source without touching the build host's dependencies, build output or git directory:
+The build host's checkout is a git repo that accepts pushes into its working tree, so the source machine pushes and nothing is copied by hand. Ignored files there (`node_modules/`, `android/`, `.envrc.local`) are left alone.
+
+One-time setup:
 
 ```bash
-rsync -az --delete \
-  --exclude '/.git' --exclude '/node_modules' --exclude '/.expo' \
-  --exclude '/android' --exclude '/ios' --exclude '/dist' \
-  --exclude '/modules/*/android/build' --exclude '/modules/*/android/.gradle' \
-  --exclude '/.envrc.local' \
-  ./ <build-host>:<checkout>/
+# on the build host, inside its checkout
+git config receive.denyCurrentBranch updateInstead
+# on the source machine
+git remote add build <build-host>:<checkout>
 ```
+
+Then, before every build:
+
+```bash
+git push build main
+```
+
+The push is refused if the build host's checkout has uncommitted edits. That is on purpose: source is never edited there.
 
 ## Checks
 
