@@ -33,8 +33,9 @@ glass-government-mobile/
 ├── fixtures/                # 6 golden JSON fixtures synced against LLM_WIKI
 ├── __tests__/               # 26 Jest test suites (137 unit & UI integration tests)
 ├── .github/workflows/       # $0 GitHub Actions CI (JS/autolink/Metro, Android Debug APK, unsigned iOS Simulator build)
-├── docs/                    # ARCHITECTURE (incl. manual device QA), BUILDING, DEPENDENCIES, ANDROID_EMULATOR
-├── tools/                   # refresh-contract.sh (anti-drift), android-emulator.sh (headless emulator testing)
+├── docs/                    # ARCHITECTURE (incl. manual device QA), BUILDING, DEPENDENCIES, ANDROID_EMULATOR, RELEASING
+├── tools/                   # refresh-contract.sh (anti-drift), android-emulator.sh (emulator testing), release.sh
+├── CHANGELOG.md             # Release notes, newest first
 ├── CONTRACT_LOCK.json       # Web<->Mobile feed & token anti-drift lockfile
 ├── tokens.generated.json    # Reconciled design tokens from LLM_WIKI
 └── app.json                 # Expo SDK 58 native manifest & plugin configuration
@@ -66,3 +67,5 @@ Fonts are embedded natively via the `expo-font` config plugin and loaded in `app
 Toolchain versions, the check commands, Android and iOS builds, and how to keep the app in step with the website: [docs/BUILDING.md](./docs/BUILDING.md).
 
 Testing on a headless Android emulator, by hand or by an agent: [docs/ANDROID_EMULATOR.md](./docs/ANDROID_EMULATOR.md).
+
+Versions, the CHANGELOG and how a release is cut and signed: [docs/RELEASING.md](./docs/RELEASING.md). Release notes: [CHANGELOG.md](./CHANGELOG.md).
