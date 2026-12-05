@@ -107,6 +107,10 @@ function RootNavigator() {
           name="record/[slug]"
           options={{ title: "Record" }}
         />
+        <Stack.Screen
+          name="read/[slug]"
+          options={{ headerShown: false, presentation: "fullScreenModal" }}
+        />
       </Stack>
     </>
   );

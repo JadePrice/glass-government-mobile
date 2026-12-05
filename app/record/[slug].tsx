@@ -1,6 +1,8 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  AccessibilityInfo,
   ActivityIndicator,
+  findNodeHandle,
   Modal,
   Pressable,
   ScrollView,
@@ -21,6 +23,7 @@ import {
   ReadAloudBar,
   type ReadAloudVoiceOption,
 } from "../../src/components/ReadAloudBar";
+import { openReader, useFocusEffectSafe } from "../../src/reader/nav";
 import { resolveViewerSource } from "../../src/reader/viewerSource";
 import { getAppDb } from "../../src/data/db";
 import {
@@ -50,7 +53,7 @@ import type {
 
 type ReaderMode = "document" | "text" | "listen";
 
-function readRouteParams(): { slug: string; initialPage: number | null } {
+function readRouteParams(): { slug: string; initialPage: number | null; initialMode: ReaderMode | null } {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const router = require("expo-router") as {
@@ -60,12 +63,14 @@ function readRouteParams(): { slug: string; initialPage: number | null } {
     const slugVal = Array.isArray(raw.slug) ? raw.slug[0] : raw.slug;
     const pageRaw = Array.isArray(raw.page) ? raw.page[0] : raw.page;
     const parsedPage = pageRaw ? Number.parseInt(pageRaw, 10) : NaN;
+    const modeRaw = Array.isArray(raw.mode) ? raw.mode[0] : raw.mode;
     return {
       slug: slugVal || "",
       initialPage: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : null,
+      initialMode: modeRaw === "text" || modeRaw === "listen" ? modeRaw : null,
     };
   } catch {
-    return { slug: "", initialPage: null };
+    return { slug: "", initialPage: null, initialMode: null };
   }
 }
 
@@ -100,10 +105,26 @@ function formatMb(bytes: number): string {
 }
 
 export default function RecordDetailScreen() {
-  const { slug, initialPage } = readRouteParams();
+  const { slug, initialPage, initialMode } = readRouteParams();
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
 
   const [loading, setLoading] = useState(true);
+  // Focus management: when the full-screen reader closes, a screen reader's
+  // focus returns to the button that opened it.
+  const readerOpenerRef = useRef<React.ComponentRef<typeof Pressable> | null>(null);
+  const returnFocusToOpener = useRef(false);
+  useFocusEffectSafe(
+    useCallback(() => {
+      if (!returnFocusToOpener.current) return;
+      returnFocusToOpener.current = false;
+      try {
+        const node = readerOpenerRef.current ? findNodeHandle(readerOpenerRef.current) : null;
+        if (node) AccessibilityInfo.setAccessibilityFocus(node);
+      } catch {
+        // Not available (tests).
+      }
+    }, []),
+  );
   const [record, setRecord] = useState<StoredRecord | null>(null);
   const [pages, setPages] = useState<PageTextEntry[]>([]);
   const [pagesUnavailableReason, setPagesUnavailableReason] = useState<string | null>(
@@ -149,6 +170,8 @@ export default function RecordDetailScreen() {
 
       if (rec.file === null) {
         setMode("text");
+      } else if (initialMode) {
+        setMode(initialMode);
       }
 
       const startPage =
@@ -174,7 +197,7 @@ export default function RecordDetailScreen() {
     } finally {
       setLoading(false);
     }
-  }, [slug, initialPage]);
+  }, [slug, initialPage, initialMode]);
 
   useEffect(() => {
     void loadRecord();
@@ -809,6 +832,26 @@ export default function RecordDetailScreen() {
                   {totalPages > 0 ? ` of ${totalPages}` : ""}
                 </Text>
 
+                <Pressable
+                  ref={readerOpenerRef}
+                  accessibilityRole="button"
+                  accessibilityLabel="Open the full-screen reader"
+                  accessibilityHint="Page controls, zoom and page text for this record."
+                  onPress={() => {
+                    returnFocusToOpener.current = true;
+                    openReader(record.slug, currentPage);
+                  }}
+                  style={[
+                    styles.readerOpener,
+                    minTouchTargetStyle,
+                    { borderColor: colors.rule, backgroundColor: colors["page-bg"], borderRadius: radii.radius },
+                  ]}
+                >
+                  <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15, fontWeight: "700" }}>
+                    Open full screen
+                  </Text>
+                </Pressable>
+
                 {viewerSource.kind === "pdf" && PdfComponent && !pdfLoadError ? (
                   <View style={styles.pdfFrame}>
                     <PdfComponent
@@ -1298,6 +1341,14 @@ export default function RecordDetailScreen() {
 }
 
 const styles = StyleSheet.create({
+  readerOpener: {
+    borderWidth: 1,
+    alignSelf: "flex-start",
+    paddingHorizontal: 14,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 8,
+  },
   screen: {
     flex: 1,
   },
