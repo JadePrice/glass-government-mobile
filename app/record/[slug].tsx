@@ -21,7 +21,7 @@ import {
   ReadAloudBar,
   type ReadAloudVoiceOption,
 } from "../../src/components/ReadAloudBar";
-import { isAllowedExternalUrl, resolveLibraryUrl } from "../../src/data/allowlist";
+import { resolveViewerSource } from "../../src/reader/viewerSource";
 import { getAppDb } from "../../src/data/db";
 import {
   addToDossier,
@@ -112,6 +112,7 @@ export default function RecordDetailScreen() {
   const [mode, setMode] = useState<ReaderMode>("document");
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pdfPageCount, setPdfPageCount] = useState<number>(0);
+  const [pdfLoadError, setPdfLoadError] = useState<boolean>(false);
 
   const [textFontSize, setTextFontSize] = useState<number>(16);
   const [lineHeightScale, setLineHeightScale] = useState<number>(1.55);
@@ -490,14 +491,8 @@ export default function RecordDetailScreen() {
   }
 
   const PdfComponent = getSafePdfComponent();
-  const remotePdfCandidate = record.file
-    ? resolveLibraryUrl(record.file.view_url || record.file.url)
-    : null;
-  const pdfUri = record.local_pdf_path
-    ? record.local_pdf_path
-    : remotePdfCandidate && isAllowedExternalUrl(remotePdfCandidate)
-      ? remotePdfCandidate
-      : null;
+  // Only a verified local file reaches the viewer (see src/reader/viewerSource.ts).
+  const viewerSource = resolveViewerSource(record);
 
   const isDownloaded = record.download_state === "verified";
   const hasOcrText = pages.length > 0;
@@ -814,18 +809,37 @@ export default function RecordDetailScreen() {
                   {totalPages > 0 ? ` of ${totalPages}` : ""}
                 </Text>
 
-                {PdfComponent && pdfUri ? (
+                {viewerSource.kind === "pdf" && PdfComponent && !pdfLoadError ? (
                   <View style={styles.pdfFrame}>
                     <PdfComponent
-                      source={{ uri: pdfUri, cache: true }}
+                      source={{ uri: viewerSource.uri, cache: false }}
                       page={currentPage}
                       onLoadComplete={(numPages: number) => setPdfPageCount(numPages)}
                       onPageChanged={(pageNum: number) => {
                         void updatePage(pageNum);
                       }}
+                      onError={() => setPdfLoadError(true)}
                       style={styles.pdfView}
                     />
                   </View>
+                ) : viewerSource.kind === "needs-save" ? (
+                  <GapBanner
+                    kind="unavailable"
+                    subject="Document"
+                    reason="Save this document offline to read it here. The app checks the saved file against its published SHA-256 before opening it. Text mode works without saving."
+                  />
+                ) : viewerSource.kind === "unsupported" ? (
+                  <GapBanner
+                    kind="unavailable"
+                    subject="Document"
+                    reason={`This record is a ${viewerSource.ext.toUpperCase()} file, which the app can't show yet. Open the official source link above to view it.`}
+                  />
+                ) : pdfLoadError ? (
+                  <GapBanner
+                    kind="unavailable"
+                    subject="Document"
+                    reason="This PDF could not be opened on this device. Try Text mode, or open the official source link above."
+                  />
                 ) : (
                   <GapBanner
                     kind="unavailable"

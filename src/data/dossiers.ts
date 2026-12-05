@@ -4,6 +4,7 @@ import type {
   DossierItem,
   DossierItemKind,
 } from "../types/contracts";
+import { clearViewerCache } from "../reader/viewerSource";
 import type { SqliteAdapter } from "./db";
 
 function generateId(prefix: string): string {
@@ -394,6 +395,8 @@ async function defaultDeleteAllFiles(): Promise<void> {
         idempotent: true,
       });
     }
+    // PDF copies older builds let react-native-pdf keep in the cache directory.
+    await clearViewerCache(FileSystem);
   } catch {
     // Ignore when running outside Expo runtime without injected deleteAllFiles.
   }
