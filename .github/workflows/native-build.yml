@@ -80,10 +80,15 @@ jobs:
 
   ios-unsigned-device-ipa:
     name: iOS Prebuild & Unsigned Device IPA
-    runs-on: macos-15
+    # Expo SDK 58 builds Swift packages that need Swift 6.2 (Xcode 26+).
+    # macos-15 defaults to Xcode 16.4 (Swift 6.1).
+    runs-on: macos-26
     needs: js-and-autolink
     steps:
       - uses: actions/checkout@v4
+
+      - name: Toolchain
+        run: xcodebuild -version && swift --version
 
       - uses: actions/setup-node@v4
         with:
