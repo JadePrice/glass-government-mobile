@@ -102,6 +102,30 @@ describe("PdfReader", () => {
     announce.mockRestore();
   });
 
+  it("never feeds a pinch back into the viewer (the zoom flash loop)", async () => {
+    const { FakePdf, calls } = makeFakePdf();
+    await render(<PdfReader uri="file:///a.pdf" pagesWithText={new Set()} PdfComponent={FakePdf} />);
+    const sourceBefore = calls.props?.source;
+    const onScale = (calls.props as { onScaleChanged: (s: number) => void }).onScaleChanged;
+    // iOS reports the pinch scale rounded to 6 places.
+    await act(async () => onScale(1.734512));
+    expect((calls.props as { scale: number }).scale).toBe(1);
+    expect(calls.props?.source).toBe(sourceBefore);
+    // The buttons step from what is shown, and do reach the viewer.
+    expect(screen.getByRole("button", { name: "Zoom in, now 173 percent" })).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Zoom in, now 173 percent" }));
+    expect((calls.props as { scale: number }).scale).toBe(2);
+    // Pinch back to 1.5, then zoom in: 2 again, the value last requested. The view
+    // sits at 1.5 now, so the request must still change the prop.
+    await act(async () => onScale(1.5));
+    await fireEvent.press(screen.getByRole("button", { name: "Zoom in, now 150 percent" }));
+    const again = (calls.props as { scale: number }).scale;
+    expect(again).not.toBe(2);
+    expect(again).toBeCloseTo(2, 4);
+    await fireEvent.press(screen.getByRole("button", { name: "Zoom out, now 200 percent" }));
+    expect((calls.props as { scale: number }).scale).toBe(1.5);
+  });
+
   it("turns off double-tap zoom when Reduce Motion is on", async () => {
     const { FakePdf, calls } = makeFakePdf();
     await render(<PdfReader uri="file:///a.pdf" pagesWithText={new Set()} reduceMotion PdfComponent={FakePdf} />);

@@ -28,6 +28,7 @@ import {
 } from "../../../src/data/dossiers";
 import { deleteOfflineRecord, getStorageSummary } from "../../../src/data/downloader";
 import { listRecords } from "../../../src/data/roomSync";
+import { useFocusEffectSafe } from "../../../src/reader/nav";
 import {
   minTouchTargetStyle,
   ThemeMode,
@@ -150,6 +151,14 @@ export default function DossiersScreen() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  // Tabs stay mounted: files saved from a record after this tab first loaded
+  // only show up if the tab re-reads when it comes back into view.
+  useFocusEffectSafe(
+    useCallback(() => {
+      void loadAll();
+    }, [loadAll]),
+  );
 
   const handleToggleExpand = async (dossierId: string) => {
     if (expandedDossierId === dossierId) {

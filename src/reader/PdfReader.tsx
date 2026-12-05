@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from "react-native";
 import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
 import { PageControls } from "./PageControls";
@@ -70,7 +70,24 @@ export function PdfReader({
   const viewRef = useRef<PdfViewHandle | null>(null);
   const [page, setPage] = useState(initialPage && initialPage > 0 ? initialPage : 1);
   const [total, setTotal] = useState(0);
-  const [scale, setScale] = useState<number>(ZOOM_STEPS[0]);
+  // Two zoom values. `shownScale` is what the viewer reports (pinch or buttons);
+  // `requestedScale` is the only one handed back to it, and only the + / -
+  // buttons change it. Feeding every reported value back in made a loop: iOS
+  // reports the scale rounded to 6 places, the prop then differs from the
+  // view's own value, and the view snaps to the stale rounded value mid-pinch,
+  // which showed as the page flashing while zooming.
+  const [shownScale, setShownScale] = useState<number>(ZOOM_STEPS[0]);
+  const [requestedScale, setRequestedScale] = useState<number>(ZOOM_STEPS[0]);
+  const source = useMemo(() => ({ uri, cache: false }), [uri]);
+  const requestZoom = useCallback(
+    (next: number) => {
+      // A button press must reach the view even when the pinch has since moved
+      // it away from the last requested value; equal values send no prop change.
+      setRequestedScale((prev) => (next === prev ? next + 1e-6 : next));
+      setShownScale(next);
+    },
+    [],
+  );
   const announced = useRef<number | null>(null);
 
   useEffect(() => {
@@ -108,9 +125,9 @@ export function PdfReader({
       >
         <Pdf
           ref={viewRef}
-          source={{ uri, cache: false }}
+          source={source}
           page={initialPage && initialPage > 0 ? initialPage : 1}
-          scale={scale}
+          scale={requestedScale}
           minScale={ZOOM_STEPS[0]}
           maxScale={ZOOM_STEPS[ZOOM_STEPS.length - 1]}
           horizontal={false}
@@ -125,7 +142,7 @@ export function PdfReader({
             setTotal(of);
             onPageChange?.(n, of);
           }}
-          onScaleChanged={(s: number) => setScale(s)}
+          onScaleChanged={(s: number) => setShownScale(s)}
           onError={() => onLoadError?.()}
         />
       </View>
@@ -151,11 +168,11 @@ export function PdfReader({
         page={page}
         total={total}
         onGoTo={goTo}
-        scale={scale}
-        onZoomIn={() => setScale((s) => zoomIn(s))}
-        onZoomOut={() => setScale((s) => zoomOut(s))}
-        canZoomIn={scale < ZOOM_STEPS[ZOOM_STEPS.length - 1]}
-        canZoomOut={scale > ZOOM_STEPS[0]}
+        scale={shownScale}
+        onZoomIn={() => requestZoom(zoomIn(shownScale))}
+        onZoomOut={() => requestZoom(zoomOut(shownScale))}
+        canZoomIn={shownScale < ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+        canZoomOut={shownScale > ZOOM_STEPS[0]}
       />
     </View>
   );
