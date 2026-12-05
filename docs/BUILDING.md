@@ -86,8 +86,8 @@ A clean first build took about 27 minutes. The **debug** APK needs a running Met
 No Mac build is set up (no Xcode installed for this project). The CI job `ios-unsigned-device-ipa` (on `macos-26` with Xcode 26, which SDK 58 needs for Swift 6.2; or by `workflow_dispatch`) builds `GlassGovernment-unsigned.ipa`, a Release ARM64 build with the JS bundle embedded. To install it on an iPhone:
 
 1. Download the `glass-government-mobile-ios-unsigned-ipa` artifact.
-2. On the phone: **Settings → Privacy & Security → Developer Mode**.
-3. Sign and install over USB with a free Apple ID, using Sideloadly or AltServer / SideStore. A free account's signature lasts 7 days, so the app has to be re-signed every week.
+2. Sign and install over USB with a free Apple ID, using Sideloadly or AltServer / SideStore. A free account's signature lasts 7 days, so the app has to be re-signed every week. The build needs iOS 16.4 or later.
+3. First install only, on the phone: trust the signing Apple ID in **Settings → General → VPN & Device Management**, then turn on **Settings → Privacy & Security → Developer Mode** (the phone restarts). The Developer Mode switch only appears once a sideloaded app is installed.
 
 ## Keeping in step with the website
 
