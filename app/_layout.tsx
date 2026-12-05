@@ -1,0 +1,135 @@
+import React, { useEffect, useState } from "react";
+import { Text, View } from "react-native";
+import { ThemeProvider, useTheme } from "../src/theme/ThemeContext";
+
+async function loadBundledFontsAsync(): Promise<boolean> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const ExpoFont = require("expo-font") as {
+      loadAsync?: (map: Record<string, unknown>) => Promise<void>;
+    };
+    if (typeof ExpoFont?.loadAsync !== "function") {
+      return false;
+    }
+    await ExpoFont.loadAsync({
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      "AtkinsonHyperlegible-Regular": require("../assets/fonts/AtkinsonHyperlegible-Regular.ttf"),
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      "AtkinsonHyperlegible-Bold": require("../assets/fonts/AtkinsonHyperlegible-Bold.ttf"),
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      "AtkinsonHyperlegible-Italic": require("../assets/fonts/AtkinsonHyperlegible-Italic.ttf"),
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      "AtkinsonHyperlegibleMono-Regular": require("../assets/fonts/AtkinsonHyperlegibleMono-Regular.ttf"),
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      "Spectral-Regular": require("../assets/fonts/Spectral-Regular.ttf"),
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      "Spectral-SemiBold": require("../assets/fonts/Spectral-SemiBold.ttf"),
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      "Spectral-Italic": require("../assets/fonts/Spectral-Italic.ttf"),
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function getExpoRouterStack(): React.ComponentType<Record<string, unknown>> & {
+  Screen: React.ComponentType<Record<string, unknown>>;
+} {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const router = require("expo-router") as {
+      Stack: React.ComponentType<Record<string, unknown>> & {
+        Screen: React.ComponentType<Record<string, unknown>>;
+      };
+    };
+    if (router?.Stack) {
+      return router.Stack;
+    }
+  } catch {
+    // Fallback when rendered outside Expo Router runtime
+  }
+  const FallbackStack = ({ children }: { children?: React.ReactNode }) => (
+    <View style={{ flex: 1 }}>{children}</View>
+  );
+  FallbackStack.Screen = () => <Text>Screen</Text>;
+  return FallbackStack as unknown as React.ComponentType<Record<string, unknown>> & {
+    Screen: React.ComponentType<Record<string, unknown>>;
+  };
+}
+
+function renderStatusBar(isDark: boolean) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require("expo-status-bar") as {
+      StatusBar?: React.ComponentType<{ style: string }>;
+    };
+    if (mod?.StatusBar) {
+      const StatusBar = mod.StatusBar;
+      return <StatusBar style={isDark ? "light" : "dark"} />;
+    }
+  } catch {
+    // Optional outside native runtime
+  }
+  return null;
+}
+
+function RootNavigator() {
+  const { colors, fontFamilies, isDark, reduceMotion } = useTheme();
+  const Stack = getExpoRouterStack();
+
+  return (
+    <>
+      {renderStatusBar(isDark)}
+      <Stack
+        screenOptions={{
+          headerStyle: { backgroundColor: colors.surface },
+          headerTintColor: colors.ink,
+          headerTitleStyle: {
+            fontFamily: fontFamilies.display,
+            fontWeight: "700",
+          },
+          contentStyle: { backgroundColor: colors["page-bg"] },
+          headerShadowVisible: false,
+          animation: reduceMotion ? "none" : "default",
+        }}
+      >
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen
+          name="meeting/[jurisdiction]/[id]"
+          options={{ title: "Meeting" }}
+        />
+        <Stack.Screen
+          name="matter/[jurisdiction]/[id]"
+          options={{ title: "Legislative Matter" }}
+        />
+        <Stack.Screen
+          name="record/[slug]"
+          options={{ title: "Record" }}
+        />
+      </Stack>
+    </>
+  );
+}
+
+export default function RootLayout() {
+  const [fontsLoaded, setFontsLoaded] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    void loadBundledFontsAsync().then((loaded) => {
+      if (active && loaded) {
+        setFontsLoaded(true);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  return (
+    <ThemeProvider fontsLoaded={fontsLoaded}>
+      <RootNavigator />
+    </ThemeProvider>
+  );
+}

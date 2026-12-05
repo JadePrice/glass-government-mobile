@@ -1,0 +1,1433 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import {
+  readAloudController,
+  type ReadAloudState,
+} from "../../src/audio/readAloudController";
+import type { VoiceOption } from "../../modules/tts-media-session";
+import { ContentGate } from "../../src/components/ContentGate";
+import { GapBanner } from "../../src/components/GapBanner";
+import { ProvenanceHeader } from "../../src/components/ProvenanceHeader";
+import {
+  ReadAloudBar,
+  type ReadAloudVoiceOption,
+} from "../../src/components/ReadAloudBar";
+import { isAllowedExternalUrl, resolveLibraryUrl } from "../../src/data/allowlist";
+import { getAppDb } from "../../src/data/db";
+import {
+  addToDossier,
+  createDossier,
+  listDossiers,
+} from "../../src/data/dossiers";
+import {
+  deleteOfflineRecord,
+  downloadAndVerifyRecord,
+  shouldWarnCellular,
+  verifyLocalRecordIntegrity,
+} from "../../src/data/downloader";
+import {
+  fetchRecordPages,
+  getRecord,
+  getRecordPages,
+  setLastReadPage,
+} from "../../src/data/roomSync";
+import { minTouchTargetStyle, useTheme } from "../../src/theme/ThemeContext";
+import type {
+  Dossier,
+  PagesDocument,
+  PageTextEntry,
+  StoredRecord,
+} from "../../src/types/contracts";
+
+type ReaderMode = "document" | "text" | "listen";
+
+function readRouteParams(): { slug: string; initialPage: number | null } {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const router = require("expo-router") as {
+      useLocalSearchParams?: () => Record<string, string | string[] | undefined>;
+    };
+    const raw = router?.useLocalSearchParams?.() ?? {};
+    const slugVal = Array.isArray(raw.slug) ? raw.slug[0] : raw.slug;
+    const pageRaw = Array.isArray(raw.page) ? raw.page[0] : raw.page;
+    const parsedPage = pageRaw ? Number.parseInt(pageRaw, 10) : NaN;
+    return {
+      slug: slugVal || "",
+      initialPage: Number.isFinite(parsedPage) && parsedPage > 0 ? parsedPage : null,
+    };
+  } catch {
+    return { slug: "", initialPage: null };
+  }
+}
+
+function normalizePages(raw: unknown): PageTextEntry[] {
+  if (!raw) return [];
+  if (Array.isArray(raw)) {
+    return raw as PageTextEntry[];
+  }
+  if (typeof raw === "object") {
+    const doc = raw as Partial<PagesDocument>;
+    if (Array.isArray(doc.pages)) {
+      return doc.pages;
+    }
+  }
+  return [];
+}
+
+function getSafePdfComponent(): React.ComponentType<Record<string, unknown>> | null {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require("react-native-pdf") as {
+      default?: React.ComponentType<Record<string, unknown>>;
+    };
+    return mod?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function formatMb(bytes: number): string {
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+export default function RecordDetailScreen() {
+  const { slug, initialPage } = readRouteParams();
+  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+
+  const [loading, setLoading] = useState(true);
+  const [record, setRecord] = useState<StoredRecord | null>(null);
+  const [pages, setPages] = useState<PageTextEntry[]>([]);
+  const [pagesUnavailableReason, setPagesUnavailableReason] = useState<string | null>(
+    null,
+  );
+  const [mode, setMode] = useState<ReaderMode>("document");
+  const [currentPage, setCurrentPage] = useState<number>(1);
+  const [pdfPageCount, setPdfPageCount] = useState<number>(0);
+
+  const [textFontSize, setTextFontSize] = useState<number>(16);
+  const [lineHeightScale, setLineHeightScale] = useState<number>(1.55);
+
+  const [downloadBusy, setDownloadBusy] = useState(false);
+  const [largeFileModalOpen, setLargeFileModalOpen] = useState(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+
+  const [dossierModalOpen, setDossierModalOpen] = useState(false);
+  const [dossiers, setDossiers] = useState<Dossier[]>([]);
+  const [newDossierName, setNewDossierName] = useState("");
+
+  // Read Aloud local state mirrored from readAloudController when active
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [ttsRate, setTtsRate] = useState(1.0);
+  const [ttsVoiceName, setTtsVoiceName] = useState<string | null>(null);
+  const [ttsVoices, setTtsVoices] = useState<ReadAloudVoiceOption[]>([]);
+
+  const loadRecord = useCallback(async () => {
+    if (!slug) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    try {
+      const db = await getAppDb();
+      const rec = await getRecord(db, slug);
+      setRecord(rec);
+      if (!rec) {
+        setLoading(false);
+        return;
+      }
+
+      if (rec.file === null) {
+        setMode("text");
+      }
+
+      const startPage =
+        initialPage ?? (rec.last_read_page && rec.last_read_page > 0 ? rec.last_read_page : 1);
+      setCurrentPage(startPage);
+
+      let loadedPages = normalizePages(await getRecordPages(db, slug));
+      if (loadedPages.length === 0 && rec.pages_url) {
+        try {
+          const fetched = await fetchRecordPages(db, slug, rec.pages_url);
+          loadedPages = normalizePages(fetched);
+        } catch {
+          setPagesUnavailableReason(
+            "Could not fetch extracted page text; connect to sync OCR pages.",
+          );
+        }
+      } else if (!rec.pages_url && loadedPages.length === 0) {
+        setPagesUnavailableReason(
+          "This document does not have extracted OCR page text (no-OCR PDF).",
+        );
+      }
+      setPages(loadedPages);
+    } finally {
+      setLoading(false);
+    }
+  }, [slug, initialPage]);
+
+  useEffect(() => {
+    void loadRecord();
+  }, [loadRecord]);
+
+  useEffect(() => {
+    const syncFromState = (state: ReadAloudState | undefined) => {
+      if (!state) return;
+      if (state.slug && state.slug !== slug) {
+        setIsPlaying(false);
+        return;
+      }
+      setIsPlaying(state.status === "playing");
+      if (typeof state.rate === "number") {
+        setTtsRate(state.rate);
+      }
+      if (state.slug === slug && typeof state.currentPage === "number" && state.currentPage > 0) {
+        setCurrentPage(state.currentPage);
+      }
+      if (state.status === "error" && state.error) {
+        setStatusError(state.error);
+      }
+    };
+
+    const ctrl = readAloudController as unknown as {
+      getState?: () => ReadAloudState;
+      subscribe?: (cb: (s: ReadAloudState) => void) => () => void;
+      getVoices?: () => Promise<VoiceOption[]>;
+    };
+
+    if (typeof ctrl?.getState === "function") {
+      syncFromState(ctrl.getState());
+    }
+
+    let unsubscribe: (() => void) | undefined;
+    if (typeof ctrl?.subscribe === "function") {
+      unsubscribe = ctrl.subscribe((state) => {
+        syncFromState(state);
+      });
+    }
+
+    let cancelled = false;
+    if (typeof ctrl?.getVoices === "function") {
+      void ctrl
+        .getVoices()
+        .then((rawVoices) => {
+          if (cancelled || !Array.isArray(rawVoices)) return;
+          const mapped: ReadAloudVoiceOption[] = rawVoices.map((v) => ({
+            identifier: v.id,
+            name: v.language ? `${v.name} (${v.language})` : v.name,
+          }));
+          setTtsVoices(mapped);
+          const currentVoiceId = ctrl.getState?.()?.voiceId;
+          if (currentVoiceId) {
+            const found = mapped.find((v) => v.identifier === currentVoiceId);
+            if (found) setTtsVoiceName(found.name);
+          }
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cancelled = true;
+      unsubscribe?.();
+    };
+  }, [slug]);
+
+  const totalPages = useMemo(() => {
+    if (pages.length > 0) return pages.length;
+    if (pdfPageCount > 0) return pdfPageCount;
+    return 0;
+  }, [pages.length, pdfPageCount]);
+
+  const currentPageEntry = useMemo(() => {
+    if (pages.length === 0) return null;
+    return pages.find((p) => p.n === currentPage) ?? pages[currentPage - 1] ?? null;
+  }, [pages, currentPage]);
+
+  const updatePage = useCallback(
+    async (nextPage: number) => {
+      if (nextPage < 1) return;
+      if (totalPages > 0 && nextPage > totalPages) return;
+      setCurrentPage(nextPage);
+      if (!slug) return;
+      try {
+        const db = await getAppDb();
+        await setLastReadPage(db, slug, nextPage);
+      } catch {
+        // Non-fatal
+      }
+    },
+    [slug, totalPages],
+  );
+
+  const performDownload = async () => {
+    if (!record || !record.file) return;
+    setLargeFileModalOpen(false);
+    setDownloadBusy(true);
+    setStatusError(null);
+    setStatusMessage(null);
+    try {
+      const db = await getAppDb();
+      const res = await downloadAndVerifyRecord(db, record);
+      const refreshed = await getRecord(db, record.slug);
+      if (refreshed) setRecord(refreshed);
+      if (res.ok) {
+        setStatusMessage("Downloaded and verified against published SHA-256.");
+      } else {
+        setStatusError(res.error || "Download or SHA-256 verification failed.");
+      }
+    } catch (err) {
+      setStatusError(
+        err instanceof Error ? err.message : "Download or SHA-256 verification failed.",
+      );
+    } finally {
+      setDownloadBusy(false);
+    }
+  };
+
+  const handleSaveOfflinePress = () => {
+    if (!record || !record.file) return;
+    if (shouldWarnCellular(record.file.bytes)) {
+      setLargeFileModalOpen(true);
+      return;
+    }
+    void performDownload();
+  };
+
+  const handleVerifyNow = async () => {
+    if (!record) return;
+    setStatusError(null);
+    setStatusMessage(null);
+    try {
+      const db = await getAppDb();
+      const result = await verifyLocalRecordIntegrity(db, record.slug);
+      const ok =
+        typeof result === "boolean"
+          ? result
+          : Boolean((result as Record<string, unknown> | null)?.ok ?? true);
+      if (ok) {
+        setStatusMessage("Local file SHA-256 verified cleanly.");
+      } else {
+        setStatusError("Integrity check failed: local file hash did not match.");
+      }
+    } catch {
+      setStatusError("Could not verify local file integrity.");
+    }
+  };
+
+  const handleDeleteOffline = async () => {
+    if (!record) return;
+    const db = await getAppDb();
+    await deleteOfflineRecord(db, record.slug);
+    const refreshed = await getRecord(db, record.slug);
+    if (refreshed) setRecord(refreshed);
+    setStatusMessage("Offline copy removed from device.");
+  };
+
+  const handleBookmarkPage = async () => {
+    if (!record) return;
+    const db = await getAppDb();
+    await setLastReadPage(db, record.slug, currentPage);
+    setStatusMessage(`Bookmarked page ${currentPage}.`);
+  };
+
+  const openDossierModal = async () => {
+    const db = await getAppDb();
+    const list = await listDossiers(db);
+    setDossiers(Array.isArray(list) ? list : []);
+    setDossierModalOpen(true);
+  };
+
+  const saveRecordToDossier = async (dossierId: string, dossierName: string) => {
+    if (!record) return;
+    const db = await getAppDb();
+    await addToDossier(db, {
+      dossierId,
+      kind: "record",
+      targetKey: record.slug,
+      titleSnapshot: record.title,
+      pageN: currentPage,
+    });
+    setDossierModalOpen(false);
+    setStatusMessage(`Saved to "${dossierName}" (p. ${currentPage}).`);
+  };
+
+  const invokeReadAloud = (methodName: string, ...args: unknown[]) => {
+    const ctrl = readAloudController as unknown as Record<string, unknown>;
+    const fn = ctrl?.[methodName];
+    if (typeof fn === "function") {
+      return (fn as (...a: unknown[]) => unknown).apply(ctrl, args);
+    }
+    return undefined;
+  };
+
+  const handleTogglePlay = () => {
+    if (pages.length === 0 || !record) return;
+    const ctrl = readAloudController as unknown as {
+      getState?: () => ReadAloudState;
+      loadDocument?: (opts: {
+        slug: string;
+        title: string;
+        pages: PageTextEntry[];
+        startPage?: number;
+      }) => boolean;
+      play?: (startPage?: number) => Promise<void>;
+      pause?: () => Promise<void>;
+      resume?: () => Promise<void>;
+    };
+    const st = ctrl.getState?.();
+
+    if (st && st.slug === record.slug && st.status === "playing") {
+      void ctrl.pause?.();
+      return;
+    }
+
+    if (
+      st &&
+      st.slug === record.slug &&
+      st.status === "paused" &&
+      st.currentPage === currentPage
+    ) {
+      void ctrl.resume?.();
+      return;
+    }
+
+    if (!st || st.slug !== record.slug || st.totalPages !== pages.length) {
+      ctrl.loadDocument?.({
+        slug: record.slug,
+        title: record.title,
+        pages,
+        startPage: currentPage,
+      });
+    }
+    void ctrl.play?.(currentPage);
+  };
+
+  const handlePrevAudioPage = () => {
+    const next = Math.max(1, currentPage - 1);
+    const ctrl = readAloudController as unknown as {
+      getState?: () => ReadAloudState;
+      prevPage?: () => Promise<void>;
+    };
+    const st = ctrl.getState?.();
+    if (record && st && st.slug === record.slug && st.totalPages > 0) {
+      void ctrl.prevPage?.();
+      void setLastReadPageSafe(next);
+      return;
+    }
+    void updatePage(next);
+  };
+
+  const handleNextAudioPage = () => {
+    const next = totalPages > 0 ? Math.min(totalPages, currentPage + 1) : currentPage + 1;
+    const ctrl = readAloudController as unknown as {
+      getState?: () => ReadAloudState;
+      nextPage?: () => Promise<void>;
+    };
+    const st = ctrl.getState?.();
+    if (record && st && st.slug === record.slug && st.totalPages > 0) {
+      void ctrl.nextPage?.();
+      void setLastReadPageSafe(next);
+      return;
+    }
+    void updatePage(next);
+  };
+
+  const setLastReadPageSafe = async (nextPage: number) => {
+    if (!slug) return;
+    try {
+      const db = await getAppDb();
+      await setLastReadPage(db, slug, nextPage);
+    } catch {
+      // Non-fatal
+    }
+  };
+
+  const handleSelectRate = (rate: number) => {
+    setTtsRate(rate);
+    const ctrl = readAloudController as unknown as Record<string, unknown>;
+    if (typeof ctrl?.setRate === "function") {
+      invokeReadAloud("setRate", rate);
+    } else if (typeof ctrl?.setSpeed === "function") {
+      invokeReadAloud("setSpeed", rate);
+    }
+  };
+
+  const handleSelectVoice = (identifier: string) => {
+    const found = ttsVoices.find((v) => v.identifier === identifier);
+    if (found) setTtsVoiceName(found.name);
+    invokeReadAloud("setVoice", identifier);
+  };
+
+  if (loading) {
+    return (
+      <View style={[styles.center, { backgroundColor: colors["page-bg"] }]}>
+        <ActivityIndicator color={colors.ink} />
+      </View>
+    );
+  }
+
+  if (!record) {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+        <View style={styles.content}>
+          <GapBanner
+            kind="unavailable"
+            subject="Record"
+            reason="This record could not be found in the local catalog."
+          />
+        </View>
+      </View>
+    );
+  }
+
+  const PdfComponent = getSafePdfComponent();
+  const remotePdfCandidate = record.file
+    ? resolveLibraryUrl(record.file.view_url || record.file.url)
+    : null;
+  const pdfUri = record.local_pdf_path
+    ? record.local_pdf_path
+    : remotePdfCandidate && isAllowedExternalUrl(remotePdfCandidate)
+      ? remotePdfCandidate
+      : null;
+
+  const isDownloaded = record.download_state === "verified";
+  const hasOcrText = pages.length > 0;
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+      <ScrollView contentContainerStyle={styles.content}>
+        <ProvenanceHeader
+          title={record.title}
+          agency={record.agency}
+          date={record.date}
+          collection={record.group}
+          verified={record.verified}
+          badge={record.badge}
+          citation={record.citation}
+          archiveUrl={record.archive_url}
+          file={record.file}
+        />
+
+        {record.summary || record.display.notes || record.notes ? (
+          <View
+            style={[
+              styles.card,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.rule,
+                borderRadius: radii.radius,
+              },
+            ]}
+          >
+            {record.summary ? (
+              <Text
+                style={[
+                  styles.summaryText,
+                  { color: colors.ink, fontFamily: fontFamilies.body },
+                ]}
+              >
+                {record.summary}
+              </Text>
+            ) : null}
+            {record.display.notes || record.notes ? (
+              <Text
+                style={[
+                  styles.notesText,
+                  { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+                ]}
+              >
+                {record.display.notes || record.notes}
+              </Text>
+            ) : null}
+          </View>
+        ) : null}
+
+        {/* Action Bar */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.rule,
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <View style={styles.actionRow}>
+            {record.file !== null ? (
+              !isDownloaded ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Save document offline"
+                  disabled={downloadBusy}
+                  onPress={handleSaveOfflinePress}
+                  style={[
+                    styles.actionBtn,
+                    minTouchTargetStyle,
+                    activeButtonStyle.container,
+                    { borderRadius: radii.radius },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.actionBtnText,
+                      activeButtonStyle.text,
+                      { fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {downloadBusy
+                      ? "Downloading…"
+                      : `Save Offline (${formatMb(record.file.bytes)})`}
+                  </Text>
+                </Pressable>
+              ) : (
+                <>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Verify local file integrity now"
+                    onPress={() => {
+                      void handleVerifyNow();
+                    }}
+                    style={[
+                      styles.actionBtn,
+                      minTouchTargetStyle,
+                      {
+                        borderColor: status["ok-border"],
+                        backgroundColor: status["ok-bg"],
+                        borderRadius: radii.radius,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.actionBtnText,
+                        { color: status["ok-ink"], fontFamily: fontFamilies.display },
+                      ]}
+                    >
+                      Verify integrity now
+                    </Text>
+                  </Pressable>
+
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel="Delete offline copy"
+                    onPress={() => {
+                      void handleDeleteOffline();
+                    }}
+                    style={[
+                      styles.actionBtn,
+                      minTouchTargetStyle,
+                      {
+                        borderColor: status["bad-border"],
+                        backgroundColor: status["bad-bg"],
+                        borderRadius: radii.radius,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.actionBtnText,
+                        { color: status["bad-ink"], fontFamily: fontFamilies.display },
+                      ]}
+                    >
+                      Remove offline
+                    </Text>
+                  </Pressable>
+                </>
+              )
+            ) : null}
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Save record to dossier"
+              onPress={() => {
+                void openDossierModal();
+              }}
+              style={[
+                styles.actionBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.actionBtnText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Save to Dossier
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Bookmark page ${currentPage}`}
+              onPress={() => {
+                void handleBookmarkPage();
+              }}
+              style={[
+                styles.actionBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.actionBtnText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Bookmark p. {currentPage}
+              </Text>
+            </Pressable>
+          </View>
+
+          {statusMessage ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.feedback,
+                { color: status["ok-ink"], fontFamily: fontFamilies.display },
+              ]}
+            >
+              {statusMessage}
+            </Text>
+          ) : null}
+          {statusError ? (
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.feedback,
+                { color: status["bad-ink"], fontFamily: fontFamilies.display },
+              ]}
+            >
+              {statusError}
+            </Text>
+          ) : null}
+        </View>
+
+        <ContentGate gate={record.display.gate} notice={record.display.notice}>
+          {/* 3-mode switcher */}
+          <View
+            style={styles.modeRow}
+            accessibilityRole="tablist"
+            accessibilityLabel="Record view mode"
+          >
+            {(
+              [
+                { key: "document" as const, label: "Document" },
+                { key: "text" as const, label: "Text" },
+                { key: "listen" as const, label: "Listen" },
+              ] as const
+            ).map((tab) => {
+              const active = mode === tab.key;
+              return (
+                <Pressable
+                  key={tab.key}
+                  accessibilityRole="tab"
+                  accessibilityLabel={`${tab.label} view`}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setMode(tab.key)}
+                  style={[
+                    styles.modeBtn,
+                    minTouchTargetStyle,
+                    active
+                      ? activeButtonStyle.container
+                      : {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.rule,
+                        },
+                    { borderRadius: radii.radius },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.modeText,
+                      active ? activeButtonStyle.text : { color: colors.ink },
+                      { fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          {/* Document Mode */}
+          {mode === "document" ? (
+            record.file === null ? (
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.rule,
+                    borderRadius: radii.radius,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.noFileText,
+                    { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+                  ]}
+                >
+                  {record.display.no_file || "No file is attached to this record yet."}
+                </Text>
+              </View>
+            ) : (
+              <View
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.rule,
+                    borderRadius: radii.radius,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.pageBanner,
+                    { color: colors["ink-soft"], fontFamily: fontFamilies.mono },
+                  ]}
+                >
+                  Page {currentPage}
+                  {totalPages > 0 ? ` of ${totalPages}` : ""}
+                </Text>
+
+                {PdfComponent && pdfUri ? (
+                  <View style={styles.pdfFrame}>
+                    <PdfComponent
+                      source={{ uri: pdfUri, cache: true }}
+                      page={currentPage}
+                      onLoadComplete={(numPages: number) => setPdfPageCount(numPages)}
+                      onPageChanged={(pageNum: number) => {
+                        void updatePage(pageNum);
+                      }}
+                      style={styles.pdfView}
+                    />
+                  </View>
+                ) : (
+                  <GapBanner
+                    kind="unavailable"
+                    subject="PDF viewer"
+                    reason="Native PDF rendering is unavailable in this environment. Switch to Text mode or open the official source link above."
+                  />
+                )}
+              </View>
+            )
+          ) : null}
+
+          {/* Text Mode */}
+          {mode === "text" ? (
+            <View
+              style={[
+                styles.card,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.rule,
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              {!hasOcrText ? (
+                <GapBanner
+                  kind="unavailable"
+                  subject="OCR page text"
+                  reason={
+                    pagesUnavailableReason ||
+                    "Extracted page text is unavailable for this document."
+                  }
+                />
+              ) : (
+                <>
+                  <View
+                    style={[
+                      styles.ocrDisclaimer,
+                      {
+                        backgroundColor: status["warn-bg"],
+                        borderColor: status["warn-border"],
+                        borderRadius: radii.radius,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.ocrDisclaimerText,
+                        { color: status["warn-ink"], fontFamily: fontFamilies.display },
+                      ]}
+                    >
+                      Machine-read text. Verify quotes against the original document.
+                    </Text>
+                  </View>
+
+                  <View style={styles.aidsRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Decrease text size"
+                      onPress={() => setTextFontSize((s) => Math.max(13, s - 2))}
+                      style={[
+                        styles.aidBtn,
+                        minTouchTargetStyle,
+                        {
+                          borderColor: colors.rule,
+                          backgroundColor: colors["surface-sunk"],
+                          borderRadius: radii.radius,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.aidText,
+                          { color: colors.ink, fontFamily: fontFamilies.display },
+                        ]}
+                      >
+                        A-
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Increase text size"
+                      onPress={() => setTextFontSize((s) => Math.min(26, s + 2))}
+                      style={[
+                        styles.aidBtn,
+                        minTouchTargetStyle,
+                        {
+                          borderColor: colors.rule,
+                          backgroundColor: colors["surface-sunk"],
+                          borderRadius: radii.radius,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.aidText,
+                          { color: colors.ink, fontFamily: fontFamilies.display },
+                        ]}
+                      >
+                        A+
+                      </Text>
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Toggle wider line spacing"
+                      onPress={() =>
+                        setLineHeightScale((lh) => (lh < 1.7 ? 1.85 : 1.5))
+                      }
+                      style={[
+                        styles.aidBtn,
+                        minTouchTargetStyle,
+                        {
+                          borderColor: colors.rule,
+                          backgroundColor: colors["surface-sunk"],
+                          borderRadius: radii.radius,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.aidText,
+                          { color: colors.ink, fontFamily: fontFamilies.display },
+                        ]}
+                      >
+                        Spacing
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  <View style={styles.pageNavRow}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Previous text page"
+                      disabled={currentPage <= 1}
+                      onPress={() => {
+                        void updatePage(currentPage - 1);
+                      }}
+                      style={[
+                        styles.aidBtn,
+                        minTouchTargetStyle,
+                        {
+                          borderColor: colors.rule,
+                          backgroundColor: colors["surface-sunk"],
+                          borderRadius: radii.radius,
+                          opacity: currentPage <= 1 ? 0.45 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.aidText,
+                          { color: colors.ink, fontFamily: fontFamilies.display },
+                        ]}
+                      >
+                        Prev
+                      </Text>
+                    </Pressable>
+
+                    <Text
+                      style={[
+                        styles.pageBanner,
+                        { color: colors["ink-soft"], fontFamily: fontFamilies.mono },
+                      ]}
+                    >
+                      Page {currentPage} of {pages.length}
+                    </Text>
+
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Next text page"
+                      disabled={currentPage >= pages.length}
+                      onPress={() => {
+                        void updatePage(currentPage + 1);
+                      }}
+                      style={[
+                        styles.aidBtn,
+                        minTouchTargetStyle,
+                        {
+                          borderColor: colors.rule,
+                          backgroundColor: colors["surface-sunk"],
+                          borderRadius: radii.radius,
+                          opacity: currentPage >= pages.length ? 0.45 : 1,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.aidText,
+                          { color: colors.ink, fontFamily: fontFamilies.display },
+                        ]}
+                      >
+                        Next
+                      </Text>
+                    </Pressable>
+                  </View>
+
+                  <Text
+                    selectable
+                    style={{
+                      color: colors.ink,
+                      fontFamily: fontFamilies.body,
+                      fontSize: textFontSize,
+                      lineHeight: Math.round(textFontSize * lineHeightScale),
+                    }}
+                  >
+                    {currentPageEntry?.text || "(No text extracted on this page.)"}
+                  </Text>
+                </>
+              )}
+            </View>
+          ) : null}
+
+          {/* Listen Mode */}
+          {mode === "listen" ? (
+            <ReadAloudBar
+              isPlaying={isPlaying}
+              currentPage={currentPage}
+              totalPages={pages.length}
+              rate={ttsRate}
+              voiceName={ttsVoiceName}
+              voices={ttsVoices}
+              disabled={!hasOcrText}
+              disabledReason={
+                !hasOcrText
+                  ? "Read Aloud is unavailable because this document has no extracted OCR text."
+                  : null
+              }
+              onTogglePlay={handleTogglePlay}
+              onPrevPage={handlePrevAudioPage}
+              onNextPage={handleNextAudioPage}
+              onSelectRate={handleSelectRate}
+              onSelectVoice={handleSelectVoice}
+            />
+          ) : null}
+        </ContentGate>
+      </ScrollView>
+
+      {/* Large File (>25MB) Confirmation Modal */}
+      <Modal
+        visible={largeFileModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setLargeFileModalOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.rule,
+                borderRadius: radii.radius,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.modalHeading,
+                { color: colors.ink, fontFamily: fontFamilies.display },
+              ]}
+            >
+              Large file download ({record.file ? formatMb(record.file.bytes) : ""})
+            </Text>
+            <Text
+              style={[
+                styles.modalBody,
+                { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+              ]}
+            >
+              This document is larger than 25 MB. Downloading on cellular data may use substantial data. Continue downloading and verifying SHA-256?
+            </Text>
+            <View style={styles.modalActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel large file download"
+                onPress={() => setLargeFileModalOpen(false)}
+                style={[
+                  styles.actionBtn,
+                  minTouchTargetStyle,
+                  {
+                    borderColor: colors.rule,
+                    backgroundColor: colors["surface-sunk"],
+                    borderRadius: radii.radius,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.actionBtnText,
+                    { color: colors.ink, fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  Cancel
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Confirm download and verify"
+                onPress={() => {
+                  void performDownload();
+                }}
+                style={[
+                  styles.actionBtn,
+                  minTouchTargetStyle,
+                  activeButtonStyle.container,
+                  { borderRadius: radii.radius },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.actionBtnText,
+                    activeButtonStyle.text,
+                    { fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  Download now
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Save to Dossier Modal */}
+      <Modal
+        visible={dossierModalOpen}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setDossierModalOpen(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.rule,
+                borderRadius: radii.radius,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.modalHeading,
+                { color: colors.ink, fontFamily: fontFamilies.display },
+              ]}
+            >
+              Save record to Dossier (p. {currentPage})
+            </Text>
+            {dossiers.map((d) => (
+              <Pressable
+                key={d.id}
+                accessibilityRole="button"
+                accessibilityLabel={`Save to dossier ${d.name}`}
+                onPress={() => {
+                  void saveRecordToDossier(d.id, d.name);
+                }}
+                style={[
+                  styles.dossierOption,
+                  minTouchTargetStyle,
+                  {
+                    borderColor: colors.rule,
+                    backgroundColor: colors["surface-sunk"],
+                    borderRadius: radii.radius,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.actionBtnText,
+                    { color: colors.ink, fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  {d.name}
+                </Text>
+              </Pressable>
+            ))}
+
+            <View style={styles.newDossierRow}>
+              <TextInput
+                value={newDossierName}
+                onChangeText={setNewDossierName}
+                placeholder="Or create new dossier"
+                placeholderTextColor={colors["ink-soft"]}
+                accessibilityLabel="New dossier name"
+                style={[
+                  styles.dossierInput,
+                  minTouchTargetStyle,
+                  {
+                    color: colors.ink,
+                    borderColor: colors.rule,
+                    backgroundColor: colors["surface-sunk"],
+                    borderRadius: radii.radius,
+                    fontFamily: fontFamilies.display,
+                  },
+                ]}
+              />
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Create dossier and save record"
+                onPress={async () => {
+                  const name = newDossierName.trim();
+                  if (!name) return;
+                  const db = await getAppDb();
+                  const created = await createDossier(db, name);
+                  setNewDossierName("");
+                  await saveRecordToDossier(created.id, created.name);
+                }}
+                style={[
+                  styles.actionBtn,
+                  minTouchTargetStyle,
+                  activeButtonStyle.container,
+                  { borderRadius: radii.radius },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.actionBtnText,
+                    activeButtonStyle.text,
+                    { fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  Create & Save
+                </Text>
+              </Pressable>
+            </View>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Cancel save to dossier"
+              onPress={() => setDossierModalOpen(false)}
+              style={[
+                styles.actionBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.actionBtnText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Cancel
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  center: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  content: {
+    padding: 14,
+    gap: 12,
+  },
+  card: {
+    borderWidth: 1,
+    padding: 14,
+    gap: 10,
+  },
+  summaryText: {
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  notesText: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  actionRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  actionBtn: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  actionBtnText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  feedback: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  modeRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  modeBtn: {
+    flex: 1,
+    borderWidth: 1,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modeText: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  noFileText: {
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  pageBanner: {
+    fontSize: 13,
+    textAlign: "center",
+  },
+  pdfFrame: {
+    height: 460,
+    width: "100%",
+  },
+  pdfView: {
+    flex: 1,
+    width: "100%",
+  },
+  ocrDisclaimer: {
+    borderWidth: 1,
+    padding: 10,
+  },
+  ocrDisclaimerText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  aidsRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  aidBtn: {
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  aidText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  pageNavRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    justifyContent: "center",
+    padding: 20,
+  },
+  modalCard: {
+    borderWidth: 1,
+    padding: 16,
+    gap: 10,
+  },
+  modalHeading: {
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  modalBody: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: 10,
+    justifyContent: "flex-end",
+  },
+  dossierOption: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    justifyContent: "center",
+  },
+  newDossierRow: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+  },
+  dossierInput: {
+    flex: 1,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 14,
+  },
+});

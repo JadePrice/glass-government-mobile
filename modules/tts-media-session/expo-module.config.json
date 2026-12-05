@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["TtsMediaSessionModule"]
+  },
+  "android": {
+    "modules": ["org.glassgovernment.mobile.TtsMediaSessionModule"]
+  }
+}

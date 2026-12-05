@@ -1,0 +1,236 @@
+import jurisdictionsGolden from "../../fixtures/mobile-jurisdictions.golden.json";
+import meetingsGolden from "../../fixtures/mobile-meetings.golden.json";
+import { initDatabase } from "../../src/data/db";
+import { toggleStarredBody } from "../../src/data/dossiers";
+import {
+  fetchItemVotes,
+  fetchLiveMatter,
+  fetchLiveMeeting,
+  fetchLiveUpcoming,
+  fetchLiveWithCache,
+  getStaticMeetingItems,
+  LEGIS_API_BASE,
+  listMeetings,
+  lookupWiAddress,
+  STATIC_JURISDICTIONS_URL,
+  STATIC_MEETINGS_URL,
+  syncStaticLegistar,
+} from "../../src/data/legisSync";
+import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
+
+function makeResponse(
+  body: unknown,
+  status = 200,
+  headers: Record<string, string> = {},
+): Response {
+  const text = typeof body === "string" ? body : JSON.stringify(body);
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    headers: new Headers(headers),
+    text: async () => text,
+    json: async () => JSON.parse(text),
+  } as unknown as Response;
+}
+
+describe("legisSync", () => {
+  let db: InMemorySqliteAdapter;
+
+  beforeEach(async () => {
+    db = new InMemorySqliteAdapter();
+    await initDatabase(db);
+  });
+
+  it("syncs static meetings and jurisdictions, and filters starred and open-registration meetings", async () => {
+    const res = await syncStaticLegistar(db, async (input) => {
+      const url = String(input);
+      if (url === STATIC_MEETINGS_URL) return makeResponse(meetingsGolden);
+      if (url === STATIC_JURISDICTIONS_URL) {
+        return makeResponse(jurisdictionsGolden);
+      }
+      throw new Error(`Unexpected URL: ${url}`);
+    });
+
+    expect(res.eventsCount).toBe(2);
+    expect(res.itemsCount).toBe(2);
+    expect(res.asOf).toBe(meetingsGolden.as_of);
+
+    const madisonMeetings = await listMeetings(db, { jurisdiction: "madison" });
+    expect(madisonMeetings).toHaveLength(1);
+    expect(madisonMeetings[0].body).toBe("COMMON COUNCIL");
+
+    const items = await getStaticMeetingItems(db, "madison", "28001");
+    expect(items).toHaveLength(1);
+    expect(items[0].matter_file).toBe("90001");
+
+    // Starred body filter
+    expect(
+      await listMeetings(db, { jurisdiction: "madison", starredOnly: true }),
+    ).toEqual([]);
+    await toggleStarredBody(db, "madison", "Common Council");
+    const starredMadison = await listMeetings(db, {
+      jurisdiction: "madison",
+      starredOnly: true,
+    });
+    expect(starredMadison).toHaveLength(1);
+
+    // Registration open filter: Madison requires cached live upcoming info, Dane falls back to hybrid attend link
+    expect(
+      await listMeetings(db, {
+        jurisdiction: "madison",
+        registrationOpenOnly: true,
+      }),
+    ).toEqual([]);
+    expect(
+      await listMeetings(db, {
+        jurisdiction: "dane",
+        registrationOpenOnly: true,
+      }),
+    ).toHaveLength(1);
+
+    // Populate live upcoming cache with registration open for 28001
+    await fetchLiveUpcoming(db, "madison", async () =>
+      makeResponse({
+        meetings: [{ id: 28001, registration: { state: "open" } }],
+      }),
+    );
+    expect(
+      await listMeetings(db, {
+        jurisdiction: "madison",
+        registrationOpenOnly: true,
+      }),
+    ).toHaveLength(1);
+  });
+
+  it("uses api_cache within TTL, retries 429 with backoff, and falls back to stale cache when offline", async () => {
+    let calls = 0;
+    const sleepCalls: number[] = [];
+
+    // 1st attempt: 429, 2nd attempt: 200
+    const first = await fetchLiveWithCache<{ ok: boolean }>(
+      db,
+      "/bodies?jurisdiction=madison",
+      60,
+      async () => {
+        calls++;
+        if (calls === 1) {
+          return makeResponse({ error: "rate_limited" }, 429);
+        }
+        return makeResponse({ ok: true });
+      },
+      {
+        maxRetries: 2,
+        baseDelayMs: 10,
+        sleep: async (ms) => {
+          sleepCalls.push(ms);
+        },
+      },
+    );
+    expect(first.mode).toBe("live");
+    expect(first.data).toEqual({ ok: true });
+    expect(sleepCalls).toEqual([10]);
+
+    // Within TTL -> returns mode: "cached" without hitting network
+    const second = await fetchLiveWithCache<{ ok: boolean }>(
+      db,
+      "/bodies?jurisdiction=madison",
+      60,
+      async () => {
+        throw new Error("Should not hit network while cache is fresh");
+      },
+    );
+    expect(second.mode).toBe("cached");
+    expect(second.data).toEqual({ ok: true });
+
+    // Force cache expiry, then simulate network failure -> returns mode: "stale" with cached data
+    await db.runAsync(
+      "UPDATE api_cache SET expires_at = ? WHERE cache_key = ?",
+      [
+        "2000-01-01T00:00:00.000Z",
+        `${LEGIS_API_BASE}/bodies?jurisdiction=madison`,
+      ],
+    );
+    const stale = await fetchLiveWithCache<{ ok: boolean }>(
+      db,
+      "/bodies?jurisdiction=madison",
+      60,
+      async () => {
+        throw new Error("Offline");
+      },
+    );
+    expect(stale.mode).toBe("stale");
+    expect(stale.data).toEqual({ ok: true });
+    expect(stale.error).toContain("Offline");
+
+    // Exhaust 429 retries -> returns rateLimited: true + stale cached data
+    const rateLimited = await fetchLiveWithCache<{ ok: boolean }>(
+      db,
+      "/bodies?jurisdiction=madison",
+      60,
+      async () => makeResponse({}, 429),
+      {
+        maxRetries: 1,
+        baseDelayMs: 5,
+        sleep: async () => {},
+      },
+    );
+    expect(rateLimited.mode).toBe("stale");
+    expect(rateLimited.rateLimited).toBe(true);
+    expect(rateLimited.data).toEqual({ ok: true });
+  });
+
+  it("unwraps live meeting, live matter, item votes, and keeps wi-lookup uncached", async () => {
+    const meetingRes = await fetchLiveMeeting(db, "madison", 28001, async () =>
+      makeResponse({
+        meeting: {
+          id: 28001,
+          body_name: "COMMON COUNCIL",
+          date: "2026-12-08",
+          items: [{ id: 101, title: "ALPR audit" }],
+        },
+      }),
+    );
+    expect(meetingRes.data?.body_name).toBe("COMMON COUNCIL");
+    expect(meetingRes.data?.source_mode).toBe("live");
+
+    const matterRes = await fetchLiveMatter(db, "madison", 90001, async () =>
+      makeResponse({
+        matter: {
+          id: 90001,
+          title: "Resolution authorizing ALPR audit policy",
+          sponsors: [{ name: "Tag Evers", sequence: 1 }],
+          history: [],
+          attachments: [],
+        },
+      }),
+    );
+    expect(matterRes.data?.sponsors?.[0].name).toBe("Tag Evers");
+
+    const votesRes = await fetchItemVotes(db, "madison", 101, async () =>
+      makeResponse({
+        item_id: 101,
+        tally: {
+          votes: [{ person_name: "Tag Evers", value: "Aye", sort: 1 }],
+        },
+      }),
+    );
+    expect(votesRes.data).toEqual([
+      { person_name: "Tag Evers", value_name: "Aye", sort: 1 },
+    ]);
+
+    const lookupRes = await lookupWiAddress(
+      db,
+      { street: "210 Martin Luther King Jr Blvd", city: "Madison", zip: "53703" },
+      async () => makeResponse({ senate_district: 26, assembly_district: 77 }),
+    );
+    expect(lookupRes.mode).toBe("live");
+    expect(lookupRes.data?.senate_district).toBe(26);
+
+    // Ensure sensitive address lookup was never persisted in api_cache
+    const cachedLookup = await db.getFirstAsync<{ cache_key: string }>(
+      "SELECT cache_key FROM api_cache WHERE cache_key = ?",
+      ["https://legis.glassgovernment.org/legiskit/wi-lookup"],
+    );
+    expect(cachedLookup).toBeNull();
+  });
+});

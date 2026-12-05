@@ -1,0 +1,654 @@
+import type {
+  LiveMatterDetail,
+  LiveMeetingDetail,
+  MobileJurisdictionsFeed,
+  MobileMeetingsFeed,
+  RollCallVoteRow,
+  SourceMode,
+  StaticMeetingEvent,
+  StaticMeetingItem,
+} from "../types/contracts";
+import { assertAllowedFetchUrl, ORIGIN_LEGIS } from "./allowlist";
+import type { SqliteAdapter } from "./db";
+
+export const STATIC_MEETINGS_URL =
+  "https://glassgovernment.org/feeds/data/mobile-meetings.v1.json";
+export const STATIC_JURISDICTIONS_URL =
+  "https://glassgovernment.org/feeds/data/mobile-jurisdictions.v1.json";
+export const LEGIS_API_BASE =
+  "https://legis.glassgovernment.org/legiskit/api";
+
+interface RawMeetingRow {
+  jurisdiction: string;
+  event_id: string;
+  body: string;
+  date: string;
+  time: string;
+  agenda_status: string;
+  minutes_status: string;
+  agenda_url: string;
+  minutes_url: string;
+  source_url: string;
+  as_of: string;
+  scheduled_only: number;
+}
+
+interface RawMeetingItemRow {
+  jurisdiction: string;
+  event_id: string;
+  item_id: string;
+  sequence: number | null;
+  matter_file: string;
+  matter_type: string;
+  title: string;
+  action_taken: string;
+  source_url: string;
+  as_of: string;
+}
+
+interface ApiCacheRow {
+  cache_key: string;
+  payload_json: string;
+  retrieved_at: string;
+  expires_at: string;
+}
+
+export interface LiveFetchResult<T> {
+  data: T | null;
+  mode: SourceMode;
+  retrievedAt: string | null;
+  rateLimited?: boolean;
+  error?: string;
+}
+
+export interface LiveFetchOptions {
+  maxRetries?: number;
+  baseDelayMs?: number;
+  sleep?: (ms: number) => Promise<void>;
+}
+
+function defaultSleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function resolveLegisApiUrl(path: string): string {
+  const trimmed = (path ?? "").trim();
+  if (!trimmed) {
+    throw new Error("Refused empty Legiskit API path.");
+  }
+  if (trimmed.startsWith("https://") || trimmed.startsWith("http://")) {
+    return assertAllowedFetchUrl(trimmed).toString();
+  }
+  if (trimmed.startsWith("/legiskit/")) {
+    return assertAllowedFetchUrl(trimmed).toString();
+  }
+  const normalized = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+  return assertAllowedFetchUrl(`${LEGIS_API_BASE}${normalized}`).toString();
+}
+
+async function setSyncMeta(
+  db: SqliteAdapter,
+  key: string,
+  value: string,
+  nowIso: string,
+): Promise<void> {
+  await db.runAsync(
+    `INSERT INTO sync_meta (key, value, updated_at)
+     VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    [key, value, nowIso],
+  );
+}
+
+/**
+ * Sync the daily static Legistar snapshot (`mobile-meetings.v1.json` and
+ * `mobile-jurisdictions.v1.json`) into local SQLite and `meetings_fts`.
+ */
+export async function syncStaticLegistar(
+  db: SqliteAdapter,
+  fetchImpl?: typeof fetch,
+): Promise<{ eventsCount: number; itemsCount: number; asOf: string }> {
+  const fetcher = fetchImpl ?? fetch;
+  const meetingsUrl = assertAllowedFetchUrl(STATIC_MEETINGS_URL);
+
+  const meetingsRes = await fetcher(meetingsUrl.toString());
+  if (!meetingsRes.ok) {
+    throw new Error(
+      `Failed to fetch static meetings feed (${meetingsRes.status})`,
+    );
+  }
+  const feed = (await meetingsRes.json()) as MobileMeetingsFeed;
+  if (
+    feed.schema_version !== 1 ||
+    !Array.isArray(feed.events) ||
+    !Array.isArray(feed.items)
+  ) {
+    throw new Error("Invalid mobile-meetings.v1.json payload.");
+  }
+
+  let jurisdictionsJson: string | null = null;
+  try {
+    const jurUrl = assertAllowedFetchUrl(STATIC_JURISDICTIONS_URL);
+    const jurRes = await fetcher(jurUrl.toString());
+    if (jurRes.ok) {
+      const jurFeed = (await jurRes.json()) as MobileJurisdictionsFeed;
+      if (jurFeed.schema_version === 1 && Array.isArray(jurFeed.jurisdictions)) {
+        jurisdictionsJson = JSON.stringify(jurFeed);
+      }
+    }
+  } catch {
+    // Bundled golden jurisdictions fixture remains fallback if unreachable.
+  }
+
+  const nowIso = new Date().toISOString();
+  const itemsByEvent = new Map<string, StaticMeetingItem[]>();
+  for (const item of feed.items) {
+    const key = `${item.jurisdiction}:${item.event_id}`;
+    const list = itemsByEvent.get(key) ?? [];
+    list.push(item);
+    itemsByEvent.set(key, list);
+  }
+
+  await db.withTransactionAsync(async () => {
+    await db.runAsync("DELETE FROM meetings_fts");
+    await db.runAsync("DELETE FROM meeting_items");
+    await db.runAsync("DELETE FROM meetings");
+
+    for (const ev of feed.events) {
+      await db.runAsync(
+        `INSERT INTO meetings (
+          jurisdiction, event_id, body, date, time, agenda_status,
+          minutes_status, agenda_url, minutes_url, source_url, as_of, scheduled_only
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          ev.jurisdiction,
+          String(ev.event_id),
+          ev.body ?? "",
+          ev.date ?? "",
+          ev.time ?? "",
+          ev.agenda_status ?? "",
+          ev.minutes_status ?? "",
+          ev.agenda_url ?? "",
+          ev.minutes_url ?? "",
+          ev.source_url ?? "",
+          ev.as_of ?? feed.as_of,
+          ev.scheduled_only ? 1 : 0,
+        ],
+      );
+
+      const evItems =
+        itemsByEvent.get(`${ev.jurisdiction}:${ev.event_id}`) ?? [];
+      if (evItems.length === 0) {
+        await db.runAsync(
+          `INSERT INTO meetings_fts (
+            jurisdiction, event_id, body, item_title, matter_file, matter_type, action_taken
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [ev.jurisdiction, String(ev.event_id), ev.body ?? "", "", "", "", ""],
+        );
+      } else {
+        for (const it of evItems) {
+          await db.runAsync(
+            `INSERT INTO meetings_fts (
+              jurisdiction, event_id, body, item_title, matter_file, matter_type, action_taken
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [
+              ev.jurisdiction,
+              String(ev.event_id),
+              ev.body ?? "",
+              it.title ?? "",
+              it.matter_file ?? "",
+              it.matter_type ?? "",
+              it.action_taken ?? "",
+            ],
+          );
+        }
+      }
+    }
+
+    for (const it of feed.items) {
+      await db.runAsync(
+        `INSERT INTO meeting_items (
+          jurisdiction, event_id, item_id, sequence, matter_file,
+          matter_type, title, action_taken, source_url, as_of
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          it.jurisdiction,
+          String(it.event_id),
+          String(it.item_id),
+          it.sequence ?? null,
+          it.matter_file ?? "",
+          it.matter_type ?? "",
+          it.title ?? "",
+          it.action_taken ?? "",
+          it.source_url ?? "",
+          it.as_of ?? feed.as_of,
+        ],
+      );
+    }
+
+    await setSyncMeta(db, "legis_as_of", feed.as_of, nowIso);
+    await setSyncMeta(
+      db,
+      "legis_attribution",
+      feed.source_attribution ?? "",
+      nowIso,
+    );
+    await setSyncMeta(
+      db,
+      "legis_gaps_json",
+      JSON.stringify(feed.gaps ?? []),
+      nowIso,
+    );
+    if (jurisdictionsJson) {
+      await setSyncMeta(db, "legis_jurisdictions_json", jurisdictionsJson, nowIso);
+    }
+  });
+
+  return {
+    eventsCount: feed.events.length,
+    itemsCount: feed.items.length,
+    asOf: feed.as_of,
+  };
+}
+
+/**
+ * List cached static meetings for a jurisdiction with optional starred-body
+ * and registration-open filters.
+ */
+export async function listMeetings(
+  db: SqliteAdapter,
+  opts: {
+    jurisdiction: string;
+    starredOnly?: boolean;
+    registrationOpenOnly?: boolean;
+  },
+): Promise<StaticMeetingEvent[]> {
+  const rows = await db.getAllAsync<RawMeetingRow>(
+    `SELECT * FROM meetings
+     WHERE jurisdiction = ?
+     ORDER BY date ASC, time ASC, event_id ASC`,
+    [opts.jurisdiction],
+  );
+
+  let results: StaticMeetingEvent[] = rows.map((r) => ({
+    jurisdiction: r.jurisdiction,
+    event_id: r.event_id,
+    body: r.body,
+    date: r.date,
+    time: r.time,
+    agenda_status: r.agenda_status,
+    minutes_status: r.minutes_status,
+    agenda_url: r.agenda_url,
+    minutes_url: r.minutes_url,
+    source_url: r.source_url,
+    as_of: r.as_of,
+    scheduled_only: Boolean(r.scheduled_only),
+  }));
+
+  if (opts.starredOnly) {
+    const starred = await db.getAllAsync<{ body_name: string }>(
+      "SELECT body_name FROM starred_bodies WHERE jurisdiction = ?",
+      [opts.jurisdiction],
+    );
+    const starredSet = new Set(starred.map((s) => s.body_name.toLowerCase()));
+    results = results.filter((m) => starredSet.has(m.body.toLowerCase()));
+  }
+
+  if (opts.registrationOpenOnly) {
+    const upcomingKey = resolveLegisApiUrl(
+      `/upcoming?jurisdiction=${encodeURIComponent(opts.jurisdiction)}`,
+    );
+    const cached = await db.getFirstAsync<ApiCacheRow>(
+      "SELECT * FROM api_cache WHERE cache_key = ?",
+      [upcomingKey],
+    );
+    if (cached) {
+      try {
+        const parsed = JSON.parse(cached.payload_json) as {
+          meetings?: Array<{
+            id: string | number;
+            registration?: { state?: string } | null;
+          }>;
+        };
+        const openIds = new Set(
+          (parsed.meetings ?? [])
+            .filter((m) => m.registration?.state === "open")
+            .map((m) => String(m.id)),
+        );
+        results = results.filter((m) => openIds.has(m.event_id));
+      } catch {
+        results = [];
+      }
+    } else if (opts.jurisdiction.toLowerCase() === "dane") {
+      results = results.filter((m) => !/cancel/i.test(m.agenda_status));
+    } else {
+      results = [];
+    }
+  }
+
+  return results;
+}
+
+export async function getStaticMeetingItems(
+  db: SqliteAdapter,
+  jurisdiction: string,
+  eventId: string,
+): Promise<StaticMeetingItem[]> {
+  const rows = await db.getAllAsync<RawMeetingItemRow>(
+    `SELECT * FROM meeting_items
+     WHERE jurisdiction = ? AND event_id = ?
+     ORDER BY COALESCE(sequence, 999999) ASC, item_id ASC`,
+    [jurisdiction, String(eventId)],
+  );
+  return rows.map((r) => ({
+    jurisdiction: r.jurisdiction,
+    event_id: r.event_id,
+    item_id: r.item_id,
+    sequence: r.sequence,
+    matter_file: r.matter_file,
+    matter_type: r.matter_type,
+    title: r.title,
+    action_taken: r.action_taken,
+    source_url: r.source_url,
+    as_of: r.as_of,
+  }));
+}
+
+/**
+ * Fetch a live Legiskit JSON endpoint with TTL `api_cache`, HTTP 429
+ * exponential backoff retries, and stale-cache fallback when offline.
+ */
+export async function fetchLiveWithCache<T>(
+  db: SqliteAdapter,
+  path: string,
+  ttlSeconds: number,
+  fetchImpl?: typeof fetch,
+  opts?: LiveFetchOptions,
+): Promise<LiveFetchResult<T>> {
+  const url = resolveLegisApiUrl(path);
+  const fetcher = fetchImpl ?? fetch;
+  const maxRetries = opts?.maxRetries ?? 2;
+  const baseDelayMs = opts?.baseDelayMs ?? 250;
+  const sleep = opts?.sleep ?? defaultSleep;
+
+  const cached = await db.getFirstAsync<ApiCacheRow>(
+    "SELECT * FROM api_cache WHERE cache_key = ?",
+    [url],
+  );
+  if (cached && Date.parse(cached.expires_at) > Date.now()) {
+    return {
+      data: JSON.parse(cached.payload_json) as T,
+      mode: "cached",
+      retrievedAt: cached.retrieved_at,
+    };
+  }
+
+  let lastError = "";
+  let rateLimited = false;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const res = await fetcher(url, { cache: "no-store" });
+      if (res.status === 429) {
+        rateLimited = true;
+        lastError = "Rate limited (429)";
+        if (attempt < maxRetries) {
+          const retryHeader = res.headers?.get?.("retry-after");
+          const parsedSeconds = retryHeader ? Number(retryHeader) : NaN;
+          const waitMs =
+            Number.isFinite(parsedSeconds) && parsedSeconds > 0
+              ? Math.min(parsedSeconds * 1000, 10_000)
+              : baseDelayMs * Math.pow(2, attempt);
+          await sleep(waitMs);
+          continue;
+        }
+        break;
+      }
+
+      if (!res.ok) {
+        lastError = `Upstream returned HTTP ${res.status}`;
+        break;
+      }
+
+      const data = (await res.json()) as T;
+      const nowMs = Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+      const expiresIso = new Date(
+        nowMs + Math.max(0, ttlSeconds) * 1000,
+      ).toISOString();
+
+      await db.runAsync(
+        `INSERT INTO api_cache (cache_key, payload_json, retrieved_at, expires_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(cache_key) DO UPDATE SET
+           payload_json = excluded.payload_json,
+           retrieved_at = excluded.retrieved_at,
+           expires_at = excluded.expires_at`,
+        [url, JSON.stringify(data), nowIso, expiresIso],
+      );
+
+      return {
+        data,
+        mode: "live",
+        retrievedAt: nowIso,
+      };
+    } catch (err) {
+      lastError = err instanceof Error ? err.message : "Network error";
+      break;
+    }
+  }
+
+  if (cached) {
+    return {
+      data: JSON.parse(cached.payload_json) as T,
+      mode: "stale",
+      retrievedAt: cached.retrieved_at,
+      ...(rateLimited ? { rateLimited: true } : {}),
+      error: lastError || "Serving cached response",
+    };
+  }
+
+  return {
+    data: null,
+    mode: "stale",
+    retrievedAt: null,
+    ...(rateLimited ? { rateLimited: true } : {}),
+    error: lastError || "Live request failed",
+  };
+}
+
+export interface LiveUpcomingResponse {
+  meetings: Array<Record<string, unknown>>;
+  scheduled?: Array<Record<string, unknown>>;
+  bodies?: string[];
+  today?: string;
+  source?: { mode?: SourceMode; retrieved_at?: string | null };
+}
+
+export async function fetchLiveUpcoming(
+  db: SqliteAdapter,
+  jur: string,
+  fetchImpl?: typeof fetch,
+  opts?: LiveFetchOptions,
+): Promise<LiveFetchResult<LiveUpcomingResponse>> {
+  return fetchLiveWithCache<LiveUpcomingResponse>(
+    db,
+    `/upcoming?jurisdiction=${encodeURIComponent(jur)}`,
+    120,
+    fetchImpl,
+    opts,
+  );
+}
+
+export async function fetchLiveMeeting(
+  db: SqliteAdapter,
+  jur: string,
+  eventId: string | number,
+  fetchImpl?: typeof fetch,
+  opts?: LiveFetchOptions,
+): Promise<LiveFetchResult<LiveMeetingDetail>> {
+  const res = await fetchLiveWithCache<
+    LiveMeetingDetail | { meeting: LiveMeetingDetail; source?: { mode?: SourceMode; retrieved_at?: string | null } }
+  >(
+    db,
+    `/meetings/${encodeURIComponent(String(eventId))}?jurisdiction=${encodeURIComponent(jur)}`,
+    120,
+    fetchImpl,
+    opts,
+  );
+  if (!res.data) {
+    return { ...res, data: null };
+  }
+  const detail =
+    "meeting" in res.data && res.data.meeting ? res.data.meeting : (res.data as LiveMeetingDetail);
+  return {
+    ...res,
+    data: {
+      ...detail,
+      source_mode: detail.source_mode ?? res.mode,
+      retrieved_at: detail.retrieved_at ?? res.retrievedAt,
+    },
+  };
+}
+
+export async function fetchLiveMatter(
+  db: SqliteAdapter,
+  jur: string,
+  matterId: string | number,
+  fetchImpl?: typeof fetch,
+  opts?: LiveFetchOptions,
+): Promise<LiveFetchResult<LiveMatterDetail>> {
+  const res = await fetchLiveWithCache<
+    LiveMatterDetail | { matter: LiveMatterDetail }
+  >(
+    db,
+    `/matters/${encodeURIComponent(String(matterId))}?jurisdiction=${encodeURIComponent(jur)}`,
+    300,
+    fetchImpl,
+    opts,
+  );
+  if (!res.data) {
+    return { ...res, data: null };
+  }
+  const detail =
+    "matter" in res.data && res.data.matter ? res.data.matter : (res.data as LiveMatterDetail);
+  return {
+    ...res,
+    data: {
+      ...detail,
+      source_mode: detail.source_mode ?? res.mode,
+      retrieved_at: detail.retrieved_at ?? res.retrievedAt,
+    },
+  };
+}
+
+interface RawVotePayload {
+  tally?: {
+    votes?: Array<{
+      person_name: string;
+      value_name?: string;
+      value?: string;
+      sort?: number | null;
+    }>;
+  };
+  votes?: Array<{
+    person_name: string;
+    value_name?: string;
+    value?: string;
+    sort?: number | null;
+  }>;
+}
+
+export async function fetchItemVotes(
+  db: SqliteAdapter,
+  jur: string,
+  itemId: string | number,
+  fetchImpl?: typeof fetch,
+  opts?: LiveFetchOptions,
+): Promise<LiveFetchResult<RollCallVoteRow[]>> {
+  const res = await fetchLiveWithCache<RawVotePayload | RollCallVoteRow[]>(
+    db,
+    `/eventitems/${encodeURIComponent(String(itemId))}/votes?jurisdiction=${encodeURIComponent(jur)}`,
+    300,
+    fetchImpl,
+    opts,
+  );
+  if (!res.data) {
+    return { ...res, data: null };
+  }
+  const rawVotes = Array.isArray(res.data)
+    ? res.data
+    : res.data.tally?.votes ?? res.data.votes ?? [];
+  const normalized: RollCallVoteRow[] = rawVotes.map((v) => ({
+    person_name: v.person_name,
+    value_name:
+      "value_name" in v && v.value_name
+        ? v.value_name
+        : ("value" in v && v.value ? v.value : ""),
+    sort: v.sort ?? null,
+  }));
+  return {
+    ...res,
+    data: normalized,
+  };
+}
+
+export interface WiLookupInput {
+  street?: string;
+  city?: string;
+  zip?: string;
+  lat?: number;
+  lon?: number;
+}
+
+/**
+ * Opt-in online address/coordinate lookup via `POST /legiskit/wi-lookup`.
+ * Never persists the user's street address or coordinates to `api_cache`.
+ */
+export async function lookupWiAddress(
+  _db: SqliteAdapter,
+  input: WiLookupInput,
+  fetchImpl?: typeof fetch,
+): Promise<LiveFetchResult<Record<string, unknown>>> {
+  const url = assertAllowedFetchUrl(`${ORIGIN_LEGIS}/legiskit/wi-lookup`);
+  const fetcher = fetchImpl ?? fetch;
+
+  try {
+    const res = await fetcher(url.toString(), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(input),
+      cache: "no-store",
+    });
+    if (res.status === 429) {
+      return {
+        data: null,
+        mode: "stale",
+        retrievedAt: null,
+        rateLimited: true,
+        error: "Rate limited (429)",
+      };
+    }
+    if (!res.ok) {
+      return {
+        data: null,
+        mode: "stale",
+        retrievedAt: null,
+        error: `Lookup failed (HTTP ${res.status})`,
+      };
+    }
+    const payload = (await res.json()) as Record<string, unknown>;
+    return {
+      data: payload,
+      mode: "live",
+      retrievedAt: new Date().toISOString(),
+    };
+  } catch (err) {
+    return {
+      data: null,
+      mode: "stale",
+      retrievedAt: null,
+      error: err instanceof Error ? err.message : "Network error",
+    };
+  }
+}

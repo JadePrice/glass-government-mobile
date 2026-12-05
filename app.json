@@ -1,0 +1,77 @@
+{
+  "expo": {
+    "name": "Glass Government",
+    "slug": "glass-government",
+    "version": "1.0.0",
+    "scheme": "glassgovernment",
+    "orientation": "default",
+    "userInterfaceStyle": "automatic",
+    "icon": "./assets/icon.png",
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#f7f5f0"
+    },
+    "platforms": [
+      "ios",
+      "android"
+    ],
+    "ios": {
+      "bundleIdentifier": "org.glassgovernment.mobile",
+      "supportsTablet": true,
+      "infoPlist": {
+        "UIBackgroundModes": [
+          "audio"
+        ],
+        "NSCalendarsUsageDescription": "Add local public meetings to your calendar with official links."
+      }
+    },
+    "android": {
+      "package": "org.glassgovernment.mobile",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#1d1b18"
+      },
+      "permissions": [
+        "READ_CALENDAR",
+        "WRITE_CALENDAR",
+        "POST_NOTIFICATIONS",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_MEDIA_PLAYBACK"
+      ]
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      [
+        "expo-font",
+        {
+          "fonts": [
+            "./assets/fonts/AtkinsonHyperlegible-Regular.ttf",
+            "./assets/fonts/AtkinsonHyperlegible-Bold.ttf",
+            "./assets/fonts/AtkinsonHyperlegible-Italic.ttf",
+            "./assets/fonts/AtkinsonHyperlegibleMono-Regular.ttf",
+            "./assets/fonts/Spectral-Regular.ttf",
+            "./assets/fonts/Spectral-SemiBold.ttf",
+            "./assets/fonts/Spectral-Italic.ttf"
+          ]
+        }
+      ],
+      "expo-calendar",
+      [
+        "expo-notifications",
+        {
+          "icon": "./assets/notification-icon.png",
+          "color": "#1d1b18"
+        }
+      ],
+      "@config-plugins/react-native-blob-util",
+      "@config-plugins/react-native-pdf",
+      "./plugins/withBackgroundAudio",
+      "expo-asset"
+    ],
+    "experiments": {
+      "typedRoutes": true
+    }
+  }
+}

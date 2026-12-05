@@ -1,0 +1,543 @@
+import React, { useState } from "react";
+import { Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
+import { isAllowedExternalUrl } from "../data/allowlist";
+import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import type { MobileFileSpec } from "../types/contracts";
+
+export interface ProvenanceHeaderProps {
+  title?: string;
+  agency?: string | null;
+  date?: string | null;
+  collection?: string | null;
+  verified?: string | null;
+  badge?: string | null;
+  citation?: string | null;
+  archiveUrl?: string | null;
+  file?: MobileFileSpec | null;
+}
+
+async function openExternalUrl(url: string): Promise<void> {
+  if (!isAllowedExternalUrl(url)) {
+    return;
+  }
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const WebBrowser = require("expo-web-browser") as typeof import("expo-web-browser");
+    if (typeof WebBrowser?.openBrowserAsync === "function") {
+      await WebBrowser.openBrowserAsync(url);
+      return;
+    }
+  } catch {
+    // Fallback to Linking when expo-web-browser is unavailable.
+  }
+  await Linking.openURL(url);
+}
+
+function shortHash(hash: string): string {
+  const clean = hash.trim();
+  if (clean.length <= 16) return clean;
+  return `${clean.slice(0, 12)}…`;
+}
+
+export function ProvenanceHeader({
+  title,
+  agency,
+  date,
+  collection,
+  verified,
+  badge,
+  citation,
+  archiveUrl,
+  file,
+}: ProvenanceHeaderProps) {
+  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const [hashExpanded, setHashExpanded] = useState(false);
+  const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
+
+  const allowedSourceUrl =
+    archiveUrl && isAllowedExternalUrl(archiveUrl) ? archiveUrl : null;
+
+  const hasDerivativeDiff = Boolean(
+    file?.view_sha256 &&
+      file.sha256 &&
+      file.view_sha256.trim().toLowerCase() !== file.sha256.trim().toLowerCase(),
+  );
+
+  const handleShareText = async (message: string, feedbackLabel: string) => {
+    try {
+      await Share.share({ message });
+      setStatusFeedback(feedbackLabel);
+    } catch {
+      setStatusFeedback("Unable to open share sheet");
+    }
+  };
+
+  return (
+    <View
+      style={[
+        styles.container,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.rule,
+          borderRadius: radii.radius,
+        },
+      ]}
+    >
+      <View style={styles.eyebrowRow}>
+        {collection ? (
+          <View
+            style={[
+              styles.pill,
+              {
+                backgroundColor: colors["surface-sunk"],
+                borderColor: colors.rule,
+                borderRadius: radii.radiusPill,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.pillText,
+                { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+              ]}
+            >
+              {collection}
+            </Text>
+          </View>
+        ) : null}
+
+        {badge ? (
+          <View
+            style={[
+              styles.pill,
+              {
+                backgroundColor: status["ok-bg"],
+                borderColor: status["ok-border"],
+                borderRadius: radii.radiusPill,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.pillText,
+                { color: status["ok-ink"], fontFamily: fontFamilies.display },
+              ]}
+            >
+              {badge}
+            </Text>
+          </View>
+        ) : null}
+      </View>
+
+      {title ? (
+        <Text
+          style={[
+            styles.title,
+            { color: colors.ink, fontFamily: fontFamilies.body },
+          ]}
+        >
+          {title}
+        </Text>
+      ) : null}
+
+      <View style={styles.metaGrid}>
+        {agency ? (
+          <Text
+            style={[
+              styles.metaText,
+              { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+            ]}
+          >
+            Agency: {agency}
+          </Text>
+        ) : null}
+        {date ? (
+          <Text
+            style={[
+              styles.metaText,
+              { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+            ]}
+          >
+            Date: {date}
+          </Text>
+        ) : null}
+        {verified ? (
+          <Text
+            style={[
+              styles.metaText,
+              { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+            ]}
+          >
+            Verified: {verified}
+          </Text>
+        ) : null}
+      </View>
+
+      {allowedSourceUrl ? (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Open official source link"
+          onPress={() => {
+            void openExternalUrl(allowedSourceUrl);
+          }}
+          style={[
+            styles.linkButton,
+            minTouchTargetStyle,
+            {
+              borderColor: colors.rule,
+              backgroundColor: colors["surface-sunk"],
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.linkText,
+              { color: colors.link, fontFamily: fontFamilies.display },
+            ]}
+          >
+            Official source
+          </Text>
+        </Pressable>
+      ) : archiveUrl ? (
+        <Text
+          style={[
+            styles.metaText,
+            { color: status["warn-ink"], fontFamily: fontFamilies.display },
+          ]}
+        >
+          Official source link blocked by allowlist
+        </Text>
+      ) : null}
+
+      {file ? (
+        <View
+          style={[
+            styles.hashSection,
+            { borderTopColor: colors.rule },
+          ]}
+        >
+          <View style={styles.hashHeaderRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`SHA-256 hash ${shortHash(file.sha256)}. Tap to view full 64-character hash`}
+              accessibilityState={{ expanded: hashExpanded }}
+              onPress={() => setHashExpanded((prev) => !prev)}
+              style={[
+                styles.hashButton,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.hashLabel,
+                  { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                ]}
+              >
+                SHA-256:{" "}
+              </Text>
+              <Text
+                style={[
+                  styles.hashValue,
+                  { color: colors.ink, fontFamily: fontFamilies.mono },
+                ]}
+              >
+                {shortHash(file.sha256)}
+              </Text>
+            </Pressable>
+
+            {file.view_sha256 ? (
+              <View
+                style={[
+                  styles.pill,
+                  {
+                    backgroundColor: hasDerivativeDiff
+                      ? status["warn-bg"]
+                      : status["ok-bg"],
+                    borderColor: hasDerivativeDiff
+                      ? status["warn-border"]
+                      : status["ok-border"],
+                    borderRadius: radii.radiusPill,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.pillText,
+                    {
+                      color: hasDerivativeDiff ? status["warn-ink"] : status["ok-ink"],
+                      fontFamily: fontFamilies.display,
+                    },
+                  ]}
+                >
+                  {hasDerivativeDiff
+                    ? "Derivative viewing copy"
+                    : "Viewing copy matches original"}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {hashExpanded ? (
+            <View
+              style={[
+                styles.hashDetailBox,
+                {
+                  backgroundColor: colors["surface-sunk"],
+                  borderColor: colors.rule,
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.detailHeading,
+                  { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                ]}
+              >
+                Original file SHA-256 (64-char)
+              </Text>
+              <Text
+                selectable
+                style={[
+                  styles.fullHash,
+                  { color: colors.ink, fontFamily: fontFamilies.mono },
+                ]}
+              >
+                {file.sha256}
+              </Text>
+
+              {file.view_sha256 ? (
+                <>
+                  <Text
+                    style={[
+                      styles.detailHeading,
+                      {
+                        color: hasDerivativeDiff ? status["warn-ink"] : colors["ink-soft"],
+                        fontFamily: fontFamilies.display,
+                        marginTop: 8,
+                      },
+                    ]}
+                  >
+                    Derivative viewing copy view_sha256
+                  </Text>
+                  <Text
+                    selectable
+                    style={[
+                      styles.fullHash,
+                      { color: colors.ink, fontFamily: fontFamilies.mono },
+                    ]}
+                  >
+                    {file.view_sha256}
+                  </Text>
+                </>
+              ) : null}
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Copy or share SHA-256 hash"
+                onPress={() => {
+                  const text = file.view_sha256
+                    ? `Original SHA-256: ${file.sha256}\nDerivative view_sha256: ${file.view_sha256}`
+                    : `SHA-256: ${file.sha256}`;
+                  void handleShareText(text, "SHA-256 ready to share or copy");
+                }}
+                style={[
+                  styles.actionBtn,
+                  minTouchTargetStyle,
+                  activeButtonStyle.container,
+                  { borderRadius: radii.radius, marginTop: 8 },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.actionBtnText,
+                    activeButtonStyle.text,
+                    { fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  Copy / Share SHA-256
+                </Text>
+              </Pressable>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {citation ? (
+        <View style={[styles.citationBox, { borderTopColor: colors.rule }]}>
+          <Text
+            selectable
+            style={[
+              styles.citationText,
+              { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+            ]}
+          >
+            {citation}
+          </Text>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Copy or share verbatim citation"
+            onPress={() => {
+              void handleShareText(citation, "Citation shared");
+            }}
+            style={[
+              styles.citationBtn,
+              minTouchTargetStyle,
+              {
+                borderColor: colors.rule,
+                backgroundColor: colors["surface-sunk"],
+                borderRadius: radii.radius,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.citationBtnText,
+                { color: colors.ink, fontFamily: fontFamilies.display },
+              ]}
+            >
+              Copy / Share citation
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {statusFeedback ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          style={[
+            styles.feedback,
+            { color: status["ok-ink"], fontFamily: fontFamilies.display },
+          ]}
+        >
+          {statusFeedback}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: {
+    borderWidth: 1,
+    padding: 14,
+    gap: 10,
+  },
+  eyebrowRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+  },
+  pill: {
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  pillText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: "700",
+    lineHeight: 27,
+  },
+  metaGrid: {
+    gap: 4,
+  },
+  metaText: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  linkButton: {
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    justifyContent: "center",
+  },
+  linkText: {
+    fontSize: 14,
+    fontWeight: "700",
+    textDecorationLine: "underline",
+  },
+  hashSection: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 10,
+    gap: 8,
+  },
+  hashHeaderRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+  hashButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  hashLabel: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  hashValue: {
+    fontSize: 12,
+  },
+  hashDetailBox: {
+    borderWidth: 1,
+    padding: 12,
+    gap: 4,
+  },
+  detailHeading: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  fullHash: {
+    fontSize: 12,
+    lineHeight: 18,
+  },
+  actionBtn: {
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    justifyContent: "center",
+  },
+  actionBtnText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  citationBox: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 10,
+    gap: 8,
+  },
+  citationText: {
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  citationBtn: {
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    justifyContent: "center",
+  },
+  citationBtnText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  feedback: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+});

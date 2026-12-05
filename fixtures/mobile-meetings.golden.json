@@ -1,0 +1,77 @@
+{
+ "as_of": "2026-12-04T12:00:00+00:00",
+ "events": [
+  {
+   "agenda_status": "Final",
+   "agenda_url": "https://madison.legistar.com/a1.pdf",
+   "as_of": "2026-12-04T12:00:00+00:00",
+   "body": "COMMON COUNCIL",
+   "date": "2026-12-08",
+   "event_id": "28001",
+   "jurisdiction": "madison",
+   "minutes_status": "",
+   "minutes_url": "",
+   "scheduled_only": false,
+   "source_url": "https://madison.legistar.com/MeetingDetail.aspx?ID=28001",
+   "time": "6:30 PM"
+  },
+  {
+   "agenda_status": "Final",
+   "agenda_url": "https://dane.legistar.com/d1.pdf",
+   "as_of": "2026-12-04T12:00:00+00:00",
+   "body": "Public Protection & Judiciary Committee",
+   "date": "2026-12-09",
+   "event_id": "5001",
+   "jurisdiction": "dane",
+   "minutes_status": "",
+   "minutes_url": "",
+   "scheduled_only": false,
+   "source_url": "https://dane.legistar.com/MeetingDetail.aspx?ID=5001",
+   "time": "5:30 PM"
+  }
+ ],
+ "gaps": [
+  {
+   "field": "rows",
+   "jurisdiction": "madison",
+   "reason": "not_fetched"
+  },
+  {
+   "field": "rows",
+   "jurisdiction": "dane",
+   "reason": "not_fetched"
+  }
+ ],
+ "items": [
+  {
+   "action_taken": "Adopt",
+   "as_of": "2026-12-04T12:00:00+00:00",
+   "event_id": "28001",
+   "item_id": "101",
+   "jurisdiction": "madison",
+   "matter_file": "90001",
+   "matter_type": "Resolution",
+   "sequence": 1,
+   "source_url": "https://madison.legistar.com/MeetingDetail.aspx?ID=28001",
+   "title": "Resolution authorizing ALPR audit policy"
+  },
+  {
+   "action_taken": "",
+   "as_of": "2026-12-04T12:00:00+00:00",
+   "event_id": "5001",
+   "item_id": "301",
+   "jurisdiction": "dane",
+   "matter_file": "2026 RES-10",
+   "matter_type": "Resolution",
+   "sequence": 1,
+   "source_url": "https://dane.legistar.com/MeetingDetail.aspx?ID=5001",
+   "title": "Dane County Sheriff Flock contract update"
+  }
+ ],
+ "jurisdictions": [
+  "madison",
+  "dane"
+ ],
+ "schema_version": 1,
+ "source_attribution": "Records from the City of Madison and Dane County via Legistar. Glass Government is an independent publisher and is not affiliated with or endorsed by the City of Madison, Dane County, Granicus, or Legistar. Built automatically from the agendas; always verify against the linked official record."
+}

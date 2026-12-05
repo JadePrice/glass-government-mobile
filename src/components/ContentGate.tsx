@@ -1,0 +1,207 @@
+import React, { useState } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import type { RecordNotice } from "../types/contracts";
+
+export interface ContentGateProps {
+  gate?: boolean;
+  notice?: RecordNotice;
+  children: React.ReactNode;
+  onUnlock?: () => void;
+}
+
+export function ContentGate({ gate, notice, children, onUnlock }: ContentGateProps) {
+  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const [unlocked, setUnlocked] = useState(false);
+
+  const isBlocked = Boolean(gate) && Boolean(notice) && !unlocked;
+
+  if (isBlocked && notice) {
+    return (
+      <View
+        style={[
+          styles.gateCard,
+          {
+            backgroundColor: colors.surface,
+            borderColor: status["warn-border"],
+            borderRadius: radii.radius,
+          },
+        ]}
+        accessibilityRole="alert"
+      >
+        <View
+          style={[
+            styles.badge,
+            {
+              backgroundColor: status["warn-bg"],
+              borderColor: status["warn-border"],
+              borderRadius: radii.radiusPill,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.badgeText,
+              { color: status["warn-ink"], fontFamily: fontFamilies.display },
+            ]}
+          >
+            Content notice
+          </Text>
+        </View>
+
+        <Text
+          style={[
+            styles.heading,
+            { color: colors.ink, fontFamily: fontFamilies.display },
+          ]}
+        >
+          {notice.heading}
+        </Text>
+
+        <Text
+          style={[
+            styles.body,
+            { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+          ]}
+        >
+          {notice.body}
+        </Text>
+
+        {notice.report ? (
+          <Text
+            style={[
+              styles.report,
+              { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+            ]}
+          >
+            {notice.report}
+          </Text>
+        ) : null}
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Show document"
+          accessibilityHint="Reveals the gated document reader and extracted text"
+          onPress={() => {
+            setUnlocked(true);
+            onUnlock?.();
+          }}
+          style={[
+            styles.button,
+            minTouchTargetStyle,
+            activeButtonStyle.container,
+            { borderRadius: radii.radius },
+          ]}
+        >
+          <Text
+            style={[
+              styles.buttonText,
+              activeButtonStyle.text,
+              { fontFamily: fontFamilies.display },
+            ]}
+          >
+            Show document
+          </Text>
+        </Pressable>
+      </View>
+    );
+  }
+
+  return (
+    <View style={styles.unlockedWrap}>
+      {notice ? (
+        <View
+          style={[
+            styles.inlineNotice,
+            {
+              backgroundColor: status["warn-bg"],
+              borderColor: status["warn-border"],
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.inlineHeading,
+              { color: status["warn-ink"], fontFamily: fontFamilies.display },
+            ]}
+          >
+            {notice.heading}
+          </Text>
+          <Text
+            style={[
+              styles.inlineBody,
+              { color: status["warn-ink"], fontFamily: fontFamilies.body },
+            ]}
+          >
+            {notice.body}
+          </Text>
+        </View>
+      ) : null}
+      {children}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  gateCard: {
+    borderWidth: 1,
+    padding: 18,
+    gap: 12,
+    marginVertical: 8,
+  },
+  badge: {
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  badgeText: {
+    fontSize: 12,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  heading: {
+    fontSize: 18,
+    fontWeight: "700",
+    lineHeight: 24,
+  },
+  body: {
+    fontSize: 16,
+    lineHeight: 24,
+  },
+  report: {
+    fontSize: 13,
+    lineHeight: 19,
+  },
+  button: {
+    alignSelf: "flex-start",
+    borderWidth: 1,
+    paddingHorizontal: 18,
+    paddingVertical: 12,
+    justifyContent: "center",
+    alignItems: "center",
+    marginTop: 4,
+  },
+  buttonText: {
+    fontSize: 15,
+    fontWeight: "700",
+  },
+  unlockedWrap: {
+    gap: 12,
+  },
+  inlineNotice: {
+    borderWidth: 1,
+    padding: 12,
+    gap: 4,
+  },
+  inlineHeading: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  inlineBody: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+});

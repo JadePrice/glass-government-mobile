@@ -1,0 +1,523 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { GapBanner } from "../../../src/components/GapBanner";
+import { getAppDb } from "../../../src/data/db";
+import { expandCivicQuery, searchAll } from "../../../src/search/fts";
+import { minTouchTargetStyle, useTheme } from "../../../src/theme/ThemeContext";
+import type { SearchHit } from "../../../src/types/contracts";
+
+type SearchScope = "all" | "library" | "meetings";
+
+function navigateToHit(hit: SearchHit) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { router } = require("expo-router") as {
+      router?: { push: (path: string) => void };
+    };
+    if (!router) return;
+    if (hit.kind === "record") {
+      const pageSuffix = hit.page_n ? `?page=${hit.page_n}` : "";
+      router.push(`/record/${encodeURIComponent(hit.key)}${pageSuffix}`);
+    } else {
+      const jur = hit.jurisdiction || "madison";
+      router.push(`/meeting/${encodeURIComponent(jur)}/${encodeURIComponent(hit.key)}`);
+    }
+  } catch {
+    // No-op outside router runtime
+  }
+}
+
+export default function SearchScreen() {
+  const { colors, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const [query, setQuery] = useState("");
+  const [scope, setScope] = useState<SearchScope>("all");
+  const [selectedFilterPill, setSelectedFilterPill] = useState<string>("ALL");
+  const [results, setResults] = useState<SearchHit[]>([]);
+  const [expandedTerms, setExpandedTerms] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [searched, setSearched] = useState(false);
+
+  useEffect(() => {
+    const trimmed = query.trim();
+    if (!trimmed) {
+      setResults([]);
+      setExpandedTerms([]);
+      setSearched(false);
+      return;
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void (async () => {
+        setBusy(true);
+        try {
+          const expandedRaw = expandCivicQuery(trimmed);
+          const expandedList = Array.isArray(expandedRaw)
+            ? expandedRaw
+            : typeof expandedRaw === "string"
+              ? [expandedRaw]
+              : [];
+          if (!cancelled) {
+            setExpandedTerms(
+              expandedList.filter(
+                (t) => typeof t === "string" && t.toLowerCase() !== trimmed.toLowerCase(),
+              ),
+            );
+          }
+
+          const db = await getAppDb();
+          const hits = await searchAll(db, { query: trimmed, scope: "all" });
+          if (!cancelled) {
+            setResults(Array.isArray(hits) ? hits : []);
+            setSearched(true);
+          }
+        } catch {
+          if (!cancelled) {
+            setResults([]);
+            setSearched(true);
+          }
+        } finally {
+          if (!cancelled) setBusy(false);
+        }
+      })();
+    }, 180);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [query]);
+
+  const scopeFiltered = useMemo(() => {
+    return results.filter((hit) => {
+      if (scope === "library" && hit.kind !== "record") return false;
+      if (scope === "meetings" && hit.kind !== "meeting") return false;
+      return true;
+    });
+  }, [results, scope]);
+
+  const filterPills = useMemo(() => {
+    const pills = new Set<string>();
+    for (const hit of scopeFiltered) {
+      if (hit.kind === "meeting" && hit.jurisdiction) {
+        pills.add(hit.jurisdiction === "dane" ? "Dane County" : "City of Madison");
+      } else if (hit.kind === "record" && hit.subtitle) {
+        const firstPart = hit.subtitle.split("•")[0]?.trim();
+        if (firstPart) pills.add(firstPart);
+      }
+    }
+    return ["ALL", ...Array.from(pills)];
+  }, [scopeFiltered]);
+
+  const finalHits = useMemo(() => {
+    if (selectedFilterPill === "ALL") return scopeFiltered;
+    return scopeFiltered.filter((hit) => {
+      if (selectedFilterPill === "City of Madison") {
+        return hit.jurisdiction === "madison";
+      }
+      if (selectedFilterPill === "Dane County") {
+        return hit.jurisdiction === "dane";
+      }
+      return hit.subtitle.includes(selectedFilterPill);
+    });
+  }, [scopeFiltered, selectedFilterPill]);
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+      <View style={[styles.searchHeader, { borderBottomColor: colors.rule }]}>
+        <View style={styles.inputRow}>
+          <TextInput
+            value={query}
+            onChangeText={(text) => {
+              setQuery(text);
+              setSelectedFilterPill("ALL");
+            }}
+            placeholder="Search records, OCR pages, agendas…"
+            placeholderTextColor={colors["ink-soft"]}
+            returnKeyType="search"
+            accessibilityLabel="Search records and meetings"
+            style={[
+              styles.searchInput,
+              minTouchTargetStyle,
+              {
+                color: colors.ink,
+                borderColor: colors.rule,
+                backgroundColor: colors.surface,
+                borderRadius: radii.radius,
+                fontFamily: fontFamilies.display,
+              },
+            ]}
+          />
+          {query.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              onPress={() => {
+                setQuery("");
+                setSelectedFilterPill("ALL");
+              }}
+              style={[
+                styles.clearBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors.surface,
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.clearText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Clear
+              </Text>
+            </Pressable>
+          ) : null}
+        </View>
+
+        <View style={styles.scopeRow}>
+          {(
+            [
+              { key: "all" as const, label: "All" },
+              { key: "library" as const, label: "Library" },
+              { key: "meetings" as const, label: "Meetings" },
+            ] as const
+          ).map((chip) => {
+            const active = scope === chip.key;
+            return (
+              <Pressable
+                key={chip.key}
+                accessibilityRole="button"
+                accessibilityLabel={`Search scope: ${chip.label}`}
+                accessibilityState={{ selected: active }}
+                onPress={() => {
+                  setScope(chip.key);
+                  setSelectedFilterPill("ALL");
+                }}
+                style={[
+                  styles.scopeChip,
+                  minTouchTargetStyle,
+                  active
+                    ? activeButtonStyle.container
+                    : {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.rule,
+                      },
+                  { borderRadius: radii.radiusPill },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.scopeText,
+                    active ? activeButtonStyle.text : { color: colors.ink },
+                    { fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  {chip.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {expandedTerms.length > 0 ? (
+          <Text
+            style={[
+              styles.synonymHint,
+              { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+            ]}
+          >
+            Also matching civic terms: {expandedTerms.slice(0, 5).join(", ")}
+          </Text>
+        ) : null}
+
+        {filterPills.length > 1 ? (
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.pillStrip}
+          >
+            {filterPills.map((pill) => {
+              const active = selectedFilterPill === pill;
+              const label = pill === "ALL" ? "All sources" : pill;
+              return (
+                <Pressable
+                  key={pill}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filter search results: ${label}`}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setSelectedFilterPill(pill)}
+                  style={[
+                    styles.subPill,
+                    minTouchTargetStyle,
+                    active
+                      ? activeButtonStyle.container
+                      : {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.rule,
+                        },
+                    { borderRadius: radii.radiusPill },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.subPillText,
+                      active ? activeButtonStyle.text : { color: colors.ink },
+                      { fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        ) : null}
+      </View>
+
+      {busy ? (
+        <View style={styles.center}>
+          <ActivityIndicator color={colors.ink} />
+        </View>
+      ) : !query.trim() ? (
+        <View style={styles.promptBox}>
+          <Text
+            style={[
+              styles.promptTitle,
+              { color: colors.ink, fontFamily: fontFamilies.body },
+            ]}
+          >
+            Offline Full-Text Search
+          </Text>
+          <Text
+            style={[
+              styles.promptBody,
+              { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+            ]}
+          >
+            Search across synced Reading Room documents, OCR page text, and local meeting agendas. Civic acronyms such as ALPR, FOIA, and BWC expand automatically.
+          </Text>
+        </View>
+      ) : (
+        <FlatList
+          data={finalHits}
+          keyExtractor={(item, idx) =>
+            `${item.kind}-${item.key}-${item.page_n ?? "0"}-${idx}`
+          }
+          contentContainerStyle={styles.resultsList}
+          renderItem={({ item }) => (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Open ${item.kind}: ${item.title}`}
+              onPress={() => navigateToHit(item)}
+              style={[
+                styles.hitRow,
+                minTouchTargetStyle,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.rule,
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <View style={styles.hitTop}>
+                <View
+                  style={[
+                    styles.kindTag,
+                    {
+                      borderColor: colors.rule,
+                      backgroundColor: colors["surface-sunk"],
+                      borderRadius: radii.radiusPill,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.kindText,
+                      { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {item.kind === "record"
+                      ? item.page_n
+                        ? `Record • p. ${item.page_n}`
+                        : "Record"
+                      : `Meeting • ${item.jurisdiction === "dane" ? "Dane County" : "Madison"}`}
+                  </Text>
+                </View>
+              </View>
+              <Text
+                style={[
+                  styles.hitTitle,
+                  { color: colors.ink, fontFamily: fontFamilies.body },
+                ]}
+              >
+                {item.title}
+              </Text>
+              {item.subtitle ? (
+                <Text
+                  style={[
+                    styles.hitSubtitle,
+                    { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  {item.subtitle}
+                </Text>
+              ) : null}
+              {item.snippet ? (
+                <Text
+                  numberOfLines={3}
+                  style={[
+                    styles.hitSnippet,
+                    { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+                  ]}
+                >
+                  {item.snippet}
+                </Text>
+              ) : null}
+            </Pressable>
+          )}
+          ListEmptyComponent={
+            searched ? (
+              <GapBanner
+                kind="none_listed"
+                subject="Search results"
+                reason={`No offline records or meetings matched "${query.trim()}".`}
+              />
+            ) : null
+          }
+        />
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  searchHeader: {
+    padding: 14,
+    borderBottomWidth: 1,
+    gap: 8,
+  },
+  inputRow: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+  },
+  searchInput: {
+    flex: 1,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+  },
+  clearBtn: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  clearText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  scopeRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  scopeChip: {
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  scopeText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  synonymHint: {
+    fontSize: 12,
+    lineHeight: 17,
+  },
+  pillStrip: {
+    gap: 8,
+    paddingVertical: 2,
+  },
+  subPill: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  subPillText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  center: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  promptBox: {
+    padding: 20,
+    gap: 8,
+  },
+  promptTitle: {
+    fontSize: 18,
+    fontWeight: "700",
+  },
+  promptBody: {
+    fontSize: 15,
+    lineHeight: 22,
+  },
+  resultsList: {
+    padding: 14,
+    gap: 10,
+  },
+  hitRow: {
+    borderWidth: 1,
+    padding: 14,
+    gap: 6,
+  },
+  hitTop: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  kindTag: {
+    borderWidth: 1,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+  },
+  kindText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  hitTitle: {
+    fontSize: 16,
+    fontWeight: "700",
+    lineHeight: 22,
+  },
+  hitSubtitle: {
+    fontSize: 13,
+  },
+  hitSnippet: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+});

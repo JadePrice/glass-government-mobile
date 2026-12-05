@@ -1,0 +1,79 @@
+# Building Glass Government Mobile
+
+Source is edited and committed on one machine; dependencies, tests and native builds run on a separate Linux build host, which never edits source. Either can be the same machine if it has the disk for it (expect about 5 GB for `node_modules/` plus Android output, and over 4 GB of Gradle cache).
+
+## Toolchain
+
+| Tool | Version |
+|---|---|
+| Node.js | 22 (tested with 22.14.0, npm 10.9.2) |
+| Java | OpenJDK 17 |
+| Android SDK | `platform-tools`, `platforms;android-35`, `build-tools;35.0.0`, `build-tools;34.0.0`, `ndk;26.1.10909125` |
+
+Machine-specific paths (Node, Java, Android SDK, cache locations, the LLM_WIKI checkout) go in `.envrc.local`, which git ignores. Copy `.envrc.local.example` and fill it in. `.envrc` loads it, through direnv or `source .envrc`.
+
+## Getting source to the build host
+
+Commit on the source machine, then sync the source without touching the build host's dependencies, build output or git directory:
+
+```bash
+rsync -az --delete \
+  --exclude '/.git' --exclude '/node_modules' --exclude '/.expo' \
+  --exclude '/android' --exclude '/ios' --exclude '/dist' \
+  --exclude '/modules/*/android/build' --exclude '/modules/*/android/.gradle' \
+  --exclude '/.envrc.local' \
+  ./ <build-host>:<checkout>/
+```
+
+## Checks
+
+```bash
+npm ci
+npm run typecheck
+npm test
+npx expo-doctor
+npx expo-modules-autolinking resolve --platform android --json   # must list file-hasher and tts-media-session
+npx expo-modules-autolinking resolve --platform ios --json
+npx expo export --platform android --output-dir /tmp/gg-export-android
+npx expo export --platform ios --output-dir /tmp/gg-export-ios
+```
+
+CI (`.github/workflows/native-build.yml`) runs the same checks.
+
+## Android
+
+```bash
+CI=1 npx expo prebuild --platform android --clean
+cd android && ./gradlew assembleDebug --no-daemon
+```
+
+A clean first build took about 27 minutes. The **debug** APK needs a running Metro dev server; it is not usable on its own. For an APK you can install and open with no computer attached, build release instead (`./gradlew assembleRelease --no-daemon`), with a signing config set up first.
+
+## iOS
+
+No Mac build is set up (no Xcode installed for this project). The CI job `ios-unsigned-device-ipa` (on `macos-15`, or by `workflow_dispatch`) builds `GlassGovernment-unsigned.ipa`, a Release ARM64 build with the JS bundle embedded. To install it on an iPhone:
+
+1. Download the `glass-government-mobile-ios-unsigned-ipa` artifact.
+2. On the phone: **Settings → Privacy & Security → Developer Mode**.
+3. Sign and install over USB with a free Apple ID, using Sideloadly or AltServer / SideStore. A free account's signature lasts 7 days, so the app has to be re-signed every week.
+
+## Keeping in step with the website
+
+Design tokens and feed contracts come from the LLM_WIKI repo (`roomkit` and `legiskit`); set `LLM_WIKI` in `.envrc.local`. `CONTRACT_LOCK.json` pins the hash of every upstream file the app depends on. After an LLM_WIKI commit touches any of them:
+
+```bash
+tools/refresh-contract.sh           # regenerate tokens, rewrite the lock, check both
+tools/refresh-contract.sh --check   # check only
+```
+
+Review `git diff`, commit, then sync to the build host and re-run the checks.
+
+## Last verified build (2026-12-04, Expo SDK 52)
+
+- `tsc --noEmit`: 0 errors. Jest: 10 suites, 53 tests passed. `expo-doctor`: 18/18.
+- Both local native modules autolink on iOS and Android.
+- Metro export: Android 1,232 modules + 49 assets; iOS 1,234 modules + 48 assets; all 7 `.ttf` fonts present.
+- Prebuild: iOS `Info.plist` has `UIBackgroundModes: [audio]`, `NSCalendarsUsageDescription`, `UIAppFonts`. Android manifest has `FOREGROUND_SERVICE_MEDIA_PLAYBACK` and `TtsPlaybackService` (`foregroundServiceType="mediaPlayback"`).
+- `assembleDebug`: 169 MB APK containing the 7 fonts and the `FileHasherModule`, `TtsMediaSessionModule` and `TtsPlaybackService` classes.
+
+Physical-device QA is still to do: `docs/ARCHITECTURE.md` section 5.

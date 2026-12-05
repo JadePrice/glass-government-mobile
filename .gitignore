@@ -1,0 +1,24 @@
+/node_modules/
+/.expo/
+/dist/
+/web-build/
+/ios/
+/android/
+/coverage/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.apk
+*.aab
+*.ipa
+*.keystore
+.DS_Store
+.env*.local
+# Gradle/Xcode output of the local native modules (outside /android and /ios)
+/modules/*/android/build/
+/modules/*/android/.gradle/
+/modules/*/ios/build/
+.kotlin/

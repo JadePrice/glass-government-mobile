@@ -1,0 +1,1301 @@
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  Modal,
+  Pressable,
+  ScrollView,
+  Share,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from "react-native";
+import { GapBanner } from "../../../src/components/GapBanner";
+import { getAppDb } from "../../../src/data/db";
+import {
+  createDossier,
+  deleteDossier,
+  exportDossiersJson,
+  importDossiersJson,
+  listDossierItems,
+  listDossiers,
+  listStarredBodies,
+  removeDossierItem,
+  renameDossier,
+  toggleStarredBody,
+  wipeAllLocalData,
+} from "../../../src/data/dossiers";
+import { deleteOfflineRecord, getStorageSummary } from "../../../src/data/downloader";
+import { listRecords } from "../../../src/data/roomSync";
+import {
+  minTouchTargetStyle,
+  ThemeMode,
+  useTheme,
+} from "../../../src/theme/ThemeContext";
+import type { Dossier, DossierItem, StoredRecord } from "../../../src/types/contracts";
+
+interface StarredBodyRow {
+  jurisdiction: string;
+  bodyName: string;
+}
+
+function normalizeStarredRows(raw: unknown): StarredBodyRow[] {
+  if (!Array.isArray(raw)) return [];
+  const out: StarredBodyRow[] = [];
+  for (const item of raw) {
+    if (typeof item === "string") {
+      out.push({ jurisdiction: "madison", bodyName: item });
+    } else if (item && typeof item === "object") {
+      const obj = item as Record<string, unknown>;
+      const bodyName = String(obj.body_name ?? obj.bodyName ?? obj.body ?? "").trim();
+      const jurisdiction = String(obj.jurisdiction ?? "madison").trim();
+      if (bodyName) {
+        out.push({ jurisdiction, bodyName });
+      }
+    }
+  }
+  return out;
+}
+
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes <= 0) return "0 MB";
+  const mb = bytes / (1024 * 1024);
+  if (mb < 0.1) return `${Math.round(bytes / 1024)} KB`;
+  return `${mb.toFixed(1)} MB`;
+}
+
+function navigateToDossierItem(item: DossierItem) {
+  if (item.tombstone) return;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { router } = require("expo-router") as {
+      router?: { push: (path: string) => void };
+    };
+    if (!router) return;
+    const jur = item.jurisdiction || "madison";
+    if (item.kind === "record") {
+      const pageSuffix = item.page_n ? `?page=${item.page_n}` : "";
+      router.push(`/record/${encodeURIComponent(item.target_key)}${pageSuffix}`);
+    } else if (item.kind === "meeting") {
+      router.push(`/meeting/${encodeURIComponent(jur)}/${encodeURIComponent(item.target_key)}`);
+    } else if (item.kind === "matter") {
+      router.push(`/matter/${encodeURIComponent(jur)}/${encodeURIComponent(item.target_key)}`);
+    }
+  } catch {
+    // No-op outside router runtime
+  }
+}
+
+export default function DossiersScreen() {
+  const { mode, setMode, colors, status, radii, fontFamilies, activeButtonStyle } =
+    useTheme();
+
+  const [loading, setLoading] = useState(true);
+  const [dossiers, setDossiers] = useState<Dossier[]>([]);
+  const [expandedDossierId, setExpandedDossierId] = useState<string | null>(null);
+  const [itemsByDossier, setItemsByDossier] = useState<Record<string, DossierItem[]>>({});
+  const [newName, setNewName] = useState("");
+  const [newDesc, setNewDesc] = useState("");
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameText, setRenameText] = useState("");
+
+  const [starred, setStarred] = useState<StarredBodyRow[]>([]);
+  const [downloadedRecords, setDownloadedRecords] = useState<StoredRecord[]>([]);
+  const [storageBytes, setStorageBytes] = useState<number>(0);
+
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [wipeModalVisible, setWipeModalVisible] = useState(false);
+
+  const loadAll = useCallback(async () => {
+    setLoading(true);
+    try {
+      const db = await getAppDb();
+      const [dosList, starredRaw, summary, allRecords] = await Promise.all([
+        listDossiers(db),
+        listStarredBodies(db),
+        getStorageSummary(db),
+        listRecords(db),
+      ]);
+
+      const dList = Array.isArray(dosList) ? dosList : [];
+      setDossiers(dList);
+      setStarred(normalizeStarredRows(starredRaw));
+
+      const recList = Array.isArray(allRecords) ? allRecords : [];
+      const verified = recList.filter((r) => r.download_state === "verified");
+      setDownloadedRecords(verified);
+
+      const summaryObj = (summary ?? {}) as Record<string, unknown>;
+      const bytes =
+        typeof summaryObj.totalBytes === "number"
+          ? summaryObj.totalBytes
+          : typeof summaryObj.bytes === "number"
+            ? summaryObj.bytes
+            : verified.reduce((acc, r) => acc + (r.file?.bytes ?? 0), 0);
+      setStorageBytes(bytes);
+
+      if (expandedDossierId) {
+        const items = await listDossierItems(db, expandedDossierId);
+        setItemsByDossier((prev) => ({
+          ...prev,
+          [expandedDossierId]: Array.isArray(items) ? items : [],
+        }));
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [expandedDossierId]);
+
+  useEffect(() => {
+    void loadAll();
+  }, [loadAll]);
+
+  const handleToggleExpand = async (dossierId: string) => {
+    if (expandedDossierId === dossierId) {
+      setExpandedDossierId(null);
+      return;
+    }
+    setExpandedDossierId(dossierId);
+    const db = await getAppDb();
+    const items = await listDossierItems(db, dossierId);
+    setItemsByDossier((prev) => ({
+      ...prev,
+      [dossierId]: Array.isArray(items) ? items : [],
+    }));
+  };
+
+  const handleCreate = async () => {
+    const trimmed = newName.trim();
+    if (!trimmed) {
+      setFeedback("Enter a dossier name.");
+      return;
+    }
+    const db = await getAppDb();
+    await createDossier(db, trimmed, newDesc.trim() || undefined);
+    setNewName("");
+    setNewDesc("");
+    setFeedback(`Created dossier "${trimmed}".`);
+    await loadAll();
+  };
+
+  const handleRename = async (id: string) => {
+    const trimmed = renameText.trim();
+    if (!trimmed) return;
+    const db = await getAppDb();
+    await renameDossier(db, id, trimmed);
+    setRenamingId(null);
+    setRenameText("");
+    setFeedback(`Renamed dossier to "${trimmed}".`);
+    await loadAll();
+  };
+
+  const handleDeleteDossier = async (id: string, name: string) => {
+    const db = await getAppDb();
+    await deleteDossier(db, id);
+    if (expandedDossierId === id) {
+      setExpandedDossierId(null);
+    }
+    setFeedback(`Deleted dossier "${name}".`);
+    await loadAll();
+  };
+
+  const handleRemoveItem = async (dossierId: string, itemId: string) => {
+    const db = await getAppDb();
+    await removeDossierItem(db, itemId);
+    const items = await listDossierItems(db, dossierId);
+    setItemsByDossier((prev) => ({
+      ...prev,
+      [dossierId]: Array.isArray(items) ? items : [],
+    }));
+  };
+
+  const handleExport = async () => {
+    try {
+      const db = await getAppDb();
+      const raw = await exportDossiersJson(db);
+      const jsonText = typeof raw === "string" ? raw : JSON.stringify(raw, null, 2);
+
+      try {
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const FileSystem = require("expo-file-system") as typeof import("expo-file-system");
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        const Sharing = require("expo-sharing") as typeof import("expo-sharing");
+        if (
+          FileSystem?.cacheDirectory &&
+          typeof FileSystem.writeAsStringAsync === "function" &&
+          typeof Sharing?.isAvailableAsync === "function" &&
+          (await Sharing.isAvailableAsync())
+        ) {
+          const fileUri = `${FileSystem.cacheDirectory}glass-government-dossiers.json`;
+          await FileSystem.writeAsStringAsync(fileUri, jsonText);
+          await Sharing.shareAsync(fileUri, { mimeType: "application/json" });
+          setFeedback("Dossiers JSON exported.");
+          return;
+        }
+      } catch {
+        // Fallback to Share API
+      }
+
+      await Share.share({ message: jsonText, title: "Glass Government Dossiers JSON" });
+      setFeedback("Dossiers JSON ready to share.");
+    } catch {
+      setFeedback("Could not export dossiers.");
+    }
+  };
+
+  const handleImport = async () => {
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const DocumentPicker = require("expo-document-picker") as typeof import("expo-document-picker");
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const FileSystem = require("expo-file-system") as typeof import("expo-file-system");
+      const picked = await DocumentPicker.getDocumentAsync({
+        type: ["application/json", "text/plain"],
+        copyToCacheDirectory: true,
+      });
+      if (picked.canceled || !picked.assets?.[0]?.uri) {
+        return;
+      }
+      const rawJson = await FileSystem.readAsStringAsync(picked.assets[0].uri);
+      const db = await getAppDb();
+      await importDossiersJson(db, rawJson);
+      setFeedback("Imported dossiers from JSON file.");
+      await loadAll();
+    } catch {
+      setFeedback("Could not import dossiers JSON. Check file format and permissions.");
+    }
+  };
+
+  const handleWipeAll = async () => {
+    const db = await getAppDb();
+    await wipeAllLocalData(db);
+    setWipeModalVisible(false);
+    setExpandedDossierId(null);
+    setItemsByDossier({});
+    setFeedback("All local dossiers, bookmarks, and offline downloads have been wiped.");
+    await loadAll();
+  };
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+      <ScrollView contentContainerStyle={styles.content}>
+        {feedback ? (
+          <View
+            style={[
+              styles.feedbackBox,
+              {
+                backgroundColor: status["ok-bg"],
+                borderColor: status["ok-border"],
+                borderRadius: radii.radius,
+              },
+            ]}
+          >
+            <Text
+              accessibilityLiveRegion="polite"
+              style={[
+                styles.feedbackText,
+                { color: status["ok-ink"], fontFamily: fontFamilies.display },
+              ]}
+            >
+              {feedback}
+            </Text>
+          </View>
+        ) : null}
+
+        {/* Dossiers CRUD */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.rule,
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.sectionHeading,
+              { color: colors.ink, fontFamily: fontFamilies.display },
+            ]}
+          >
+            Research Dossiers
+          </Text>
+
+          <View style={styles.createForm}>
+            <TextInput
+              value={newName}
+              onChangeText={setNewName}
+              placeholder="New dossier name"
+              placeholderTextColor={colors["ink-soft"]}
+              accessibilityLabel="New dossier name"
+              style={[
+                styles.input,
+                minTouchTargetStyle,
+                {
+                  color: colors.ink,
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                  fontFamily: fontFamilies.display,
+                },
+              ]}
+            />
+            <TextInput
+              value={newDesc}
+              onChangeText={setNewDesc}
+              placeholder="Optional note or topic description"
+              placeholderTextColor={colors["ink-soft"]}
+              accessibilityLabel="Optional dossier description"
+              style={[
+                styles.input,
+                minTouchTargetStyle,
+                {
+                  color: colors.ink,
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                  fontFamily: fontFamilies.display,
+                },
+              ]}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Create dossier"
+              onPress={() => {
+                void handleCreate();
+              }}
+              style={[
+                styles.primaryBtn,
+                minTouchTargetStyle,
+                activeButtonStyle.container,
+                { borderRadius: radii.radius },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.primaryBtnText,
+                  activeButtonStyle.text,
+                  { fontFamily: fontFamilies.display },
+                ]}
+              >
+                Create dossier
+              </Text>
+            </Pressable>
+          </View>
+
+          {loading ? (
+            <ActivityIndicator color={colors.ink} />
+          ) : dossiers.length === 0 ? (
+            <GapBanner
+              kind="none_listed"
+              subject="Dossiers"
+              reason="No local dossiers created yet. Create one above to collect records, meetings, and matters."
+            />
+          ) : (
+            dossiers.map((dossier) => {
+              const isExpanded = expandedDossierId === dossier.id;
+              const items = itemsByDossier[dossier.id] ?? [];
+
+              return (
+                <View
+                  key={dossier.id}
+                  style={[
+                    styles.dossierCard,
+                    {
+                      borderColor: colors.rule,
+                      backgroundColor: colors["surface-sunk"],
+                      borderRadius: radii.radius,
+                    },
+                  ]}
+                >
+                  <View style={styles.dossierTop}>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Toggle dossier ${dossier.name}`}
+                      accessibilityState={{ expanded: isExpanded }}
+                      onPress={() => {
+                        void handleToggleExpand(dossier.id);
+                      }}
+                      style={[styles.dossierTitleBtn, minTouchTargetStyle]}
+                    >
+                      <Text
+                        style={[
+                          styles.dossierName,
+                          { color: colors.ink, fontFamily: fontFamilies.body },
+                        ]}
+                      >
+                        {dossier.name}
+                      </Text>
+                      {dossier.description ? (
+                        <Text
+                          style={[
+                            styles.dossierDesc,
+                            { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+                          ]}
+                        >
+                          {dossier.description}
+                        </Text>
+                      ) : null}
+                    </Pressable>
+
+                    <View style={styles.dossierActions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Rename ${dossier.name}`}
+                        onPress={() => {
+                          setRenamingId(dossier.id);
+                          setRenameText(dossier.name);
+                        }}
+                        style={[
+                          styles.smallBtn,
+                          minTouchTargetStyle,
+                          {
+                            borderColor: colors.rule,
+                            backgroundColor: colors.surface,
+                            borderRadius: radii.radius,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.smallBtnText,
+                            { color: colors.ink, fontFamily: fontFamilies.display },
+                          ]}
+                        >
+                          Rename
+                        </Text>
+                      </Pressable>
+
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Delete ${dossier.name}`}
+                        onPress={() => {
+                          void handleDeleteDossier(dossier.id, dossier.name);
+                        }}
+                        style={[
+                          styles.smallBtn,
+                          minTouchTargetStyle,
+                          {
+                            borderColor: status["bad-border"],
+                            backgroundColor: status["bad-bg"],
+                            borderRadius: radii.radius,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.smallBtnText,
+                            { color: status["bad-ink"], fontFamily: fontFamilies.display },
+                          ]}
+                        >
+                          Delete
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </View>
+
+                  {renamingId === dossier.id ? (
+                    <View style={styles.renameRow}>
+                      <TextInput
+                        value={renameText}
+                        onChangeText={setRenameText}
+                        accessibilityLabel="Rename dossier input"
+                        style={[
+                          styles.renameInput,
+                          minTouchTargetStyle,
+                          {
+                            color: colors.ink,
+                            borderColor: colors.rule,
+                            backgroundColor: colors.surface,
+                            borderRadius: radii.radius,
+                            fontFamily: fontFamilies.display,
+                          },
+                        ]}
+                      />
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Save dossier name"
+                        onPress={() => {
+                          void handleRename(dossier.id);
+                        }}
+                        style={[
+                          styles.smallBtn,
+                          minTouchTargetStyle,
+                          activeButtonStyle.container,
+                          { borderRadius: radii.radius },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.smallBtnText,
+                            activeButtonStyle.text,
+                            { fontFamily: fontFamilies.display },
+                          ]}
+                        >
+                          Save
+                        </Text>
+                      </Pressable>
+                    </View>
+                  ) : null}
+
+                  {isExpanded ? (
+                    <View style={[styles.itemsList, { borderTopColor: colors.rule }]}>
+                      {items.length === 0 ? (
+                        <GapBanner
+                          kind="none_listed"
+                          subject="Saved items"
+                          reason="This dossier has no saved records, meetings, or matters yet."
+                        />
+                      ) : (
+                        items.map((item) => {
+                          const isRetracted = Boolean(item.tombstone);
+                          return (
+                            <View
+                              key={item.id}
+                              style={[
+                                styles.itemRow,
+                                {
+                                  borderColor: isRetracted
+                                    ? status["warn-border"]
+                                    : colors.rule,
+                                  backgroundColor: isRetracted
+                                    ? status["warn-bg"]
+                                    : colors.surface,
+                                  borderRadius: radii.radius,
+                                },
+                              ]}
+                            >
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={
+                                  isRetracted
+                                    ? `Retracted item: ${item.title_snapshot}`
+                                    : `Open ${item.kind}: ${item.title_snapshot}`
+                                }
+                                accessibilityState={{ disabled: isRetracted }}
+                                disabled={isRetracted}
+                                onPress={() => navigateToDossierItem(item)}
+                                style={[styles.itemMain, minTouchTargetStyle]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.itemKind,
+                                    {
+                                      color: isRetracted
+                                        ? status["warn-ink"]
+                                        : colors["ink-soft"],
+                                      fontFamily: fontFamilies.display,
+                                    },
+                                  ]}
+                                >
+                                  {item.kind.toUpperCase()}
+                                  {item.page_n ? ` • p. ${item.page_n}` : ""}
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.itemTitle,
+                                    {
+                                      color: colors.ink,
+                                      fontFamily: fontFamilies.body,
+                                    },
+                                  ]}
+                                >
+                                  {item.title_snapshot}
+                                </Text>
+                                {isRetracted ? (
+                                  <Text
+                                    style={[
+                                      styles.tombstoneText,
+                                      {
+                                        color: status["warn-ink"],
+                                        fontFamily: fontFamilies.display,
+                                      },
+                                    ]}
+                                  >
+                                    Retracted from Reading Room: {item.tombstone}
+                                  </Text>
+                                ) : null}
+                              </Pressable>
+
+                              <Pressable
+                                accessibilityRole="button"
+                                accessibilityLabel={`Remove ${item.title_snapshot} from dossier`}
+                                onPress={() => {
+                                  void handleRemoveItem(dossier.id, item.id);
+                                }}
+                                style={[
+                                  styles.smallBtn,
+                                  minTouchTargetStyle,
+                                  {
+                                    borderColor: colors.rule,
+                                    backgroundColor: colors["surface-sunk"],
+                                    borderRadius: radii.radius,
+                                  },
+                                ]}
+                              >
+                                <Text
+                                  style={[
+                                    styles.smallBtnText,
+                                    { color: colors.ink, fontFamily: fontFamilies.display },
+                                  ]}
+                                >
+                                  Remove
+                                </Text>
+                              </Pressable>
+                            </View>
+                          );
+                        })
+                      )}
+                    </View>
+                  ) : null}
+                </View>
+              );
+            })
+          )}
+
+          <View style={styles.exportRow}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Export dossiers as JSON"
+              onPress={() => {
+                void handleExport();
+              }}
+              style={[
+                styles.secondaryBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.secondaryBtnText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Export JSON
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Import dossiers from JSON"
+              onPress={() => {
+                void handleImport();
+              }}
+              style={[
+                styles.secondaryBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.secondaryBtnText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Import JSON
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
+        {/* Starred Bodies */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.rule,
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.sectionHeading,
+              { color: colors.ink, fontFamily: fontFamilies.display },
+            ]}
+          >
+            Starred Bodies
+          </Text>
+          {starred.length === 0 ? (
+            <GapBanner
+              kind="none_listed"
+              subject="Starred bodies"
+              reason="No public bodies starred yet. Star committees from the Meetings tab."
+            />
+          ) : (
+            starred.map((s) => (
+              <View
+                key={`${s.jurisdiction}-${s.bodyName}`}
+                style={[
+                  styles.starredRow,
+                  { borderBottomColor: colors.rule },
+                ]}
+              >
+                <View style={styles.starredInfo}>
+                  <Text
+                    style={[
+                      styles.starredName,
+                      { color: colors.ink, fontFamily: fontFamilies.body },
+                    ]}
+                  >
+                    {s.bodyName}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.starredJur,
+                      { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {s.jurisdiction === "dane" ? "Dane County" : "City of Madison"}
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Unstar ${s.bodyName}`}
+                  onPress={async () => {
+                    const db = await getAppDb();
+                    await toggleStarredBody(db, s.jurisdiction, s.bodyName);
+                    await loadAll();
+                  }}
+                  style={[
+                    styles.smallBtn,
+                    minTouchTargetStyle,
+                    {
+                      borderColor: colors.rule,
+                      backgroundColor: colors["surface-sunk"],
+                      borderRadius: radii.radius,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.smallBtnText,
+                      { color: colors.ink, fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    Unstar
+                  </Text>
+                </Pressable>
+              </View>
+            ))
+          )}
+        </View>
+
+        {/* Offline Storage */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.rule,
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.sectionHeading,
+              { color: colors.ink, fontFamily: fontFamilies.display },
+            ]}
+          >
+            Offline Storage ({downloadedRecords.length} files • {formatBytes(storageBytes)})
+          </Text>
+          {downloadedRecords.length === 0 ? (
+            <GapBanner
+              kind="none_listed"
+              subject="Offline downloads"
+              reason="No PDF files are stored offline on this device."
+            />
+          ) : (
+            downloadedRecords.map((rec) => (
+              <View
+                key={rec.slug}
+                style={[
+                  styles.starredRow,
+                  { borderBottomColor: colors.rule },
+                ]}
+              >
+                <View style={styles.starredInfo}>
+                  <Text
+                    style={[
+                      styles.starredName,
+                      { color: colors.ink, fontFamily: fontFamilies.body },
+                    ]}
+                  >
+                    {rec.title}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.starredJur,
+                      { color: colors["ink-soft"], fontFamily: fontFamilies.mono },
+                    ]}
+                  >
+                    {formatBytes(rec.file?.bytes ?? 0)} • SHA-256 verified
+                  </Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete offline download for ${rec.title}`}
+                  onPress={async () => {
+                    const db = await getAppDb();
+                    await deleteOfflineRecord(db, rec.slug);
+                    setFeedback(`Removed offline file for "${rec.title}".`);
+                    await loadAll();
+                  }}
+                  style={[
+                    styles.smallBtn,
+                    minTouchTargetStyle,
+                    {
+                      borderColor: status["bad-border"],
+                      backgroundColor: status["bad-bg"],
+                      borderRadius: radii.radius,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.smallBtnText,
+                      { color: status["bad-ink"], fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    Delete
+                  </Text>
+                </Pressable>
+              </View>
+            ))
+          )}
+        </View>
+
+        {/* Theme Switcher */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.rule,
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.sectionHeading,
+              { color: colors.ink, fontFamily: fontFamilies.display },
+            ]}
+          >
+            Appearance
+          </Text>
+          <View style={styles.themeRow} accessibilityRole="radiogroup" accessibilityLabel="Color theme">
+            {(["system", "light", "dark"] as ThemeMode[]).map((option) => {
+              const active = mode === option;
+              const label =
+                option === "system" ? "System" : option === "light" ? "Light" : "Dark";
+              return (
+                <Pressable
+                  key={option}
+                  accessibilityRole="radio"
+                  accessibilityLabel={`${label} theme`}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setMode(option)}
+                  style={[
+                    styles.themeBtn,
+                    minTouchTargetStyle,
+                    active
+                      ? activeButtonStyle.container
+                      : {
+                          backgroundColor: colors["surface-sunk"],
+                          borderColor: colors.rule,
+                        },
+                    { borderRadius: radii.radius },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.themeText,
+                      active ? activeButtonStyle.text : { color: colors.ink },
+                      { fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* About & Verification & Wipe */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.rule,
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <Text
+            style={[
+              styles.sectionHeading,
+              { color: colors.ink, fontFamily: fontFamilies.display },
+            ]}
+          >
+            About & Independence
+          </Text>
+          <Text
+            style={[
+              styles.aboutBody,
+              { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+            ]}
+          >
+            Glass Government is an independent civic transparency project and is not an official government website or agency portal.
+          </Text>
+          <Text
+            style={[
+              styles.aboutBody,
+              { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+            ]}
+          >
+            Zero-tracking policy: no analytics, crash telemetry, or third-party ad SDKs. Network calls are restricted strictly to glassgovernment.org and legis.glassgovernment.org, and downloaded documents are verified locally against published SHA-256 checksums.
+          </Text>
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Wipe all local data"
+            onPress={() => setWipeModalVisible(true)}
+            style={[
+              styles.wipeBtn,
+              minTouchTargetStyle,
+              {
+                borderColor: status["bad-border"],
+                backgroundColor: status["bad-bg"],
+                borderRadius: radii.radius,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.wipeBtnText,
+                { color: status["bad-ink"], fontFamily: fontFamilies.display },
+              ]}
+            >
+              Wipe all local data
+            </Text>
+          </Pressable>
+        </View>
+      </ScrollView>
+
+      <Modal
+        visible={wipeModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setWipeModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View
+            style={[
+              styles.modalCard,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.rule,
+                borderRadius: radii.radius,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.sectionHeading,
+                { color: colors.ink, fontFamily: fontFamilies.display },
+              ]}
+            >
+              Wipe all local data?
+            </Text>
+            <Text
+              style={[
+                styles.aboutBody,
+                { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+              ]}
+            >
+              This permanently removes all dossiers, bookmarks, starred bodies, and offline PDF files from this device. Export your dossiers JSON first if you want a backup.
+            </Text>
+            <View style={styles.modalActions}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Cancel wipe"
+                onPress={() => setWipeModalVisible(false)}
+                style={[
+                  styles.secondaryBtn,
+                  minTouchTargetStyle,
+                  {
+                    borderColor: colors.rule,
+                    backgroundColor: colors["surface-sunk"],
+                    borderRadius: radii.radius,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.secondaryBtnText,
+                    { color: colors.ink, fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  Cancel
+                </Text>
+              </Pressable>
+
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Confirm wipe all local data"
+                onPress={() => {
+                  void handleWipeAll();
+                }}
+                style={[
+                  styles.secondaryBtn,
+                  minTouchTargetStyle,
+                  {
+                    borderColor: status["bad-border"],
+                    backgroundColor: status["bad-bg"],
+                    borderRadius: radii.radius,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.secondaryBtnText,
+                    { color: status["bad-ink"], fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  Wipe everything
+                </Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  screen: {
+    flex: 1,
+  },
+  content: {
+    padding: 14,
+    gap: 14,
+  },
+  feedbackBox: {
+    borderWidth: 1,
+    padding: 12,
+  },
+  feedbackText: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  card: {
+    borderWidth: 1,
+    padding: 14,
+    gap: 10,
+  },
+  sectionHeading: {
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  createForm: {
+    gap: 8,
+  },
+  input: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 15,
+  },
+  primaryBtn: {
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  dossierCard: {
+    borderWidth: 1,
+    padding: 12,
+    gap: 8,
+  },
+  dossierTop: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  dossierTitleBtn: {
+    flex: 1,
+    justifyContent: "center",
+    gap: 2,
+  },
+  dossierName: {
+    fontSize: 16,
+    fontWeight: "700",
+  },
+  dossierDesc: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  dossierActions: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  smallBtn: {
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  smallBtnText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  renameRow: {
+    flexDirection: "row",
+    gap: 8,
+    alignItems: "center",
+  },
+  renameInput: {
+    flex: 1,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 14,
+  },
+  itemsList: {
+    borderTopWidth: StyleSheet.hairlineWidth,
+    paddingTop: 8,
+    gap: 8,
+  },
+  itemRow: {
+    borderWidth: 1,
+    padding: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  itemMain: {
+    flex: 1,
+    justifyContent: "center",
+    gap: 2,
+  },
+  itemKind: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  itemTitle: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  tombstoneText: {
+    fontSize: 12,
+    fontWeight: "600",
+    marginTop: 2,
+  },
+  exportRow: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 4,
+  },
+  secondaryBtn: {
+    flex: 1,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  secondaryBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  starredRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingVertical: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+  },
+  starredInfo: {
+    flex: 1,
+    gap: 2,
+  },
+  starredName: {
+    fontSize: 15,
+    fontWeight: "600",
+  },
+  starredJur: {
+    fontSize: 12,
+  },
+  themeRow: {
+    flexDirection: "row",
+    gap: 8,
+  },
+  themeBtn: {
+    flex: 1,
+    borderWidth: 1,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  themeText: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  aboutBody: {
+    fontSize: 14,
+    lineHeight: 20,
+  },
+  wipeBtn: {
+    borderWidth: 1,
+    paddingVertical: 12,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 4,
+  },
+  wipeBtnText: {
+    fontSize: 14,
+    fontWeight: "700",
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: "rgba(0, 0, 0, 0.55)",
+    justifyContent: "center",
+    padding: 20,
+  },
+  modalCard: {
+    borderWidth: 1,
+    padding: 18,
+    gap: 12,
+  },
+  modalActions: {
+    flexDirection: "row",
+    gap: 10,
+    marginTop: 6,
+  },
+});

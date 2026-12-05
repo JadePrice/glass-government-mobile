@@ -1,0 +1,14 @@
+# Copy to .envrc.local (git-ignored) and fill in for this machine.
+
+# Where the source machine keeps the LLM_WIKI checkout, and a Python with PyYAML.
+# Used by tools/refresh-contract.sh.
+# export LLM_WIKI=/path/to/LLM_WIKI
+# export PY=/path/to/python3
+
+# Build host: toolchain and caches. Put the caches on a disk with room
+# (Gradle's cache alone passes 4 GB).
+# export PATH=/path/to/node-22/bin:$PATH
+# export JAVA_HOME=/path/to/java-17
+# export ANDROID_HOME=/path/to/android-sdk
+# export GRADLE_USER_HOME=/path/to/cache/gradle
+# export npm_config_cache=/path/to/cache/npm

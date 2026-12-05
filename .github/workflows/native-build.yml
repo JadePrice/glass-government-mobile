@@ -1,0 +1,123 @@
+name: Native App Build & Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  js-and-autolink:
+    name: Typecheck, Jest, Autolinking, & Metro Export
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+      - name: Verify local Expo native modules autolink on both platforms
+        run: |
+          node -e '
+            const { execSync } = require("child_process");
+            for (const platform of ["android", "ios"]) {
+              const out = JSON.parse(execSync(`npx expo-modules-autolinking resolve --platform ${platform} --json`, { encoding: "utf8" }));
+              const names = new Set((out.modules || []).map((m) => m.packageName));
+              for (const req of ["file-hasher", "tts-media-session"]) {
+                if (!names.has(req)) {
+                  console.error(`Missing ${req} in ${platform} autolinking resolution`);
+                  process.exit(1);
+                }
+              }
+              console.log(`${platform}: ok`, [...names].filter((n) => n === "file-hasher" || n === "tts-media-session"));
+            }
+          '
+
+      - name: Verify Metro production bundles for Android and iOS
+        run: |
+          npx expo export --platform android --output-dir /tmp/gg-export-android
+          npx expo export --platform ios --output-dir /tmp/gg-export-ios
+
+  android-debug-apk:
+    name: Android Prebuild & Debug APK
+    runs-on: ubuntu-latest
+    needs: js-and-autolink
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - run: npm ci
+      - run: CI=1 npx expo prebuild --platform android --clean
+
+      - name: Build Android Debug APK
+        run: |
+          cd android
+          ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glass-government-mobile-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+
+  ios-unsigned-device-ipa:
+    name: iOS Prebuild & Unsigned Device IPA
+    runs-on: macos-15
+    needs: js-and-autolink
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+      - run: CI=1 npx expo prebuild --platform ios --clean
+
+      - name: Install CocoaPods & Build Unsigned Release Device App
+        run: |
+          cd ios
+          pod install
+          xcodebuild \
+            -workspace GlassGovernment.xcworkspace \
+            -scheme GlassGovernment \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios-device \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            build
+
+      - name: Verify Embedded JS Bundle & Package Unsigned IPA
+        run: |
+          APP_PATH="ios/build/ios-device/Build/Products/Release-iphoneos/GlassGovernment.app"
+          test -f "$APP_PATH/main.jsbundle"
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build
+          zip -qry ../GlassGovernment-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: glass-government-mobile-ios-unsigned-ipa
+          path: GlassGovernment-unsigned.ipa

@@ -1,0 +1,9 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": {
+    "modules": ["FileHasherModule"]
+  },
+  "android": {
+    "modules": ["org.glassgovernment.mobile.FileHasherModule"]
+  }
+}
