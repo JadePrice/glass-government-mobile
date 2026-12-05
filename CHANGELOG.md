@@ -6,6 +6,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-05
+
 First versioned test build: Expo SDK 58, the full-screen reader, and the fixes and requests from the first iPhone test round.
 
 ### Added
