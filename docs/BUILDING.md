@@ -8,6 +8,7 @@ Source is edited and committed on one machine; dependencies, tests and native bu
 |---|---|
 | Node.js | 22.13 or later in the 22 line (`.nvmrc`; tested with 22.14.0, npm 10.9.2) |
 | Java | OpenJDK 17 |
+| Xcode (iOS builds) | 26 or later (Swift 6.2); Expo SDK 58 does not build with Xcode 16 |
 | Android SDK | `platform-tools`, `platforms;android-35`, `build-tools;35.0.0`, `build-tools;34.0.0`, `ndk;26.1.10909125` |
 
 Machine-specific paths (Node, Java, Android SDK, cache locations, the LLM_WIKI checkout) go in `.envrc.local`, which git ignores. Copy `.envrc.local.example` and fill it in. `.envrc` loads it, through direnv or `source .envrc`.
