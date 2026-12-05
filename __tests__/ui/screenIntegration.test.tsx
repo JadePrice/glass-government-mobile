@@ -145,7 +145,7 @@ describe("Native routing & screen integration regressions", () => {
     });
 
     expect(mockRedirectRender).toHaveBeenCalledWith({ href: "/(tabs)/library" });
-    expect(collectText(renderer.root)).toContain("REDIRECT:/(tabs)/meetings");
+    expect(collectText(renderer.root)).toContain("REDIRECT:/(tabs)/library");
   });
 
   it("switches ThemeProvider fontFamilies cleanly when fontsLoaded toggles", async () => {
