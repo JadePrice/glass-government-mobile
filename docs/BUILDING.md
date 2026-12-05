@@ -6,7 +6,7 @@ Source is edited and committed on one machine; dependencies, tests and native bu
 
 | Tool | Version |
 |---|---|
-| Node.js | 22 (tested with 22.14.0, npm 10.9.2) |
+| Node.js | 22.13 or later in the 22 line (`.nvmrc`; tested with 22.14.0, npm 10.9.2) |
 | Java | OpenJDK 17 |
 | Android SDK | `platform-tools`, `platforms;android-35`, `build-tools;35.0.0`, `build-tools;34.0.0`, `ndk;26.1.10909125` |
 
@@ -76,7 +76,7 @@ tools/refresh-contract.sh --check   # check only
 
 Review `git diff`, commit, then sync to the build host and re-run the checks.
 
-## Last verified build (2026-12-04, Expo SDK 52)
+## Last verified build (2026-12-04, Expo SDK 52; superseded by SDK 58, see DEPENDENCIES.md)
 
 - `tsc --noEmit`: 0 errors. Jest: 10 suites, 53 tests passed. `expo-doctor`: 18/18.
 - Both local native modules autolink on iOS and Android.

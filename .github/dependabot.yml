@@ -1,0 +1,8 @@
+version: 2
+updates:
+  # Only GitHub Actions. npm versions move with Expo SDK upgrades
+  # (docs/DEPENDENCIES.md); piecemeal npm bumps would fight the SDK pins.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
