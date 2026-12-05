@@ -187,6 +187,19 @@ describe("roomSync", () => {
     ).rejects.toThrow(/SHA-256 mismatch/i);
   });
 
+  it("refuses the catalog when this device cannot compute SHA-256 (fails closed)", async () => {
+    const fetchMock: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === MANIFEST_URL) return makeResponse(manifestGolden);
+      return makeResponse(rawCatalogText);
+    };
+    await expect(
+      syncReadingRoom(db, { fetchImpl: fetchMock, verifySha256: async () => null }),
+    ).rejects.toThrow(/could not be verified/i);
+    const row = await db.getFirstAsync<{ cnt: number }>("SELECT COUNT(*) AS cnt FROM records");
+    expect(Number(row?.cnt ?? 0)).toBe(0);
+  });
+
   it("migrates redirected dossier bookmarks and purges retracted/removed records and PDFs", async () => {
     const deletedPaths: string[] = [];
 

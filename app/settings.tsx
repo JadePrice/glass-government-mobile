@@ -10,7 +10,7 @@ import {
 } from "../src/theme/ThemeContext";
 
 const MODES: { mode: ThemeMode; label: string; hint: string }[] = [
-  { mode: "system", label: "Match phone", hint: "Follows the iPhone's Light or Dark setting." },
+  { mode: "system", label: "Match phone", hint: "Follows the phone's Light or Dark setting." },
   { mode: "light", label: "Light", hint: "Always light." },
   { mode: "dark", label: "Dark", hint: "Always dark." },
 ];
@@ -69,7 +69,7 @@ export default function SettingsScreen() {
         Text size
       </Text>
       <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
-        Applies to the whole app, on top of the iPhone's own Larger Text setting.
+        Applies to the whole app, on top of the phone's own text size setting.
       </Text>
       <View style={styles.row}>
         <Pressable

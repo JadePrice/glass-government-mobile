@@ -84,8 +84,9 @@ describe("runSelfTest", () => {
   it("says when the device can't hash text, and when local records are behind", async () => {
     const d = deps({ sha256Text: async () => null, localCatalog: async () => ({ count: 2, syncedSha: "old", saved: [] }) });
     const by = Object.fromEntries((await runSelfTest(d)).map((r) => [r.id, r]));
-    expect(by.catalog.status).toBe("warn");
+    expect(by.catalog.status).toBe("fail");
     expect(by.catalog.detail).toContain("could not compute SHA-256");
+    expect(by.catalog.detail).toContain("refuse to update");
     expect(by.local.status).toBe("warn");
   });
 
