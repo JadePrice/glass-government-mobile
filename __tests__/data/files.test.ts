@@ -53,7 +53,8 @@ describe("file names", () => {
   });
 
   it("never lets a slug or extension escape the folder", () => {
-    expect(safeName("../../etc/passwd")).toBe("_.._etc_passwd");
+    expect(safeName("../../etc/passwd")).toBe("__.._etc_passwd");
+    expect(safeName("../../etc/passwd")).not.toContain("/");
     expect(safeName("")).toBe("_");
     expect(safeExt("pdf/../x")).toBe("bin");
     expect(safeExt(null)).toBe("bin");

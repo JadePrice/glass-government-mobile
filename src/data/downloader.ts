@@ -81,11 +81,13 @@ export async function downloadAndVerifyRecord(
 
   const validatedUrl = assertAllowedFetchUrl(rawUrl).toString();
 
+  const fileExt = record.file.ext;
+
   return enqueueDownload(async () => {
     const downloader = deps?.downloadFile ?? defaultDownloadFile;
     const hasher = deps?.hashFile ?? defaultHashFile;
     const deleter = deps?.deleteFile ?? defaultDeleteFile;
-    const destPath = recordFileUri(await getRecordsDir(), record.slug, record.file.ext);
+    const destPath = recordFileUri(await getRecordsDir(), record.slug, fileExt);
 
     await db.runAsync(
       "UPDATE records SET download_state = 'downloading' WHERE slug = ?",
