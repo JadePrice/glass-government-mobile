@@ -44,7 +44,23 @@ export const Text = "Text";
 export const Pressable = (props: Record<string, unknown>) =>
   React.createElement("Pressable", { accessible: true, ...props });
 export const ScrollView = "ScrollView";
-export const FlatList = "FlatList";
+// Renders every item (no virtualization), so tests see list contents.
+export const FlatList = (props: {
+  data?: readonly unknown[] | null;
+  renderItem?: (info: { item: unknown; index: number }) => unknown;
+  keyExtractor?: (item: unknown, index: number) => string;
+  [key: string]: unknown;
+}) => {
+  const { data, renderItem, keyExtractor, ...rest } = props;
+  const children = (data ?? []).map((item, index) =>
+    React.createElement(
+      React.Fragment,
+      { key: keyExtractor ? keyExtractor(item, index) : String(index) },
+      (renderItem ? renderItem({ item, index }) : null) as React.ReactNode,
+    ),
+  );
+  return React.createElement("FlatList", rest, ...children);
+};
 export const TextInput = "TextInput";
 export const Modal = "Modal";
 export const ActivityIndicator = "ActivityIndicator";

@@ -17,6 +17,8 @@ import { goBack, recordPath, useRouteParams } from "../../src/reader/nav";
 import { parsePageTarget } from "../../src/reader/pageNav";
 import { ImageReader } from "../../src/reader/ImageReader";
 import { PdfReader } from "../../src/reader/PdfReader";
+import { TableReader } from "../../src/reader/TableReader";
+import { TextReader } from "../../src/reader/TextReader";
 import { describeFileType, pickRenderer, type RendererKind } from "../../src/reader/registry";
 import { resolveLocalFile, resolveViewerSource } from "../../src/reader/viewerSource";
 import { minTouchTargetStyle, useTheme } from "../../src/theme/ThemeContext";
@@ -66,9 +68,6 @@ export function fallbackMessage(kind: RendererKind | null, record: StoredRecord,
   if (!record.file) return record.display?.no_file || "No file is attached to this record. Its text, if any, is in Text mode.";
   const type = describeFileType(record.file);
   switch (kind) {
-    case "text":
-    case "table":
-      return `This ${type} file can't be shown in the reader yet. Read its text in Text mode or open the official source.`;
     case "archive":
       return "This record is an archived web page. It opens in your browser.";
     case "download-only":
@@ -211,7 +210,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
 
   const needsSave = (k: RendererKind | null) => {
     actions.unshift({ key: "save", label: "Back to the record to save it", onPress: goBack });
-    return k === "pdf" || k === "image"
+    return k === "pdf" || k === "image" || k === "text" || k === "table"
       ? "Save this record on the record screen to read it here. The reader opens only saved, checked files."
       : null;
   };
@@ -239,6 +238,17 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   } else if (kind === "image") {
     if (local.kind === "local") {
       body = <ImageReader uri={local.uri} title={record.title} page={pages.find((p) => p.n === 1) ?? null} />;
+    } else {
+      reason = needsSave(kind);
+    }
+  } else if (kind === "text" || kind === "table") {
+    if (local.kind === "local") {
+      body =
+        kind === "text" ? (
+          <TextReader uri={local.uri} bytes={record.file?.bytes} />
+        ) : (
+          <TableReader uri={local.uri} title={record.title} ext={local.ext} bytes={record.file?.bytes} />
+        );
     } else {
       reason = needsSave(kind);
     }
