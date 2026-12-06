@@ -209,6 +209,8 @@ export async function verifyLocalRecordIntegrity(
     };
   }
 
+  // The device-side check passed: remember when, for the record screen's "Saved copy" line.
+  await db.runAsync("UPDATE records SET verified_at = ? WHERE slug = ?", [new Date().toISOString(), slug]);
   return { ok: true, expected, actual };
 }
 

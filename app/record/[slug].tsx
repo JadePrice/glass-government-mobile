@@ -27,7 +27,7 @@ import {
 } from "../../src/components/ReadAloudBar";
 import { openReader, useFocusEffectSafe } from "../../src/reader/nav";
 import { resolveViewerSource } from "../../src/reader/viewerSource";
-import { tidyRecordSummary } from "../../src/data/libraryView";
+import { savedCopyCheckLine, tidyRecordSummary } from "../../src/data/libraryView";
 import { getAppDb } from "../../src/data/db";
 import {
   addToDossier,
@@ -380,6 +380,8 @@ export default function RecordDetailScreen() {
         typeof result === "boolean"
           ? result
           : Boolean((result as Record<string, unknown> | null)?.ok ?? true);
+      const refreshed = await getRecord(db, record.slug);
+      if (refreshed) setRecord(refreshed);
       if (ok) {
         setStatusMessage("Local file SHA-256 verified cleanly.");
       } else {
@@ -582,6 +584,7 @@ export default function RecordDetailScreen() {
 
   const isDownloaded = record.download_state === "verified";
   const hasOcrText = pages.length > 0;
+  const savedCopyLine = record.file !== null ? savedCopyCheckLine(record) : null;
   const cleanSummary = tidyRecordSummary(record.summary);
 
   return (
@@ -595,6 +598,7 @@ export default function RecordDetailScreen() {
           verified={record.verified}
           badge={record.badge}
           citation={record.citation}
+          citations={record.citations}
           archiveUrl={record.archive_url}
           file={record.file}
         />
@@ -631,6 +635,15 @@ export default function RecordDetailScreen() {
               </Text>
             ) : null}
           </View>
+        ) : null}
+
+        {savedCopyLine ? (
+          <Text
+            testID="saved-copy-check"
+            style={[styles.notesText, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
+          >
+            {savedCopyLine}
+          </Text>
         ) : null}
 
         {/* Action Bar */}

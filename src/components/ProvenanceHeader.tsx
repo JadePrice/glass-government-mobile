@@ -2,7 +2,9 @@ import React, { useState } from "react";
 import { Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { isAllowedExternalUrl } from "../data/allowlist";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
-import type { MobileFileSpec } from "../types/contracts";
+import { CitePanel } from "../reader/CitePanel";
+import { citeRecord, citationStyles } from "../reader/contracts/cite";
+import type { MobileFileSpec, RecordCitations } from "../types/contracts";
 
 export interface ProvenanceHeaderProps {
   title?: string;
@@ -12,6 +14,7 @@ export interface ProvenanceHeaderProps {
   verified?: string | null;
   badge?: string | null;
   citation?: string | null;
+  citations?: RecordCitations | null;
   archiveUrl?: string | null;
   file?: MobileFileSpec | null;
 }
@@ -47,12 +50,15 @@ export function ProvenanceHeader({
   verified,
   badge,
   citation,
+  citations,
   archiveUrl,
   file,
 }: ProvenanceHeaderProps) {
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
   const [hashExpanded, setHashExpanded] = useState(false);
+  const [citeOpen, setCiteOpen] = useState(false);
+  const hasCitation = Boolean(citation) || citationStyles({ citations }).length > 0;
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
 
   const allowedSourceUrl =
@@ -370,23 +376,13 @@ export function ProvenanceHeader({
         </View>
       ) : null}
 
-      {citation ? (
+      {hasCitation ? (
         <View style={[styles.citationBox, { borderTopColor: colors.rule }]}>
-          <Text
-            selectable
-            style={[
-              styles.citationText,
-              { color: colors["ink-soft"], fontFamily: fontFamilies.body },
-            ]}
-          >
-            {citation}
-          </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Copy or share verbatim citation"
-            onPress={() => {
-              void handleShareText(citation, "Citation shared");
-            }}
+            accessibilityLabel="Cite"
+            accessibilityState={{ expanded: citeOpen }}
+            onPress={() => setCiteOpen((v) => !v)}
             style={[
               styles.citationBtn,
               minTouchTargetStyle,
@@ -403,9 +399,10 @@ export function ProvenanceHeader({
                 { color: colors.ink, fontFamily: fontFamilies.display },
               ]}
             >
-              Copy / Share citation
+              Cite
             </Text>
           </Pressable>
+          {citeOpen ? <CitePanel cite={citeRecord({ citation, citations })} onClose={() => setCiteOpen(false)} /> : null}
         </View>
       ) : null}
 
@@ -521,10 +518,6 @@ const baseStyles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     paddingTop: 10,
     gap: 8,
-  },
-  citationText: {
-    fontSize: 13,
-    lineHeight: 19,
   },
   citationBtn: {
     alignSelf: "flex-start",

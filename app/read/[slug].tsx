@@ -333,7 +333,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const tools = paged ? (
     <View style={[styles.tools, { borderColor: colors.rule }]}>
       {toolButton("search", "Search", () => setSearchOpen((v) => !v), { accessibilityState: { expanded: searchOpen } })}
-      {toolButton("cite", "Cite this page", () => setCite(citePage(currentPage, pageEntry(currentPage), false, record.citation)))}
+      {toolButton("cite", "Cite this page", () => setCite(citePage(currentPage, pageEntry(currentPage), false, record, pages.length || null)))}
       {pages.length > 0
         ? toolButton("listen", "Listen from this page", () => openRecordScreen(slug, currentPage, "listen"), {
             accessibilityHint: "Opens Listen on the record screen at this page. Playback starts only when you press Play.",
@@ -351,7 +351,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
           pages={pages}
           onQueryChange={(q) => setHighlight(q || null)}
           onJump={(n) => setJumpTo((j) => ({ page: n, seq: (j?.seq ?? 0) + 1 }))}
-          onCite={(n) => setCite(citePage(n, pageEntry(n), true, record.citation))}
+          onCite={(n) => setCite(citePage(n, pageEntry(n), true, record, pages.length || null))}
         />
       ) : null}
       {cite ? <CitePanel cite={cite} onClose={() => setCite(null)} /> : null}

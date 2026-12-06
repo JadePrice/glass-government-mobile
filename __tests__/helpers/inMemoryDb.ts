@@ -193,6 +193,19 @@ export class InMemorySqliteAdapter implements SqliteAdapter {
         continue;
       }
 
+      const alterMatch = norm.match(
+        /^ALTER TABLE (\w+) ADD COLUMN (\w+)\b/i,
+      );
+      if (alterMatch) {
+        const schema = this.schemas.get(alterMatch[1]);
+        if (!schema) throw new Error(`No such table: ${alterMatch[1]}`);
+        if (schema.columns.includes(alterMatch[2])) {
+          throw new Error(`duplicate column name: ${alterMatch[2]}`);
+        }
+        schema.columns.push(alterMatch[2]);
+        continue;
+      }
+
       const tblMatch = norm.match(
         /^CREATE TABLE (?:IF NOT EXISTS )?(\w+)\s*\((.+)\)$/i,
       );
@@ -270,6 +283,12 @@ export class InMemorySqliteAdapter implements SqliteAdapter {
 
   async getAllAsync<T>(sql: string, params: unknown[] = []): Promise<T[]> {
     const norm = normalizeSql(sql);
+
+    const pragma = norm.match(/^PRAGMA table_info\((\w+)\)$/i);
+    if (pragma) {
+      const schema = this.schemas.get(pragma[1]);
+      return (schema ? schema.columns.map((name) => ({ name })) : []) as unknown as T[];
+    }
 
     if (/FROM records_fts\b/i.test(norm)) {
       return this.execRecordsFtsSearch(norm, params) as unknown as T[];
