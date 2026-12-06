@@ -595,6 +595,7 @@ export default function RecordDetailScreen() {
           verified={record.verified}
           badge={record.badge}
           citation={record.citation}
+          citations={record.citations}
           archiveUrl={record.archive_url}
           file={record.file}
         />

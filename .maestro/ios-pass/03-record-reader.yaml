@@ -11,6 +11,8 @@ name: "03 Record summary (A6), reader safe area (A7), cite fallback (A8), Close 
 - takeScreenshot: 08a-fullscreen-reader
 - tapOn: "Cite this page"
 - takeScreenshot: 08b-fullscreen-reader-cite
+- tapOn: "Chicago 17th"
+- takeScreenshot: 08d-fullscreen-reader-cite-chicago
 - tapOn: "Close citation"
 - tapOn: "Close reader"
 - extendedWaitUntil:

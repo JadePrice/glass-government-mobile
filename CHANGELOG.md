@@ -6,6 +6,9 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Added
+- Citations now match the website: Cite shows MLA 9th, Chicago 17th and APA 7th tabs (the ones the record has), a Copy citation button, and the page on its own line, such as "Page 2 of 6". Copy opens the share sheet, where you choose Copy.
+- The record screen has a Cite button that opens the same panel without opening the reader. It replaces the old "Copy / Share citation" box.
 ### Changed
 - Removed the duplicate Appearance switcher from Dossiers (theme settings remain in Settings under the header gear).
 - Aligned the Record offline delete button label (`Remove offline copy`) and singular `1 file` wording across Dossiers and Self-test.
@@ -15,7 +18,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - On iPhone the back button on Record and Settings says "Back" instead of "(tabs)".
 - The record's file check line no longer repeats its label ("Verified: File check: ...").
 - Added safe-area top and bottom insets to the full-screen reader so the Close button and title no longer overlap the Android status bar (including at 150% text size).
-- Full-screen reader "Cite this page" now falls back to the record's citation plus page number when per-page passage citations are absent.
+- Full-screen reader "Cite this page" now falls back to the record's citation when per-page passage citations are absent, and shows the page on its own line instead of adding "(p. N)" to the citation.
 - Library hides the Recently Added shelf while searching, and collection headers wrap without colliding with or clipping the record count at 150% text size.
 - Record screen Summary cards drop lone leading page numbers and excessive blank lines.
 - Offline Self-test feed errors display plain-language connection guidance instead of raw Java network exceptions.

@@ -33,7 +33,8 @@ CREATE TABLE IF NOT EXISTS records (
   local_pdf_path TEXT,
   local_pdf_sha256 TEXT,
   verified_at TEXT,
-  last_read_page INTEGER NOT NULL DEFAULT 1
+  last_read_page INTEGER NOT NULL DEFAULT 1,
+  citations_json TEXT
 );
 
 CREATE TABLE IF NOT EXISTS record_pages (
@@ -157,6 +158,21 @@ CREATE TABLE IF NOT EXISTS api_cache (
  */
 export async function initDatabase(adapter: SqliteAdapter): Promise<void> {
   await adapter.execAsync(SCHEMA_SQL);
+  await migrateSchema(adapter);
+}
+
+/**
+ * Bring a database created by an older app version up to the current schema.
+ * CREATE TABLE IF NOT EXISTS does not add columns to an existing table, so
+ * each column added after the first release is added here when it is missing.
+ * Safe to run on every open.
+ */
+export async function migrateSchema(adapter: SqliteAdapter): Promise<void> {
+  const columns = await adapter.getAllAsync<{ name: string }>("PRAGMA table_info(records)");
+  if (!columns.some((c) => c.name === "citations_json")) {
+    // Citation text per style (MLA, Chicago, APA); null until the next catalog sync.
+    await adapter.execAsync("ALTER TABLE records ADD COLUMN citations_json TEXT");
+  }
 }
 
 let appDb: SqliteAdapter | null = null;
