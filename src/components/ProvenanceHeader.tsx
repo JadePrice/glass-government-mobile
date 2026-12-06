@@ -169,7 +169,7 @@ export function ProvenanceHeader({
               { color: colors["ink-soft"], fontFamily: fontFamilies.display },
             ]}
           >
-            Verified: {verified}
+            {/^file check/i.test(verified) ? verified : `Verified: ${verified}`}
           </Text>
         ) : null}
       </View>

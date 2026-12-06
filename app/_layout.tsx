@@ -96,7 +96,7 @@ function RootNavigator() {
           animation: reduceMotion ? "none" : "default",
         }}
       >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Back" }} />
         <Stack.Screen
           name="meeting/[jurisdiction]/[id]"
           options={{ title: "Meeting" }}
