@@ -9,6 +9,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 ### Added
 - Citations now match the website: Cite shows MLA 9th, Chicago 17th and APA 7th tabs (the ones the record has), a Copy citation button, and the page on its own line, such as "Page 2 of 6". Copy opens the share sheet, where you choose Copy.
 - The record screen has a Cite button that opens the same panel without opening the reader. It replaces the old "Copy / Share citation" box.
+- A saved copy now says how it was checked on this phone: "Saved copy: matches the file we received (SHA-256). Checked on this phone December 4, 2026." or "Saved copy: not checked on this phone yet." Verify integrity now updates the date.
 ### Changed
 - Removed the duplicate Appearance switcher from Dossiers (theme settings remain in Settings under the header gear).
 - Aligned the Record offline delete button label (`Remove offline copy`) and singular `1 file` wording across Dossiers and Self-test.

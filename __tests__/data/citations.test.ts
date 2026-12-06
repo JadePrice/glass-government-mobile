@@ -3,6 +3,8 @@ import catalogGolden from "../../fixtures/mobile-catalog.golden.json";
 import manifestGolden from "../../fixtures/mobile-manifest.golden.json";
 import vocabGolden from "../../fixtures/search-vocab.golden.json";
 import { initDatabase, migrateSchema } from "../../src/data/db";
+import { verifyLocalRecordIntegrity } from "../../src/data/downloader";
+import { savedCopyCheckLine } from "../../src/data/libraryView";
 import { getRecord, MANIFEST_URL, syncReadingRoom } from "../../src/data/roomSync";
 import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
 
@@ -61,5 +63,40 @@ describe("database migration", () => {
     await initDatabase(db);
     const names = (await db.getAllAsync<{ name: string }>("PRAGMA table_info(records)")).map((c) => c.name);
     expect(names.filter((n) => n === "citations_json")).toHaveLength(1);
+  });
+});
+
+describe("saved copy check line", () => {
+  it("names the date when the saved copy was checked on this phone", () => {
+    expect(savedCopyCheckLine({ download_state: "verified", verified_at: new Date(2026, 11, 4, 12).toISOString() })).toBe(
+      "Saved copy: matches the file we received (SHA-256). Checked on this phone December 4, 2026.",
+    );
+  });
+  it("says so when it has not been checked on this phone", () => {
+    expect(savedCopyCheckLine({ download_state: "verified", verified_at: null })).toBe("Saved copy: not checked on this phone yet.");
+  });
+  it("says nothing for a failed or missing saved copy (the failure message stands)", () => {
+    expect(savedCopyCheckLine({ download_state: "failed", verified_at: null })).toBeNull();
+    expect(savedCopyCheckLine({ download_state: "none", verified_at: null })).toBeNull();
+  });
+  it("never uses an em dash", () => {
+    expect(savedCopyCheckLine({ download_state: "verified", verified_at: null })).not.toMatch(/—/);
+  });
+});
+
+describe("Verify now records when it passed", () => {
+  it("sets verified_at on a pass and leaves it alone on a mismatch", async () => {
+    const db = new InMemorySqliteAdapter();
+    await initDatabase(db);
+    await db.runAsync(
+      "INSERT INTO records (slug, title, download_state, local_pdf_path, local_pdf_sha256, verified_at) VALUES (?, ?, ?, ?, ?, ?)",
+      ["a", "A", "verified", "/tmp/a.pdf", "b".repeat(64), null],
+    );
+    expect((await verifyLocalRecordIntegrity(db, "a", async () => "b".repeat(64))).ok).toBe(true);
+    const checked = await getRecord(db, "a");
+    expect(checked?.verified_at).toBeTruthy();
+    expect(Number.isNaN(new Date(checked!.verified_at!).getTime())).toBe(false);
+    expect((await verifyLocalRecordIntegrity(db, "a", async () => "0".repeat(64))).ok).toBe(false);
+    expect((await getRecord(db, "a"))?.download_state).toBe("failed");
   });
 });
