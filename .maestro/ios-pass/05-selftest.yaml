@@ -6,8 +6,11 @@ name: "05 Self-test"
 - tapOn: "Run the self-test"
 - tapOn: "Run the self-test"
 - extendedWaitUntil:
-    visible: ".*passed, .* failed.*"
+    visible: "Pass .*Records feed.*|Records feed.*"
     timeout: 180000
 - takeScreenshot: 02-selftest
-- scroll
-- takeScreenshot: 02b-selftest-more
+- scrollUntilVisible:
+    element: ".*passed, .* failed.*"
+    direction: DOWN
+    timeout: 180000
+- takeScreenshot: 02b-selftest-summary

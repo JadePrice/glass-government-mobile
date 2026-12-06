@@ -5,5 +5,9 @@ appId: org.glassgovernment.mobile
 - hideKeyboard
 - tapOn: "Open record ACLU.*"
 - extendedWaitUntil:
-    visible: "Open the full-screen reader"
+    visible: "Official source|Agency: .*"
+    timeout: 30000
+- scrollUntilVisible:
+    element: "Open the full-screen reader"
+    direction: DOWN
     timeout: 30000
