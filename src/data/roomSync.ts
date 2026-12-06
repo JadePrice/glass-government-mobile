@@ -9,6 +9,7 @@ import type {
   PageTextEntry,
   RecordDisplay,
   SearchVocab,
+  RecordCitations,
   StoredRecord,
 } from "../types/contracts";
 import { assertAllowedFetchUrl } from "./allowlist";
@@ -62,6 +63,7 @@ interface RawRecordRow {
   local_pdf_sha256: string | null;
   verified_at: string | null;
   last_read_page: number;
+  citations_json?: string | null;
 }
 
 interface RawPageRow {
@@ -71,6 +73,17 @@ interface RawPageRow {
   text: string;
   image_url: string | null;
   cite_json: string | null;
+}
+
+/** Keep only the three known styles, as text, with the same masking the search index gets. */
+export function maskCitations(raw: unknown): RecordCitations {
+  const out: RecordCitations = {};
+  if (!raw || typeof raw !== "object") return out;
+  for (const style of ["mla", "chicago", "apa"] as const) {
+    const value = (raw as Record<string, unknown>)[style];
+    if (typeof value === "string" && value.trim()) out[style] = maskSensitive(value.trim());
+  }
+  return out;
 }
 
 function normalizeSlug(slug: string): string {
@@ -93,6 +106,7 @@ export function rowToStoredRecord(row: RawRecordRow): StoredRecord {
     slug: row.slug,
     title: row.title,
     citation: row.citation,
+    citations: parseJsonOr<RecordCitations>(row.citations_json, {}),
     agency: row.agency,
     date: row.date,
     summary: row.summary,
@@ -436,8 +450,8 @@ export async function syncReadingRoom(
           archive_url, group_name, facets_json, browse_json, badge, badge_kind,
           added, sort_title, display_json, file_json, file_sha256, pages_url,
           thumb_url, download_state, local_pdf_path, local_pdf_sha256,
-          verified_at, last_read_page
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          verified_at, last_read_page, citations_json
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(slug) DO UPDATE SET
           title = excluded.title,
           citation = excluded.citation,
@@ -463,7 +477,8 @@ export async function syncReadingRoom(
           local_pdf_path = excluded.local_pdf_path,
           local_pdf_sha256 = excluded.local_pdf_sha256,
           verified_at = excluded.verified_at,
-          last_read_page = excluded.last_read_page`,
+          last_read_page = excluded.last_read_page,
+          citations_json = excluded.citations_json`,
         [
           doc.slug,
           doc.title,
@@ -491,6 +506,7 @@ export async function syncReadingRoom(
           localPdfSha256,
           verifiedAt,
           lastReadPage,
+          JSON.stringify(maskCitations(doc.citations)),
         ],
       );
 
