@@ -201,6 +201,13 @@ export async function getAppDb(): Promise<SqliteAdapter> {
       },
     };
     await initDatabase(adapter);
+    try {
+      // Before any screen can start a download (see startupFileCleanup).
+      const files = await import("./files");
+      await files.startupFileCleanup(adapter);
+    } catch {
+      // Cleanup is best effort; the app still opens.
+    }
     appDb = adapter;
     return adapter;
   })();

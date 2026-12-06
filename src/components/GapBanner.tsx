@@ -1,6 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
-import { useTheme } from "../theme/ThemeContext";
+import { useTheme, useScaledStyles } from "../theme/ThemeContext";
 
 export type GapBannerKind = "unavailable" | "none_listed";
 
@@ -11,6 +11,7 @@ export interface GapBannerProps {
 }
 
 export function GapBanner({ kind, subject, reason }: GapBannerProps) {
+  const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies } = useTheme();
 
   const isUnavailable = kind === "unavailable";
@@ -89,7 +90,7 @@ export function GapBanner({ kind, subject, reason }: GapBannerProps) {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   banner: {
     borderWidth: 1,
     padding: 12,

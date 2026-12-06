@@ -14,7 +14,7 @@ import { isAllowedExternalUrl } from "../data/allowlist";
 import { getAppDb } from "../data/db";
 import { lookupWiAddress } from "../data/legisSync";
 import { resolveZip } from "../data/zipResolver";
-import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 import type {
   JurisdictionSlug,
   MobileJurisdictionsFeed,
@@ -83,6 +83,7 @@ export function ZipFinderModal({
   feed,
   onLookupAddress,
 }: ZipFinderModalProps) {
+  const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
   const [zipInput, setZipInput] = useState("");
   const [resolution, setResolution] = useState<ZipResolution | null>(null);
@@ -642,7 +643,7 @@ export function ZipFinderModal({
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   screen: {
     flex: 1,
   },

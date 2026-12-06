@@ -1,6 +1,7 @@
 import type { StoredRecord } from "../types/contracts";
 import { assertAllowedFetchUrl } from "./allowlist";
 import type { SqliteAdapter } from "./db";
+import { defaultFileStore, recordFileUri } from "./files";
 import { fetchRecordPages, rowToStoredRecord } from "./roomSync";
 
 export const LARGE_FILE_BYTES = 25 * 1024 * 1024;
@@ -37,43 +38,20 @@ function enqueueDownload<T>(task: () => Promise<T>): Promise<T> {
 
 async function getRecordsDir(): Promise<string> {
   try {
-    const FileSystem = await import("expo-file-system");
-    const base = FileSystem.documentDirectory ?? "file:///documents/";
-    return `${base}gg-records/`;
+    return await defaultFileStore.recordsDir();
   } catch {
+    // Outside the Expo runtime (tests inject the file operations).
     return "file:///documents/gg-records/";
   }
 }
 
-async function defaultDownloadFile(url: string, dest: string): Promise<string> {
-  const FileSystem = await import("expo-file-system");
-  const dir = dest.slice(0, dest.lastIndexOf("/") + 1);
-  if (dir) {
-    await FileSystem.makeDirectoryAsync(dir, { intermediates: true });
-  }
-  const result = await FileSystem.downloadAsync(url, dest);
-  if (result.status < 200 || result.status >= 300) {
-    throw new Error(`Download failed with HTTP ${result.status}`);
-  }
-  return result.uri;
-}
-
-async function defaultHashFile(uri: string): Promise<string> {
-  const mod = await import("../../modules/file-hasher");
-  return mod.sha256File(uri);
-}
-
-async function defaultDeleteFile(uri: string): Promise<void> {
-  try {
-    const FileSystem = await import("expo-file-system");
-    await FileSystem.deleteAsync(uri, { idempotent: true });
-  } catch {
-    // Ignore when running outside Expo runtime without injected deleteFile.
-  }
-}
+const defaultDownloadFile = (url: string, dest: string) => defaultFileStore.download(url, dest);
+const defaultHashFile = (uri: string) => defaultFileStore.hash(uri);
+const defaultDeleteFile = (uri: string) => defaultFileStore.remove(uri);
 
 /**
- * Download and SHA-256 verify a record PDF (single-concurrency queue).
+ * Download and SHA-256 verify a record's file (single-concurrency queue),
+ * saved as gg-records/<slug>.<ext>.
  * Rejects text-only records (`file === null`), non-allowlisted URLs, and
  * deletes any file whose SHA-256 fails verification.
  */
@@ -86,6 +64,14 @@ export async function downloadAndVerifyRecord(
     return {
       ok: false,
       error: "Text-only record has no attached file to download.",
+    };
+  }
+  if (record.file.snapshot) {
+    // Archived web pages open on the site (owner decision D3); a saved copy
+    // would be a capture the app can't show and the retraction purge can't name.
+    return {
+      ok: false,
+      error: "Archived web pages open on Glass Government in your browser; they are not saved in the app.",
     };
   }
 
@@ -103,11 +89,13 @@ export async function downloadAndVerifyRecord(
 
   const validatedUrl = assertAllowedFetchUrl(rawUrl).toString();
 
+  const fileExt = record.file.ext;
+
   return enqueueDownload(async () => {
     const downloader = deps?.downloadFile ?? defaultDownloadFile;
     const hasher = deps?.hashFile ?? defaultHashFile;
     const deleter = deps?.deleteFile ?? defaultDeleteFile;
-    const destPath = `${await getRecordsDir()}${record.slug}.pdf`;
+    const destPath = recordFileUri(await getRecordsDir(), record.slug, fileExt);
 
     await db.runAsync(
       "UPDATE records SET download_state = 'downloading' WHERE slug = ?",

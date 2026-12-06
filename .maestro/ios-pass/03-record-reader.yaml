@@ -1,0 +1,19 @@
+appId: org.glassgovernment.mobile
+name: "03 Record summary (A6), reader safe area (A7), cite fallback (A8), Close reader"
+---
+- runFlow: _wait-library.yaml
+- runFlow: _open-aclu.yaml
+- takeScreenshot: 05-record-aclu
+- tapOn: "Open the full-screen reader"
+- extendedWaitUntil:
+    visible: "Close reader"
+    timeout: 30000
+- takeScreenshot: 08a-fullscreen-reader
+- tapOn: "Cite this page"
+- takeScreenshot: 08b-fullscreen-reader-cite
+- tapOn: "Close citation"
+- tapOn: "Close reader"
+- extendedWaitUntil:
+    notVisible: "Close reader"
+    timeout: 10000
+- takeScreenshot: 08c-after-close-reader

@@ -1,9 +1,29 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, Platform, useColorScheme } from "react-native";
+import { AccessibilityInfo, Platform, StyleSheet, useColorScheme } from "react-native";
 import { TOKENS } from "./tokens";
 
 export type ThemeMode = "system" | "light" | "dark";
 export type ResolvedColorScheme = "light" | "dark";
+
+/**
+ * App-wide text size, on top of the phone's own Larger Text setting (which
+ * React Native already applies). One step list so the Settings control and the
+ * stored value can't disagree.
+ */
+export const TEXT_SCALE_STEPS = [0.85, 1, 1.15, 1.3, 1.5] as const;
+
+export function clampTextScale(value: unknown): number {
+  const n = typeof value === "number" ? value : Number(value);
+  if (!Number.isFinite(n)) return 1;
+  let best: number = TEXT_SCALE_STEPS[0];
+  for (const s of TEXT_SCALE_STEPS) if (Math.abs(s - n) < Math.abs(best - n)) best = s;
+  return best;
+}
+
+export interface ThemePrefs {
+  mode: ThemeMode;
+  textScale: number;
+}
 
 export type ThemeColors = {
   readonly [K in keyof typeof TOKENS.light]: string;
@@ -32,6 +52,8 @@ export interface ThemeContextValue {
   resolvedScheme: ResolvedColorScheme;
   isDark: boolean;
   setMode: (mode: ThemeMode) => void;
+  textScale: number;
+  setTextScale: (scale: number) => void;
   colors: ThemeColors;
   status: StatusColors;
   radii: {
@@ -111,6 +133,8 @@ const DEFAULT_CONTEXT: ThemeContextValue = {
   resolvedScheme: "light",
   isDark: false,
   setMode: () => {},
+  textScale: 1,
+  setTextScale: () => {},
   colors: DEFAULT_PALETTE.colors,
   status: DEFAULT_PALETTE.status,
   radii: {
@@ -128,15 +152,28 @@ export interface ThemeProviderProps {
   children: React.ReactNode;
   initialMode?: ThemeMode;
   fontsLoaded?: boolean;
+  /** Saved preferences, once loaded (they arrive after the first render). */
+  loadedPrefs?: ThemePrefs | null;
+  /** Called after the person changes the theme or text size, to save it. */
+  onPrefsChange?: (prefs: ThemePrefs) => void;
 }
 
 export function ThemeProvider({
   children,
   initialMode = "system",
   fontsLoaded = false,
+  loadedPrefs = null,
+  onPrefsChange,
 }: ThemeProviderProps) {
   const systemScheme = useColorScheme();
-  const [mode, setMode] = useState<ThemeMode>(initialMode);
+  const [mode, setModeState] = useState<ThemeMode>(initialMode);
+  const [textScale, setTextScaleState] = useState<number>(1);
+
+  useEffect(() => {
+    if (!loadedPrefs) return;
+    setModeState(loadedPrefs.mode);
+    setTextScaleState(clampTextScale(loadedPrefs.textScale));
+  }, [loadedPrefs]);
   const [reduceMotion, setReduceMotion] = useState<boolean>(false);
 
   useEffect(() => {
@@ -169,7 +206,16 @@ export function ThemeProvider({
       mode,
       resolvedScheme,
       isDark: resolvedScheme === "dark",
-      setMode,
+      setMode: (next: ThemeMode) => {
+        setModeState(next);
+        onPrefsChange?.({ mode: next, textScale });
+      },
+      textScale,
+      setTextScale: (next: number) => {
+        const v = clampTextScale(next);
+        setTextScaleState(v);
+        onPrefsChange?.({ mode, textScale: v });
+      },
       colors: palette.colors,
       status: palette.status,
       radii: {
@@ -180,11 +226,37 @@ export function ThemeProvider({
       reduceMotion,
       activeButtonStyle: palette.activeButtonStyle,
     };
-  }, [mode, resolvedScheme, reduceMotion, fontsLoaded]);
+  }, [mode, resolvedScheme, reduceMotion, fontsLoaded, textScale, onPrefsChange]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme(): ThemeContextValue {
   return useContext(ThemeContext);
+}
+
+type NamedStyles = Record<string, Record<string, unknown>>;
+
+/** A copy of a StyleSheet with fontSize and lineHeight times `scale`. */
+export function scaleStyles<T extends NamedStyles>(styles: T, scale: number): T {
+  if (scale === 1) return styles;
+  const out: NamedStyles = {};
+  for (const [name, style] of Object.entries(styles)) {
+    const flat = (StyleSheet.flatten(style as never) ?? {}) as Record<string, unknown>;
+    const next: Record<string, unknown> = { ...flat };
+    for (const key of ["fontSize", "lineHeight"]) {
+      if (typeof flat[key] === "number") next[key] = Math.round((flat[key] as number) * scale * 10) / 10;
+    }
+    out[name] = next;
+  }
+  return out as T;
+}
+
+/**
+ * The app-wide text size for a component's StyleSheet: call it in the
+ * component and use what it returns in place of the module's styles.
+ */
+export function useScaledStyles<T extends NamedStyles>(styles: T): T {
+  const { textScale } = useTheme();
+  return useMemo(() => scaleStyles(styles, textScale), [styles, textScale]);
 }

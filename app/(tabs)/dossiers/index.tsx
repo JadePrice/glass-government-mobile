@@ -12,6 +12,7 @@ import {
 } from "react-native";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { getAppDb } from "../../../src/data/db";
+import { readText, writeCacheText } from "../../../src/data/files";
 import {
   createDossier,
   deleteDossier,
@@ -27,10 +28,11 @@ import {
 } from "../../../src/data/dossiers";
 import { deleteOfflineRecord, getStorageSummary } from "../../../src/data/downloader";
 import { listRecords } from "../../../src/data/roomSync";
+import { useFocusEffectSafe } from "../../../src/reader/nav";
 import {
   minTouchTargetStyle,
-  ThemeMode,
   useTheme,
+  useScaledStyles,
 } from "../../../src/theme/ThemeContext";
 import type { Dossier, DossierItem, StoredRecord } from "../../../src/types/contracts";
 
@@ -87,8 +89,8 @@ function navigateToDossierItem(item: DossierItem) {
 }
 
 export default function DossiersScreen() {
-  const { mode, setMode, colors, status, radii, fontFamilies, activeButtonStyle } =
-    useTheme();
+  const styles = useScaledStyles(baseStyles);
+  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
 
   const [loading, setLoading] = useState(true);
   const [dossiers, setDossiers] = useState<Dossier[]>([]);
@@ -149,6 +151,14 @@ export default function DossiersScreen() {
   useEffect(() => {
     void loadAll();
   }, [loadAll]);
+
+  // Tabs stay mounted: files saved from a record after this tab first loaded
+  // only show up if the tab re-reads when it comes back into view.
+  useFocusEffectSafe(
+    useCallback(() => {
+      void loadAll();
+    }, [loadAll]),
+  );
 
   const handleToggleExpand = async (dossierId: string) => {
     if (expandedDossierId === dossierId) {
@@ -217,17 +227,9 @@ export default function DossiersScreen() {
 
       try {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
-        const FileSystem = require("expo-file-system") as typeof import("expo-file-system");
-        // eslint-disable-next-line @typescript-eslint/no-require-imports
         const Sharing = require("expo-sharing") as typeof import("expo-sharing");
-        if (
-          FileSystem?.cacheDirectory &&
-          typeof FileSystem.writeAsStringAsync === "function" &&
-          typeof Sharing?.isAvailableAsync === "function" &&
-          (await Sharing.isAvailableAsync())
-        ) {
-          const fileUri = `${FileSystem.cacheDirectory}glass-government-dossiers.json`;
-          await FileSystem.writeAsStringAsync(fileUri, jsonText);
+        if (typeof Sharing?.isAvailableAsync === "function" && (await Sharing.isAvailableAsync())) {
+          const fileUri = await writeCacheText("glass-government-dossiers.json", jsonText);
           await Sharing.shareAsync(fileUri, { mimeType: "application/json" });
           setFeedback("Dossiers JSON exported.");
           return;
@@ -247,8 +249,6 @@ export default function DossiersScreen() {
     try {
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       const DocumentPicker = require("expo-document-picker") as typeof import("expo-document-picker");
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      const FileSystem = require("expo-file-system") as typeof import("expo-file-system");
       const picked = await DocumentPicker.getDocumentAsync({
         type: ["application/json", "text/plain"],
         copyToCacheDirectory: true,
@@ -256,7 +256,7 @@ export default function DossiersScreen() {
       if (picked.canceled || !picked.assets?.[0]?.uri) {
         return;
       }
-      const rawJson = await FileSystem.readAsStringAsync(picked.assets[0].uri);
+      const rawJson = await readText(picked.assets[0].uri);
       const db = await getAppDb();
       await importDossiersJson(db, rawJson);
       setFeedback("Imported dossiers from JSON file.");
@@ -810,7 +810,7 @@ export default function DossiersScreen() {
               { color: colors.ink, fontFamily: fontFamilies.display },
             ]}
           >
-            Offline Storage ({downloadedRecords.length} files • {formatBytes(storageBytes)})
+            Offline Storage ({downloadedRecords.length} {downloadedRecords.length === 1 ? "file" : "files"} • {formatBytes(storageBytes)})
           </Text>
           {downloadedRecords.length === 0 ? (
             <GapBanner
@@ -876,64 +876,6 @@ export default function DossiersScreen() {
               </View>
             ))
           )}
-        </View>
-
-        {/* Theme Switcher */}
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.rule,
-              borderRadius: radii.radius,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.sectionHeading,
-              { color: colors.ink, fontFamily: fontFamilies.display },
-            ]}
-          >
-            Appearance
-          </Text>
-          <View style={styles.themeRow} accessibilityRole="radiogroup" accessibilityLabel="Color theme">
-            {(["system", "light", "dark"] as ThemeMode[]).map((option) => {
-              const active = mode === option;
-              const label =
-                option === "system" ? "System" : option === "light" ? "Light" : "Dark";
-              return (
-                <Pressable
-                  key={option}
-                  accessibilityRole="radio"
-                  accessibilityLabel={`${label} theme`}
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setMode(option)}
-                  style={[
-                    styles.themeBtn,
-                    minTouchTargetStyle,
-                    active
-                      ? activeButtonStyle.container
-                      : {
-                          backgroundColor: colors["surface-sunk"],
-                          borderColor: colors.rule,
-                        },
-                    { borderRadius: radii.radius },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.themeText,
-                      active ? activeButtonStyle.text : { color: colors.ink },
-                      { fontFamily: fontFamilies.display },
-                    ]}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
         </View>
 
         {/* About & Verification & Wipe */}
@@ -1089,7 +1031,7 @@ export default function DossiersScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   screen: {
     flex: 1,
   },
@@ -1251,21 +1193,6 @@ const styles = StyleSheet.create({
   },
   starredJur: {
     fontSize: 12,
-  },
-  themeRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  themeBtn: {
-    flex: 1,
-    borderWidth: 1,
-    paddingVertical: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  themeText: {
-    fontSize: 14,
-    fontWeight: "700",
   },
   aboutBody: {
     fontSize: 14,

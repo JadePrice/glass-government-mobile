@@ -13,6 +13,8 @@ import type {
 } from "../types/contracts";
 import { assertAllowedFetchUrl } from "./allowlist";
 import type { SqliteAdapter } from "./db";
+import { defaultFileStore } from "./files";
+import { sha256Text } from "./textHash";
 
 export const MANIFEST_URL =
   "https://glassgovernment.org/library/mobile/manifest.v1.json";
@@ -23,7 +25,7 @@ export const RETRACTION_TOMBSTONE =
 export interface SyncReadingRoomOptions {
   fetchImpl?: typeof fetch;
   deleteFile?: (path: string) => Promise<void>;
-  verifySha256?: (data: string) => Promise<string>;
+  verifySha256?: (data: string) => Promise<string | null>;
 }
 
 export interface SyncReadingRoomResult {
@@ -117,12 +119,7 @@ export function rowToStoredRecord(row: RawRecordRow): StoredRecord {
 }
 
 async function defaultDeleteFile(path: string): Promise<void> {
-  try {
-    const FileSystem = await import("expo-file-system");
-    await FileSystem.deleteAsync(path, { idempotent: true });
-  } catch {
-    // Ignore when running outside Expo runtime without injected deleteFile.
-  }
+  await defaultFileStore.remove(path);
 }
 
 async function safeDeleteFile(
@@ -138,20 +135,13 @@ async function safeDeleteFile(
 
 async function computeSha256Hex(
   data: string,
-  verifySha256?: (text: string) => Promise<string>,
+  verifySha256?: (text: string) => Promise<string | null>,
 ): Promise<string | null> {
   if (verifySha256) {
-    return (await verifySha256(data)).trim().toLowerCase();
+    const got = await verifySha256(data);
+    return got ? got.trim().toLowerCase() : null;
   }
-  const subtle = globalThis.crypto?.subtle;
-  if (subtle && typeof subtle.digest === "function") {
-    const encoded = new TextEncoder().encode(data);
-    const digest = await subtle.digest("SHA-256", encoded);
-    return Array.from(new Uint8Array(digest))
-      .map((b) => b.toString(16).padStart(2, "0"))
-      .join("");
-  }
-  return null;
+  return sha256Text(data);
 }
 
 async function setSyncMeta(
@@ -276,6 +266,13 @@ export async function syncReadingRoom(
   const catalogText = await catalogRes.text();
 
   const actualSha = await computeSha256Hex(catalogText, opts?.verifySha256);
+  if (manifest.catalog_sha256 && !actualSha) {
+    // Fail closed: a catalog the app cannot check is not trusted. This used
+    // to skip the check silently on phones (no crypto.subtle in Hermes).
+    throw new Error(
+      "Reading Room catalog could not be verified: no SHA-256 available on this device.",
+    );
+  }
   if (
     actualSha &&
     manifest.catalog_sha256 &&

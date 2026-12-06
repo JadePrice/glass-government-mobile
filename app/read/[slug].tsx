@@ -1,0 +1,370 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  AccessibilityInfo,
+  ActivityIndicator,
+  findNodeHandle,
+  Linking,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from "react-native";
+import { isAllowedExternalUrl } from "../../src/data/allowlist";
+import { getAppDb } from "../../src/data/db";
+import { getRecord, getRecordPages, setLastReadPage } from "../../src/data/roomSync";
+import { CitePanel } from "../../src/reader/CitePanel";
+import { citePage, type PageCite } from "../../src/reader/contracts/cite";
+import { Fallback, type FallbackAction } from "../../src/reader/Fallback";
+import { SearchPanel } from "../../src/reader/SearchPanel";
+import { goBack, recordPath, useRouteParams } from "../../src/reader/nav";
+import { parsePageTarget } from "../../src/reader/pageNav";
+import { FileHandoff, formatBytes } from "../../src/reader/FileHandoff";
+import { ImageReader } from "../../src/reader/ImageReader";
+import { PdfReader } from "../../src/reader/PdfReader";
+import { TableReader } from "../../src/reader/TableReader";
+import { TextReader } from "../../src/reader/TextReader";
+import { articleFor, describeFileType, pickRenderer, type RendererKind } from "../../src/reader/registry";
+import { resolveLocalFile, resolveViewerSource } from "../../src/reader/viewerSource";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../src/theme/ThemeContext";
+import type { PageTextEntry, PagesDocument, StoredRecord } from "../../src/types/contracts";
+
+/**
+ * The full-screen reader. Picks a renderer from the registry for the record's
+ * file; when none can show it, the fallback says why and offers actions that
+ * work. Opening moves screen-reader focus to the title; the record screen
+ * puts it back on the control that opened the reader.
+ *
+ * Route: /read/<slug>?page=N (also accepts page-N, the web's #page-N).
+ */
+
+function pagesOf(raw: unknown): PageTextEntry[] {
+  if (Array.isArray(raw)) return raw as PageTextEntry[];
+  if (raw && typeof raw === "object" && Array.isArray((raw as PagesDocument).pages)) return (raw as PagesDocument).pages;
+  return [];
+}
+
+function openRecordScreen(slug: string, page: number | null, mode?: "text" | "listen"): void {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { router } = require("expo-router") as { router?: { push: (p: string) => void } };
+    router?.push(recordPath(slug, { page, mode }));
+  } catch {
+    // No router (tests).
+  }
+}
+
+export interface ReaderScreenProps {
+  /** Tests pass these instead of route params and the database. */
+  slug?: string;
+  page?: number | null;
+  insets?: { top: number; bottom: number };
+  loadRecord?: (slug: string) => Promise<{ record: StoredRecord | null; pages: PageTextEntry[] }>;
+}
+
+function useSafeInsetsSafe(): { top: number; bottom: number } {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require("react-native-safe-area-context") as {
+      useSafeAreaInsets?: () => { top?: number; bottom?: number };
+    };
+    const insets = typeof mod?.useSafeAreaInsets === "function" ? mod.useSafeAreaInsets() : null;
+    return { top: insets?.top ?? 0, bottom: insets?.bottom ?? 0 };
+  } catch {
+    return { top: 0, bottom: 0 };
+  }
+}
+
+async function defaultLoad(slug: string) {
+  const db = await getAppDb();
+  const record = await getRecord(db, slug);
+  const pages = record ? pagesOf(await getRecordPages(db, slug)) : [];
+  return { record, pages };
+}
+
+export function fallbackMessage(kind: RendererKind | null, record: StoredRecord, reason: string | null): string {
+  if (reason) return reason;
+  if (!record.file) return record.display?.no_file || "No file is attached to this record. Its text, if any, is in Text mode.";
+  const type = describeFileType(record.file);
+  switch (kind) {
+    case "archive": {
+      const captured = record.file.snapshot?.captured;
+      return `This record is an archived web page${captured ? ` captured ${captured}` : ""}. The app does not replay web pages; it opens on Glass Government in your browser.`;
+    }
+    case "download-only": {
+      const size = formatBytes(record.file.bytes);
+      return `This is ${articleFor(type)} ${type} file${size ? ` (${size})` : ""}. Save it on the record screen, then open it in another app.`;
+    }
+    default:
+      return `This ${type} file can't be shown in the reader. Open the official source instead.`;
+  }
+}
+
+export default function ReaderScreen(props: ReaderScreenProps) {
+  const styles = useScaledStyles(baseStyles);
+  const params = useRouteParams();
+  const slug = props.slug ?? params.slug ?? "";
+  const startPage = props.page !== undefined ? props.page : parsePageTarget(params.page);
+  const { colors, radii, fontFamilies, reduceMotion, textScale } = useTheme();
+  const safeInsets = useSafeInsetsSafe();
+  const insets = props.insets ?? safeInsets;
+  const load = props.loadRecord ?? defaultLoad;
+
+  const [loading, setLoading] = useState(true);
+  const [record, setRecord] = useState<StoredRecord | null>(null);
+  const [pages, setPages] = useState<PageTextEntry[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const titleRef = useRef<React.ComponentRef<typeof Text> | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true);
+    load(slug)
+      .then((r) => {
+        if (!active) return;
+        setRecord(r.record);
+        setPages(r.pages);
+      })
+      .catch(() => {
+        if (active) setLoadError("This record could not be loaded from the device.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [slug, load]);
+
+  // Focus management: the title is the first thing a screen reader hears.
+  useEffect(() => {
+    if (loading || !titleRef.current) return;
+    try {
+      const node = typeof findNodeHandle === "function" ? findNodeHandle(titleRef.current) : null;
+      if (node && typeof AccessibilityInfo.setAccessibilityFocus === "function") {
+        AccessibilityInfo.setAccessibilityFocus(node);
+      }
+    } catch {
+      // Not available (tests).
+    }
+  }, [loading]);
+
+  const pagesWithText = useMemo(
+    () => new Set(pages.filter((p) => (p.text ?? "").trim().length > 0).map((p) => p.n)),
+    [pages],
+  );
+
+  const onPageChange = useCallback(
+    (n: number) => {
+      setCurrentPage(n);
+      void (async () => {
+        try {
+          await setLastReadPage(await getAppDb(), slug, n);
+        } catch {
+          // Reading position is a convenience; never block the reader on it.
+        }
+      })();
+    },
+    [slug],
+  );
+
+  const [pdfFailed, setPdfFailed] = useState(false);
+  const [currentPage, setCurrentPage] = useState<number>(startPage ?? 1);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [jumpTo, setJumpTo] = useState<{ page: number; seq: number } | null>(null);
+  const [cite, setCite] = useState<PageCite | null>(null);
+  const pageEntry = useCallback((n: number) => pages.find((p) => p.n === n), [pages]);
+
+  const header = (
+    <View testID="reader-header" style={[styles.header, { borderColor: colors.rule, backgroundColor: colors.surface, paddingTop: 8 + insets.top }]}>
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel="Close reader"
+        onPress={goBack}
+        style={[styles.close, minTouchTargetStyle, { borderColor: colors.rule, borderRadius: radii.radius }]}
+      >
+        <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 16 * textScale, fontWeight: "700" }}>Close</Text>
+      </Pressable>
+      <Text
+        ref={titleRef}
+        accessibilityRole="header"
+        style={[styles.title, { color: colors.ink, fontFamily: fontFamilies.display }]}
+        testID="reader-title"
+      >
+        {record?.title ?? "Reader"}
+      </Text>
+    </View>
+  );
+
+  if (loading) {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors["page-bg"], paddingBottom: insets.bottom }]}>
+        {header}
+        <ActivityIndicator accessibilityLabel="Loading record" />
+      </View>
+    );
+  }
+
+  if (!record) {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors["page-bg"], paddingBottom: insets.bottom }]}>
+        {header}
+        <Fallback
+          message={loadError ?? "This record is not on this device. It may have been removed from Glass Government."}
+          actions={[{ key: "back", label: "Go back", onPress: goBack }]}
+        />
+      </View>
+    );
+  }
+
+  const kind = pickRenderer(record.file);
+  const source = resolveViewerSource(record);
+  const local = resolveLocalFile(record);
+  const officialUrl = record.archive_url && isAllowedExternalUrl(record.archive_url) ? record.archive_url : null;
+
+  const actions: FallbackAction[] = [];
+  if (pages.length > 0) {
+    actions.push({
+      key: "text",
+      label: "Read in Text mode",
+      hint: "Shows the document's text, which a screen reader can read.",
+      onPress: () => openRecordScreen(slug, startPage, "text"),
+    });
+  }
+  if (officialUrl) {
+    actions.push({
+      key: "source",
+      label: "Open the official source",
+      hint: "Opens in your browser.",
+      onPress: () => void Linking.openURL(officialUrl),
+    });
+  }
+
+  const needsSave = (k: RendererKind | null) => {
+    actions.unshift({ key: "save", label: "Back to the record to save it", onPress: goBack });
+    return k === "pdf" || k === "image" || k === "text" || k === "table"
+      ? "Save this record on the record screen to read it here. The reader opens only saved, checked files."
+      : null;
+  };
+
+  let body: React.ReactNode = null;
+  let reason: string | null = null;
+  if (kind === "pdf") {
+    if (source.kind === "pdf" && !pdfFailed) {
+      body = (
+        <PdfReader
+          uri={source.uri}
+          initialPage={startPage}
+          pagesWithText={pagesWithText}
+          reduceMotion={reduceMotion}
+          onPageChange={onPageChange}
+          onShowText={pages.length > 0 ? (n) => openRecordScreen(slug, n, "text") : undefined}
+          onLoadError={() => setPdfFailed(true)}
+          jumpTo={jumpTo}
+        />
+      );
+    } else if (pdfFailed) {
+      reason = "The saved PDF could not be opened. It may be damaged; delete it and save it again from the record screen.";
+    } else {
+      reason = needsSave(kind);
+    }
+  } else if (kind === "image") {
+    if (local.kind === "local") {
+      body = <ImageReader uri={local.uri} title={record.title} page={pages.find((p) => p.n === 1) ?? null} highlight={highlight} />;
+    } else {
+      reason = needsSave(kind);
+    }
+  } else if (kind === "text" || kind === "table") {
+    if (local.kind === "local") {
+      body =
+        kind === "text" ? (
+          <TextReader uri={local.uri} bytes={record.file?.bytes} />
+        ) : (
+          <TableReader uri={local.uri} title={record.title} ext={local.ext} bytes={record.file?.bytes} />
+        );
+    } else {
+      reason = needsSave(kind);
+    }
+  } else if (kind === "download-only") {
+    if (local.kind === "local" && record.file) {
+      body = (
+        <FileHandoff
+          uri={local.uri}
+          title={record.title}
+          ext={local.ext}
+          mime={record.file.mime}
+          bytes={record.file.bytes}
+          extraActions={actions}
+        />
+      );
+    } else {
+      actions.unshift({ key: "save", label: "Back to the record to save it", onPress: goBack });
+    }
+  } else if (kind === "archive") {
+    const pageUrl = record.file?.snapshot?.page_url;
+    const browserUrl = pageUrl && isAllowedExternalUrl(pageUrl) ? pageUrl : officialUrl;
+    if (browserUrl) {
+      actions.unshift({
+        key: "browser",
+        label: "Open in your browser",
+        hint: "Opens the archived page on Glass Government.",
+        onPress: () => void Linking.openURL(browserUrl),
+      });
+    }
+  }
+  if (!body) {
+    body = <Fallback message={fallbackMessage(kind, record, reason)} actions={actions} />;
+  }
+
+  // Search, cite and listen work wherever a renderer shows pages.json pages.
+  const paged = (kind === "pdf" && source.kind === "pdf" && !pdfFailed) || (kind === "image" && local.kind === "local");
+  const toolButton = (key: string, label: string, onPress: () => void, extra: object = {}) => (
+    <Pressable
+      key={key}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      onPress={onPress}
+      {...extra}
+      style={[styles.tool, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius }]}
+    >
+      <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15 * textScale, fontWeight: "700" }}>{label}</Text>
+    </Pressable>
+  );
+  const tools = paged ? (
+    <View style={[styles.tools, { borderColor: colors.rule }]}>
+      {toolButton("search", "Search", () => setSearchOpen((v) => !v), { accessibilityState: { expanded: searchOpen } })}
+      {toolButton("cite", "Cite this page", () => setCite(citePage(currentPage, pageEntry(currentPage), false, record.citation)))}
+      {pages.length > 0
+        ? toolButton("listen", "Listen from this page", () => openRecordScreen(slug, currentPage, "listen"), {
+            accessibilityHint: "Opens Listen on the record screen at this page. Playback starts only when you press Play.",
+          })
+        : null}
+    </View>
+  ) : null;
+
+  return (
+    <View testID="reader-screen" style={[styles.screen, { backgroundColor: colors["page-bg"], paddingBottom: insets.bottom }]}>
+      {header}
+      {tools}
+      {paged && searchOpen ? (
+        <SearchPanel
+          pages={pages}
+          onQueryChange={(q) => setHighlight(q || null)}
+          onJump={(n) => setJumpTo((j) => ({ page: n, seq: (j?.seq ?? 0) + 1 }))}
+          onCite={(n) => setCite(citePage(n, pageEntry(n), true, record.citation))}
+        />
+      ) : null}
+      {cite ? <CitePanel cite={cite} onClose={() => setCite(null)} /> : null}
+      {body}
+    </View>
+  );
+}
+
+const baseStyles = StyleSheet.create({
+  screen: { flex: 1 },
+  header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: 1 },
+  close: { borderWidth: 1, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },
+  title: { flex: 1, fontSize: 18, fontWeight: "700" },
+  tools: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 8, borderBottomWidth: 1 },
+  tool: { borderWidth: 1, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },
+});

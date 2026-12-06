@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 import type { RecordNotice } from "../types/contracts";
 
 export interface ContentGateProps {
@@ -11,6 +11,7 @@ export interface ContentGateProps {
 }
 
 export function ContentGate({ gate, notice, children, onUnlock }: ContentGateProps) {
+  const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
   const [unlocked, setUnlocked] = useState(false);
 
@@ -143,7 +144,7 @@ export function ContentGate({ gate, notice, children, onUnlock }: ContentGatePro
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   gateCard: {
     borderWidth: 1,
     padding: 18,
