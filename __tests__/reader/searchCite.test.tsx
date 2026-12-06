@@ -2,7 +2,7 @@ import React from "react";
 import { AccessibilityInfo } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { CitePanel } from "../../src/reader/CitePanel";
-import { citePage, searchStatus } from "../../src/reader/contracts/cite";
+import { citePage, citeRecord, searchStatus } from "../../src/reader/contracts/cite";
 import { CITE_PAGE_FALLBACK, CITE_UNRESOLVED } from "../../src/reader/contracts/messages";
 import { SearchPanel } from "../../src/reader/SearchPanel";
 import type { PageTextEntry } from "../../src/types/contracts";
@@ -13,30 +13,55 @@ const pages: PageTextEntry[] = [
   { n: 4, provenance: "ocr", text: "Retention schedule appendix." },
 ];
 
+const STYLES = {
+  mla: "MLA text for Draft One.",
+  chicago: "Chicago text for Draft One.",
+  apa: "APA text for Draft One.",
+};
+
 describe("citations (web wording, offline)", () => {
-  it("cites a page, and a search hit with the web's fallback note", () => {
+  it("cites a page by its own passage reference, with the web's fallback note for a search hit", () => {
     expect(citePage(1, pages[0], false)).toEqual({
       title: "Citation for page 1",
       reference: "City of Madison, Flock agreement, p. 1.",
       note: null,
       announcement: "Citation for page 1 ready",
+      styles: [],
+      pageLine: null,
     });
     const hit = citePage(1, pages[0], true);
     expect(hit.note).toBe(CITE_PAGE_FALLBACK);
     expect(hit.announcement).toBe("Exact passage unavailable; citing page 1");
-    expect(citePage(2, pages[1], true)).toMatchObject({ reference: null, note: CITE_UNRESOLVED });
-    expect(citePage(2, pages[1], false, "ACLU Draft One Policy.")).toEqual({
+    expect(citePage(2, pages[1], true)).toMatchObject({ reference: null, note: CITE_UNRESOLVED, styles: [], pageLine: null });
+  });
+
+  it("offers the styles the feed has, MLA first, with the page on its own line and no (p. N) in the text", () => {
+    const cite = citePage(2, pages[1], false, { citation: "Single.", citations: { apa: STYLES.apa, mla: STYLES.mla } }, 6);
+    expect(cite.styles.map((s) => s.label)).toEqual(["MLA 9th", "APA 7th"]);
+    expect(cite.reference).toBe(STYLES.mla);
+    expect(cite.pageLine).toBe("Page 2 of 6");
+    expect(cite.reference).not.toMatch(/\(p\. /);
+    expect(citePage(2, pages[1], false, { citations: STYLES }).pageLine).toBe("Page 2");
+  });
+
+  it("falls back to the single citation, then to the unresolved message", () => {
+    expect(citePage(2, pages[1], false, { citation: "ACLU Draft One Policy.", citations: {} }, 6)).toEqual({
       title: "Citation for page 2",
-      reference: "ACLU Draft One Policy. (p. 2)",
+      reference: "ACLU Draft One Policy.",
       note: null,
       announcement: "Citation for page 2 ready",
+      styles: [],
+      pageLine: "Page 2 of 6",
     });
-    expect(citePage(2, pages[1], true, "ACLU Draft One Policy.")).toEqual({
-      title: "Citation for page 2",
-      reference: "ACLU Draft One Policy. (p. 2)",
-      note: CITE_PAGE_FALLBACK,
-      announcement: "Exact passage unavailable; citing page 2",
-    });
+    expect(citePage(2, pages[1], false, "ACLU Draft One Policy.").reference).toBe("ACLU Draft One Policy.");
+    expect(citePage(2, pages[1], false, { citation: "  ", citations: {} })).toMatchObject({ reference: null, note: CITE_UNRESOLVED });
+    expect(citeRecord({ citation: "", citations: undefined })).toMatchObject({ reference: null, note: CITE_UNRESOLVED });
+  });
+
+  it("cites the whole record with no page line", () => {
+    const cite = citeRecord({ citation: "Single.", citations: STYLES });
+    expect(cite.pageLine).toBeNull();
+    expect(cite.styles.map((s) => s.label)).toEqual(["MLA 9th", "Chicago 17th", "APA 7th"]);
   });
 
   it("counts like the web's find bar", () => {
@@ -56,7 +81,34 @@ describe("citations (web wording, offline)", () => {
     await render(<CitePanel cite={citePage(2, pages[1], false)} onClose={() => {}} share={share} />);
     expect(screen.getByText(CITE_UNRESOLVED)).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Share citation" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Copy citation" })).toBeNull();
     announce.mockRestore();
+  });
+
+  it("panel shows three style tabs, switches between them, copies the shown style and shows the page line", async () => {
+    const share = jest.fn(async () => undefined);
+    const copy = jest.fn(async () => undefined);
+    await render(
+      <CitePanel cite={citePage(2, pages[1], false, { citation: "Single.", citations: STYLES }, 6)} onClose={() => {}} share={share} copy={copy} />,
+    );
+    expect(screen.getAllByRole("tab").map((t) => t.props.accessibilityLabel)).toEqual(["MLA 9th", "Chicago 17th", "APA 7th"]);
+    expect(screen.getByRole("tab", { name: "MLA 9th" }).props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByTestId("cite-reference").props.children).toBe(STYLES.mla);
+    expect(screen.getByTestId("cite-page-line").props.children).toBe("Page 2 of 6");
+    await fireEvent.press(screen.getByRole("tab", { name: "Chicago 17th" }));
+    expect(screen.getByRole("tab", { name: "Chicago 17th" }).props.accessibilityState).toEqual({ selected: true });
+    expect(screen.getByTestId("cite-reference").props.children).toBe(STYLES.chicago);
+    await fireEvent.press(screen.getByRole("button", { name: "Copy citation" }));
+    expect(copy).toHaveBeenCalledWith(STYLES.chicago);
+    await fireEvent.press(screen.getByRole("button", { name: "Share citation" }));
+    expect(share).toHaveBeenCalledWith(STYLES.chicago);
+  });
+
+  it("panel with only the single citation shows no tabs and no page line on the record screen", async () => {
+    await render(<CitePanel cite={citeRecord({ citation: "Single.", citations: {} })} onClose={() => {}} />);
+    expect(screen.queryAllByRole("tab")).toHaveLength(0);
+    expect(screen.getByTestId("cite-reference").props.children).toBe("Single.");
+    expect(screen.queryByTestId("cite-page-line")).toBeNull();
   });
 });
 
