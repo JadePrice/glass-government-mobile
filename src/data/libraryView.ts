@@ -47,8 +47,8 @@ export function summaryPreview(summary: string | null | undefined): string {
 
 /**
  * Clean a catalog summary for the Record detail card: drop a lone leading OCR
- * page number, trim horizontal whitespace per line, and collapse excessive
- * blank lines while keeping paragraph breaks readable.
+ * page number, trim horizontal whitespace per line, collapse excessive blank
+ * lines, and join PDF line wraps inside a paragraph, keeping paragraph breaks.
  */
 export function tidyRecordSummary(summary: string | null | undefined): string {
   const withoutLeadingPage = (summary ?? "").replace(/^\s*\d{1,3}[ \t]*\r?\n/, "");
@@ -57,6 +57,8 @@ export function tidyRecordSummary(summary: string | null | undefined): string {
     .map((line) => line.replace(/[ \t]+/g, " ").trim())
     .join("\n")
     .replace(/\n{3,}/g, "\n\n")
+    // A single line break inside a paragraph is a PDF line wrap: join with a space.
+    .replace(/([^\n])\n(?!\n)/g, "$1 ")
     .trim();
 }
 
