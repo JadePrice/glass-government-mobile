@@ -20,7 +20,7 @@ import {
   listDossiers,
 } from "../../../src/data/dossiers";
 import { fetchLiveMatter } from "../../../src/data/legisSync";
-import { minTouchTargetStyle, useTheme } from "../../../src/theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import type { Dossier, LiveMatterDetail } from "../../../src/types/contracts";
 
 function readParams(): { jurisdiction: string; id: string } {
@@ -49,6 +49,7 @@ async function openInSystemBrowser(url: string): Promise<void> {
 }
 
 export default function MatterDetailScreen() {
+  const styles = useScaledStyles(baseStyles);
   const { jurisdiction, id } = readParams();
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
 
@@ -655,7 +656,7 @@ export default function MatterDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   screen: {
     flex: 1,
   },

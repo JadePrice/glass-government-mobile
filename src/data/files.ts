@@ -1,0 +1,223 @@
+/**
+ * The one place the app writes, reads and deletes document files.
+ *
+ * Every saved document lives in `<documents>/gg-records/`, named
+ * `<slug>.<ext>`. Downloads, SHA-256 checks, retraction purges, orphan
+ * cleanup and "Wipe all local data" all go through here, so nothing the app
+ * saves can sit outside the folder those operations cover.
+ *
+ * Built on expo-file-system's File/Directory API (SDK 54+). The native module
+ * is loaded lazily so the data layer stays testable in Node; every function
+ * that touches disk can be replaced through `FileStore`.
+ */
+import type { SqliteAdapter } from "./db";
+import { clearViewerCache, isViewerCacheFile } from "../reader/viewerSource";
+
+export const RECORDS_DIR_NAME = "gg-records";
+
+/** Disk operations the data layer needs. Tests pass a fake. */
+export interface FileStore {
+  /** Absolute file:// URI of the records folder, ending in "/". */
+  recordsDir(): Promise<string>;
+  /** Download `url` to `destUri`, replacing any file there. Rejects on non-2xx. */
+  download(url: string, destUri: string): Promise<string>;
+  /** Lowercase hex SHA-256 of a local file, streamed (native file-hasher). */
+  hash(uri: string): Promise<string>;
+  /** Delete one file; missing files are fine. */
+  remove(uri: string): Promise<void>;
+  /** File URIs directly inside the records folder. */
+  listRecords(): Promise<string[]>;
+  /** Delete the records folder and any viewer cache copies. */
+  removeAll(): Promise<void>;
+}
+
+/** A file extension safe to put in a file name, or "bin". */
+export function safeExt(ext: string | null | undefined): string {
+  const clean = (ext ?? "").trim().toLowerCase().replace(/^\./, "");
+  return /^[a-z0-9]{1,8}$/.test(clean) ? clean : "bin";
+}
+
+/** A slug safe to put in a file name (slugs are a-z0-9 and "-", but don't trust it). */
+export function safeName(slug: string): string {
+  const clean = slug.replace(/[^A-Za-z0-9._-]/g, "_").replace(/^\.+/, "_");
+  return clean.length > 0 ? clean.slice(0, 160) : "_";
+}
+
+export function recordFileUri(dir: string, slug: string, ext: string | null | undefined): string {
+  const base = dir.endsWith("/") ? dir : `${dir}/`;
+  return `${base}${safeName(slug)}.${safeExt(ext)}`;
+}
+
+/**
+ * Files in the records folder that no verified record points to. They come
+ * from interrupted downloads or older builds; nothing should keep them.
+ */
+export function findOrphans(listed: string[], keep: Iterable<string | null | undefined>): string[] {
+  const keepSet = new Set<string>();
+  for (const k of keep) {
+    if (k) keepSet.add(k);
+  }
+  return listed.filter((uri) => !keepSet.has(uri)).sort();
+}
+
+export async function removeOrphanFiles(db: SqliteAdapter, store: FileStore = defaultFileStore): Promise<string[]> {
+  const rows = await db.getAllAsync<{ local_pdf_path: string | null }>(
+    "SELECT local_pdf_path FROM records WHERE download_state = 'verified' AND local_pdf_path IS NOT NULL",
+  );
+  let listed: string[];
+  try {
+    listed = await store.listRecords();
+  } catch {
+    return [];
+  }
+  const orphans = findOrphans(
+    listed,
+    rows.map((r) => r.local_pdf_path),
+  );
+  for (const uri of orphans) {
+    await store.remove(uri);
+  }
+  return orphans;
+}
+
+/**
+ * Run once when the database opens, before anything can start a download:
+ * a record left "downloading" by a killed app is marked failed, then every
+ * file no verified record points to is deleted.
+ */
+export async function startupFileCleanup(db: SqliteAdapter, store: FileStore = defaultFileStore): Promise<string[]> {
+  await db.runAsync(
+    `UPDATE records
+     SET download_state = 'failed', local_pdf_path = NULL, local_pdf_sha256 = NULL, verified_at = NULL
+     WHERE download_state = 'downloading'`,
+  );
+  return removeOrphanFiles(db, store);
+}
+
+// ---------------------------------------------------------------------------
+// Default store: expo-file-system File/Directory API.
+
+type FsModule = typeof import("expo-file-system");
+
+async function fs(): Promise<FsModule> {
+  return import("expo-file-system");
+}
+
+async function recordsDirectory() {
+  const { Directory, Paths } = await fs();
+  const dir = new Directory(Paths.document, RECORDS_DIR_NAME);
+  if (!dir.exists) {
+    dir.create({ intermediates: true, idempotent: true });
+  }
+  return dir;
+}
+
+export const defaultFileStore: FileStore = {
+  async recordsDir() {
+    const dir = await recordsDirectory();
+    return dir.uri.endsWith("/") ? dir.uri : `${dir.uri}/`;
+  },
+
+  async download(url, destUri) {
+    const { File } = await fs();
+    await recordsDirectory();
+    const dest = new File(destUri);
+    const out = await File.downloadFileAsync(url, dest, { idempotent: true });
+    return out.uri;
+  },
+
+  async hash(uri) {
+    const mod = await import("../../modules/file-hasher");
+    return mod.sha256File(uri);
+  },
+
+  async remove(uri) {
+    try {
+      const { File } = await fs();
+      const f = new File(uri);
+      if (f.exists) f.delete();
+    } catch {
+      // Outside the Expo runtime (tests) or already gone.
+    }
+  },
+
+  async listRecords() {
+    const { File } = await fs();
+    const dir = await recordsDirectory();
+    return dir
+      .list()
+      .filter((entry): entry is InstanceType<FsModule["File"]> => entry instanceof File)
+      .map((f) => f.uri);
+  },
+
+  async removeAll() {
+    try {
+      const { Directory, File, Paths } = await fs();
+      const dir = new Directory(Paths.document, RECORDS_DIR_NAME);
+      if (dir.exists) dir.delete();
+      const cache = Paths.cache;
+      const cacheUri = cache.uri.endsWith("/") ? cache.uri : `${cache.uri}/`;
+      await clearViewerCache({
+        cacheDirectory: cacheUri,
+        readDirectoryAsync: async () =>
+          cache
+            .list()
+            .filter((e) => e instanceof File)
+            .map((e) => e.name)
+            .filter(isViewerCacheFile),
+        deleteAsync: async (uri) => {
+          const f = new File(uri);
+          if (f.exists) f.delete();
+        },
+      });
+    } catch {
+      // Outside the Expo runtime (tests).
+    }
+  },
+};
+
+/**
+ * Write a small text file to the cache folder (for sharing an export) and
+ * return its URI.
+ */
+export async function writeCacheText(name: string, text: string): Promise<string> {
+  const { File, Paths } = await fs();
+  const f = new File(Paths.cache, safeName(name));
+  if (f.exists) f.delete();
+  f.create();
+  await f.write(text);
+  return f.uri;
+}
+
+/** Read a text file the user picked (import). */
+export async function readText(uri: string): Promise<string> {
+  const { File } = await fs();
+  return new File(uri).text();
+}
+
+/**
+ * Hand a saved, verified file to the system (owner decision D4): the
+ * platform preview (Quick Look on iOS, an app chooser on Android) when it can
+ * show the type, and the share sheet for "Open in..." and Save to Files.
+ */
+export async function canPreviewFile(uri: string, mimeType?: string): Promise<boolean> {
+  try {
+    const { File } = await fs();
+    const f = new File(uri);
+    return f.exists && (await f.canPreview(mimeType ? { mimeType } : undefined));
+  } catch {
+    return false;
+  }
+}
+
+export async function previewFile(uri: string, opts: { title?: string; mimeType?: string } = {}): Promise<void> {
+  const { File } = await fs();
+  await new File(uri).preview(opts);
+}
+
+export async function shareFile(uri: string, opts: { mimeType?: string; title?: string } = {}): Promise<boolean> {
+  const Sharing = await import("expo-sharing");
+  if (!(await Sharing.isAvailableAsync())) return false;
+  await Sharing.shareAsync(uri, { mimeType: opts.mimeType, dialogTitle: opts.title });
+  return true;
+}

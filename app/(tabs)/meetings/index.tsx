@@ -17,7 +17,7 @@ import {
   listMeetings,
   syncStaticLegistar,
 } from "../../../src/data/legisSync";
-import { minTouchTargetStyle, useTheme } from "../../../src/theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import type {
   JurisdictionSlug,
   SourceMode,
@@ -139,6 +139,7 @@ export function parseLiveUpcoming(raw: unknown): {
 }
 
 export default function MeetingsScreen() {
+  const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
   const [jurisdiction, setJurisdiction] = useState<JurisdictionSlug>("madison");
   const [filter, setFilter] = useState<MeetingsFilter>("all");
@@ -560,7 +561,7 @@ export default function MeetingsScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   screen: {
     flex: 1,
   },

@@ -1,0 +1,7 @@
+# Shared: relaunch the app and wait for the synced Library.
+appId: org.glassgovernment.mobile
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Open record .*"
+    timeout: 180000

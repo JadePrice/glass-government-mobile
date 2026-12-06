@@ -1,0 +1,14 @@
+appId: org.glassgovernment.mobile
+name: "01 launch and Settings version"
+---
+- launchApp:
+    clearState: true
+- extendedWaitUntil:
+    visible: "Open record .*"
+    timeout: 180000
+- takeScreenshot: 00-launch-library
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Version .*"
+    direction: DOWN
+- takeScreenshot: 01-settings-version

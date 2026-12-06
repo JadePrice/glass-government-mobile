@@ -4,6 +4,7 @@ import type {
   DossierItem,
   DossierItemKind,
 } from "../types/contracts";
+import { defaultFileStore } from "./files";
 import type { SqliteAdapter } from "./db";
 
 function generateId(prefix: string): string {
@@ -387,16 +388,8 @@ export async function toggleStarredBody(
 }
 
 async function defaultDeleteAllFiles(): Promise<void> {
-  try {
-    const FileSystem = await import("expo-file-system");
-    if (FileSystem.documentDirectory) {
-      await FileSystem.deleteAsync(`${FileSystem.documentDirectory}gg-records/`, {
-        idempotent: true,
-      });
-    }
-  } catch {
-    // Ignore when running outside Expo runtime without injected deleteAllFiles.
-  }
+  // The records folder plus any react-native-pdf cache copies from older builds.
+  await defaultFileStore.removeAll();
 }
 
 export async function wipeAllLocalData(

@@ -2,22 +2,18 @@
   "expo": {
     "name": "Glass Government",
     "slug": "glass-government",
-    "version": "1.0.0",
+    "version": "0.1.0",
     "scheme": "glassgovernment",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
     "icon": "./assets/icon.png",
-    "splash": {
-      "image": "./assets/splash-icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#f7f5f0"
-    },
     "platforms": [
       "ios",
       "android"
     ],
     "ios": {
       "bundleIdentifier": "org.glassgovernment.mobile",
+      "buildNumber": "1",
       "supportsTablet": true,
       "infoPlist": {
         "UIBackgroundModes": [
@@ -28,9 +24,10 @@
     },
     "android": {
       "package": "org.glassgovernment.mobile",
+      "versionCode": 1,
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
-        "backgroundColor": "#1d1b18"
+        "backgroundColor": "#f0ead2"
       },
       "permissions": [
         "READ_CALENDAR",
@@ -42,6 +39,15 @@
     },
     "plugins": [
       "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/splash-icon.png",
+          "resizeMode": "contain",
+          "backgroundColor": "#f7f5f0",
+          "imageWidth": 200
+        }
+      ],
       "expo-sqlite",
       [
         "expo-font",

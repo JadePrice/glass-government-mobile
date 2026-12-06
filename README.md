@@ -22,6 +22,7 @@ glass-government-mobile/
 │   ├── data/                # SQLite/FTS5 schema, allowlist, roomSync, legisSync, downloader, dossiers, zipResolver
 │   ├── reminders/           # Local notification scheduling & native calendar export
 │   ├── search/              # Offline SQLite FTS5 unified search, SSN masking, civic acronym expansion
+│   ├── selftest/            # In-app self-test: feeds, catalog checksum, saved files, sample download
 │   ├── theme/               # Generated WCAG 2.2 AA palette tokens, radii, Typography & Reduce Motion context
 │   └── types/               # Strict TypeScript feed & database contracts
 ├── modules/
@@ -30,12 +31,14 @@ glass-government-mobile/
 ├── plugins/                 # Custom config plugin (withBackgroundAudio.js)
 ├── assets/                  # Archival icons/splash PNGs + pinned Google Fonts TTFs + SHA256SUMS.txt
 ├── fixtures/                # 6 golden JSON fixtures synced against LLM_WIKI
-├── __tests__/               # 10 Jest test suites (53 unit & UI integration tests)
+├── __tests__/               # 26 Jest test suites (137 unit & UI integration tests)
 ├── .github/workflows/       # $0 GitHub Actions CI (JS/autolink/Metro, Android Debug APK, unsigned iOS Simulator build)
-├── docs/ARCHITECTURE.md     # Full technical architecture & manual device QA checklist
+├── docs/                    # ARCHITECTURE (incl. manual device QA), BUILDING, DEPENDENCIES, ANDROID_EMULATOR, RELEASING
+├── tools/                   # refresh-contract.sh (anti-drift), android-emulator.sh (emulator testing), release.sh
+├── CHANGELOG.md             # Release notes, newest first
 ├── CONTRACT_LOCK.json       # Web<->Mobile feed & token anti-drift lockfile
 ├── tokens.generated.json    # Reconciled design tokens from LLM_WIKI
-└── app.json                 # Expo SDK 52 native manifest & plugin configuration
+└── app.json                 # Expo SDK 58 native manifest & plugin configuration
 ```
 
 ## Sources of Truth & Anti-Drift
@@ -62,3 +65,7 @@ Fonts are embedded natively via the `expo-font` config plugin and loaded in `app
 ## Building
 
 Toolchain versions, the check commands, Android and iOS builds, and how to keep the app in step with the website: [docs/BUILDING.md](./docs/BUILDING.md).
+
+Testing on a headless Android emulator, by hand or by an agent: [docs/ANDROID_EMULATOR.md](./docs/ANDROID_EMULATOR.md).
+
+Versions, the CHANGELOG and how a release is cut and signed: [docs/RELEASING.md](./docs/RELEASING.md). Release notes: [CHANGELOG.md](./CHANGELOG.md).

@@ -30,7 +30,7 @@ import {
   cancelMeetingReminder,
   scheduleMeetingReminder,
 } from "../../../src/reminders/localReminders";
-import { minTouchTargetStyle, useTheme } from "../../../src/theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import type {
   Dossier,
   LiveMeetingDetail,
@@ -114,6 +114,7 @@ export function normalizeVotes(raw: unknown): RollCallVoteRow[] {
 }
 
 export default function MeetingDetailScreen() {
+  const styles = useScaledStyles(baseStyles);
   const { jurisdiction, id } = readParams();
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
 
@@ -1074,7 +1075,7 @@ export default function MeetingDetailScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   screen: {
     flex: 1,
   },

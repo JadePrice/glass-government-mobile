@@ -100,6 +100,27 @@ describe("downloader", () => {
     await expect(downloadAndVerifyRecord(db, badUrlDoc)).rejects.toThrow(/Refused/);
   });
 
+  it("saves a download under the record's own extension", async () => {
+    const base = catalogGolden.documents[0] as unknown as MobileCatalogDocument;
+    const sheet = await seedRecord(db, {
+      ...base,
+      slug: "budget-sheet",
+      pages_url: null,
+      file: { ...base.file!, ext: "xlsx", mime: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" },
+    });
+    let dest = "";
+    const res = await downloadAndVerifyRecord(db, sheet, {
+      downloadFile: async (_url, d) => {
+        dest = d;
+        return d;
+      },
+      hashFile: async () => base.file!.sha256,
+      deleteFile: async () => undefined,
+    });
+    expect(res.ok).toBe(true);
+    expect(dest).toMatch(/\/gg-records\/budget-sheet\.xlsx$/);
+  });
+
   it("deletes file and marks failed on SHA-256 mismatch", async () => {
     const flock = await seedRecord(
       db,

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { isAllowedExternalUrl } from "../data/allowlist";
-import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 import type { MobileFileSpec } from "../types/contracts";
 
 export interface ProvenanceHeaderProps {
@@ -50,6 +50,7 @@ export function ProvenanceHeader({
   archiveUrl,
   file,
 }: ProvenanceHeaderProps) {
+  const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
   const [hashExpanded, setHashExpanded] = useState(false);
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
@@ -423,7 +424,7 @@ export function ProvenanceHeader({
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   container: {
     borderWidth: 1,
     padding: 14,

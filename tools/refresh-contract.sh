@@ -22,12 +22,19 @@ tokens=(-m scripts.roomkit.mobile_tokens
         --out-json "$APP_DIR/tokens.generated.json"
         --out-ts "$APP_DIR/src/theme/tokens.ts")
 
+# Reader vectors: the web engine's own answers for search, CSV parsing,
+# spread pairing and cite wording. src/reader/contracts tests against them.
+vectors_src="reading-room-reader/contract/mobile-vectors.json"
+vectors_dst="$APP_DIR/fixtures/reader-vectors.golden.json"
+
 if [[ "${1:-}" != "--check" ]]; then
   "$PY" "${tokens[@]}"
+  cp "$vectors_src" "$vectors_dst"
   "$PY" -m scripts.roomkit.mobile_contract write --app-dir "$APP_DIR"
 fi
 
 "$PY" "${tokens[@]}" --check
+cmp -s "$vectors_src" "$vectors_dst" || { echo "fixtures/reader-vectors.golden.json differs from the engine's vectors" >&2; exit 1; }
 "$PY" -m scripts.roomkit.mobile_contract check --app-dir "$APP_DIR"
 
 git -C "$APP_DIR" status --short

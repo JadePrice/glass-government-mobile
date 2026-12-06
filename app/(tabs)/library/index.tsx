@@ -1,17 +1,26 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
+  Image,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from "react-native";
+import {
+  matchesLibraryQuery,
+  shouldShowRecentlyAdded,
+  summaryPreview,
+  thumbnailUri,
+} from "../../../src/data/libraryView";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { getAppDb } from "../../../src/data/db";
 import { listRecords, syncReadingRoom } from "../../../src/data/roomSync";
-import { minTouchTargetStyle, useTheme } from "../../../src/theme/ThemeContext";
+import { useFocusEffectSafe } from "../../../src/reader/nav";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import type { StoredRecord } from "../../../src/types/contracts";
 
 type OfflineFilter = "all" | "downloaded";
@@ -37,10 +46,12 @@ function navigateToRecord(slug: string) {
 }
 
 export default function LibraryScreen() {
+  const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
   const [records, setRecords] = useState<StoredRecord[]>([]);
   const [offlineFilter, setOfflineFilter] = useState<OfflineFilter>("all");
   const [selectedAgency, setSelectedAgency] = useState<string>("ALL");
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -71,6 +82,26 @@ export default function LibraryScreen() {
     void loadLocal().then(() => handleSync());
   }, [loadLocal, handleSync]);
 
+  // Tabs stay mounted, so re-read the local catalog whenever the tab comes back:
+  // a save, a delete or "Wipe all local data" on another tab changes it. After a
+  // wipe the catalog is empty, so fetch it again instead of listing stale rows.
+  const firstFocus = useRef(true);
+  useFocusEffectSafe(
+    useCallback(() => {
+      if (firstFocus.current) {
+        firstFocus.current = false;
+        return;
+      }
+      void (async () => {
+        const db = await getAppDb();
+        const rows = await listRecords(db);
+        const list = Array.isArray(rows) ? rows : [];
+        setRecords(list);
+        if (list.length === 0) void handleSync();
+      })();
+    }, [handleSync]),
+  );
+
   const agencies = useMemo(() => {
     const set = new Set<string>();
     for (const r of records) {
@@ -96,9 +127,9 @@ export default function LibraryScreen() {
       if (selectedAgency !== "ALL" && r.agency.trim() !== selectedAgency) {
         return false;
       }
-      return true;
+      return matchesLibraryQuery(r, query);
     });
-  }, [records, offlineFilter, selectedAgency]);
+  }, [records, offlineFilter, selectedAgency, query]);
 
   const catalogRows = useMemo<CollectionSectionItem[]>(() => {
     const byGroup = new Map<string, StoredRecord[]>();
@@ -167,6 +198,7 @@ export default function LibraryScreen() {
     const rec = item.record!;
     const isDownloaded = rec.download_state === "verified";
     const isTextOnly = rec.file === null;
+    const thumb = thumbnailUri(rec.thumb_url);
 
     return (
       <Pressable
@@ -182,6 +214,26 @@ export default function LibraryScreen() {
           },
         ]}
       >
+        <View style={styles.rowWithThumb}>
+        {thumb ? (
+          <Image
+            source={{ uri: thumb }}
+            accessibilityIgnoresInvertColors
+            accessible={false}
+            resizeMode="cover"
+            style={[styles.thumb, { borderColor: colors.rule, backgroundColor: colors["surface-sunk"] }]}
+          />
+        ) : (
+          <View
+            accessible={false}
+            style={[styles.thumb, styles.thumbBlank, { borderColor: colors.rule, backgroundColor: colors["surface-sunk"] }]}
+          >
+            <Text style={[styles.thumbBlankText, { color: colors["ink-soft"], fontFamily: fontFamilies.display }]}>
+              {isTextOnly ? "TEXT" : "FILE"}
+            </Text>
+          </View>
+        )}
+        <View style={styles.rowText}>
         <View style={styles.catalogRowHeader}>
           <Text
             style={[
@@ -202,7 +254,7 @@ export default function LibraryScreen() {
           {[rec.agency, rec.date].filter(Boolean).join(" • ")}
         </Text>
 
-        {rec.summary ? (
+        {summaryPreview(rec.summary) ? (
           <Text
             numberOfLines={2}
             style={[
@@ -210,7 +262,7 @@ export default function LibraryScreen() {
               { color: colors["ink-soft"], fontFamily: fontFamilies.body },
             ]}
           >
-            {rec.summary}
+            {summaryPreview(rec.summary)}
           </Text>
         ) : null}
 
@@ -281,6 +333,8 @@ export default function LibraryScreen() {
             </View>
           ) : null}
         </View>
+        </View>
+        </View>
       </Pressable>
     );
   };
@@ -288,6 +342,28 @@ export default function LibraryScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
       <View style={[styles.controlsWrap, { borderBottomColor: colors.rule }]}>
+        <TextInput
+          value={query}
+          onChangeText={setQuery}
+          placeholder="Search the library"
+          placeholderTextColor={colors["ink-soft"]}
+          accessibilityLabel="Search the library by title, agency or summary"
+          autoCorrect={false}
+          autoCapitalize="none"
+          clearButtonMode="while-editing"
+          returnKeyType="search"
+          style={[
+            styles.searchInput,
+            minTouchTargetStyle,
+            {
+              color: colors.ink,
+              borderColor: colors.rule,
+              backgroundColor: colors.surface,
+              borderRadius: radii.radius,
+              fontFamily: fontFamilies.body,
+            },
+          ]}
+        />
         <View style={styles.topControlsRow}>
           <View style={styles.offlineChips}>
             {(
@@ -417,7 +493,12 @@ export default function LibraryScreen() {
             void handleSync();
           }}
           ListHeaderComponent={
-            recentlyAdded.length > 0 && offlineFilter === "all" && selectedAgency === "ALL" ? (
+            shouldShowRecentlyAdded({
+              count: recentlyAdded.length,
+              offlineFilter,
+              selectedAgency,
+              query,
+            }) ? (
               <View
                 style={[
                   styles.recentSection,
@@ -475,7 +556,7 @@ export default function LibraryScreen() {
                   ))}
                 </ScrollView>
               </View>
-            ) : null
+            ) : undefined
           }
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
@@ -496,7 +577,7 @@ export default function LibraryScreen() {
   );
 }
 
-const styles = StyleSheet.create({
+const baseStyles = StyleSheet.create({
   screen: {
     flex: 1,
   },
@@ -588,18 +669,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: 1,
   },
   collectionTitle: {
+    flex: 1,
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
   collectionCount: {
+    flexShrink: 0,
     fontSize: 12,
   },
   catalogRow: {
@@ -624,6 +709,36 @@ const styles = StyleSheet.create({
   recordSummary: {
     fontSize: 14,
     lineHeight: 20,
+  },
+  searchInput: {
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    fontSize: 16,
+    marginBottom: 8,
+  },
+  rowWithThumb: {
+    flexDirection: "row",
+    gap: 12,
+    alignItems: "flex-start",
+  },
+  rowText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  thumb: {
+    width: 56,
+    height: 72,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 3,
+  },
+  thumbBlank: {
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  thumbBlankText: {
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.5,
   },
   rowBadges: {
     flexDirection: "row",

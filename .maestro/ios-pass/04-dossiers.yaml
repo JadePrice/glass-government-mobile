@@ -1,0 +1,10 @@
+appId: org.glassgovernment.mobile
+name: "04 Dossiers without the Appearance card (A11)"
+---
+- runFlow: _wait-library.yaml
+- tapOn: "Dossiers tab"
+- takeScreenshot: 13-dossiers
+- scrollUntilVisible:
+    element: "Offline Storage.*"
+    direction: DOWN
+- takeScreenshot: 13b-dossiers-offline-storage

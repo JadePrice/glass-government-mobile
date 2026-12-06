@@ -1,0 +1,183 @@
+name: Release
+
+# Pushing a tag vX.Y.Z (made by tools/release.sh) builds a signed Android
+# APK and an unsigned iOS IPA from that commit and drafts a GitHub release
+# with both, their SHA-256 sums and the CHANGELOG notes. The owner reviews
+# the draft and publishes it. See docs/RELEASING.md.
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: Version, changelog, typecheck & tests
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag matches package.json, app.json and CHANGELOG
+        id: v
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          node -e '
+            const tag = process.argv[1];
+            const pkg = require("./package.json").version;
+            const app = require("./app.json").expo;
+            const fail = (m) => { console.error(m); process.exit(1); };
+            if (pkg !== tag) fail(`package.json is ${pkg}, tag is ${tag}`);
+            if (app.version !== tag) fail(`app.json is ${app.version}, tag is ${tag}`);
+            if (String(app.android.versionCode) !== app.ios.buildNumber) fail("android.versionCode and ios.buildNumber differ");
+            const log = require("fs").readFileSync("CHANGELOG.md", "utf8");
+            if (!log.includes(`## [${tag}] - `)) fail(`CHANGELOG.md has no "## [${tag}] - <date>" section`);
+          ' "$TAG"
+          echo "version=$TAG" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  android:
+    name: Android release APK (signed)
+    runs-on: ubuntu-latest
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - run: npm ci
+      - run: CI=1 npx expo prebuild --platform android --clean
+
+      - name: Build and sign the release APK
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
+        run: |
+          # No fallback to a debug key: every release must carry the same
+          # signature, or phones refuse to install it over the last one.
+          if [ -z "$KEYSTORE_B64" ] || [ -z "$KEYSTORE_PASSWORD" ]; then
+            echo "::error::ANDROID_RELEASE_KEYSTORE_B64 / ANDROID_RELEASE_KEYSTORE_PASSWORD secrets are not set (docs/RELEASING.md)"
+            exit 1
+          fi
+          KS="$RUNNER_TEMP/release.p12"
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
+          cd android
+          ./gradlew assembleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file="$KS" \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias=gg-release \
+            -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+          rm -f "$KS"
+
+      - name: Check the signature and the embedded JS bundle
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          unzip -l "$APK" | grep -q "assets/index.android.bundle"
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK" | tee signer.txt
+          grep -q "CN=Glass Government Mobile" signer.txt
+          cp "$APK" "glass-government-${{ needs.verify.outputs.version }}.apk"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: glass-government-${{ needs.verify.outputs.version }}.apk
+
+  ios:
+    name: iOS unsigned IPA
+    # Expo SDK 58 needs Swift 6.2 (Xcode 26+).
+    runs-on: macos-26
+    needs: verify
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: CI=1 npx expo prebuild --platform ios --clean
+      - name: Build unsigned Release device app
+        run: |
+          cd ios
+          pod install
+          xcodebuild \
+            -workspace GlassGovernment.xcworkspace \
+            -scheme GlassGovernment \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios-device \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            build
+      - name: Package the IPA
+        run: |
+          APP_PATH="ios/build/ios-device/Build/Products/Release-iphoneos/GlassGovernment.app"
+          test -f "$APP_PATH/main.jsbundle"
+          V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
+          test "$V" = "${{ needs.verify.outputs.version }}"
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          cd build
+          zip -qry "../glass-government-${{ needs.verify.outputs.version }}-unsigned.ipa" Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-ios
+          path: glass-government-${{ needs.verify.outputs.version }}-unsigned.ipa
+
+  draft-release:
+    name: Draft the GitHub release
+    runs-on: ubuntu-latest
+    needs: [verify, android, ios]
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Notes, checksums, draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          V: ${{ needs.verify.outputs.version }}
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+          cd ..
+          # This version's CHANGELOG section, without its heading.
+          awk -v v="$V" '
+            index($0, "## [" v "]") == 1 { on = 1; next }
+            on && /^## \[/ { exit }
+            on { print }
+          ' CHANGELOG.md > notes.md
+          cat >> notes.md <<EOF
+
+          ---
+          **Install.** Android: download \`glass-government-$V.apk\` and open it (allow installs from this source). iPhone: sign and install \`glass-government-$V-unsigned.ipa\` with Sideloadly or AltServer and a free Apple ID (iOS 16.4 or later); see docs/BUILDING.md. Check downloads against \`SHA256SUMS.txt\`.
+          EOF
+          PRE=""
+          case "$V" in 0.*) PRE="--prerelease" ;; esac
+          gh release create "v$V" dist/* --draft $PRE \
+            --title "Glass Government $V" --notes-file notes.md --verify-tag
