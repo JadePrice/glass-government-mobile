@@ -21,9 +21,16 @@ export function pageReference(page: PageTextEntry | undefined | null): string | 
 }
 
 /** Cite a page; `fromPassage` when the reader asked for a passage (a search hit). */
-export function citePage(pageNumber: number, page: PageTextEntry | undefined | null, fromPassage: boolean): PageCite {
+export function citePage(
+  pageNumber: number,
+  page: PageTextEntry | undefined | null,
+  fromPassage: boolean,
+  recordCitation?: string | null,
+): PageCite {
   const title = `Citation for page ${pageNumber}`;
-  const reference = pageReference(page);
+  const pageRef = pageReference(page);
+  const fallbackCitation = typeof recordCitation === "string" && recordCitation.trim() ? recordCitation.trim() : null;
+  const reference = pageRef ?? (fallbackCitation ? `${fallbackCitation} (p. ${pageNumber})` : null);
   if (!reference) return { title, reference: null, note: CITE_UNRESOLVED, announcement: CITE_UNRESOLVED };
   if (fromPassage) {
     return { title, reference, note: CITE_PAGE_FALLBACK, announcement: `Exact passage unavailable; citing page ${pageNumber}` };

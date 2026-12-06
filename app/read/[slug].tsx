@@ -57,7 +57,21 @@ export interface ReaderScreenProps {
   /** Tests pass these instead of route params and the database. */
   slug?: string;
   page?: number | null;
+  insets?: { top: number; bottom: number };
   loadRecord?: (slug: string) => Promise<{ record: StoredRecord | null; pages: PageTextEntry[] }>;
+}
+
+function useSafeInsetsSafe(): { top: number; bottom: number } {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const mod = require("react-native-safe-area-context") as {
+      useSafeAreaInsets?: () => { top?: number; bottom?: number };
+    };
+    const insets = typeof mod?.useSafeAreaInsets === "function" ? mod.useSafeAreaInsets() : null;
+    return { top: insets?.top ?? 0, bottom: insets?.bottom ?? 0 };
+  } catch {
+    return { top: 0, bottom: 0 };
+  }
 }
 
 async function defaultLoad(slug: string) {
@@ -91,6 +105,8 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const slug = props.slug ?? params.slug ?? "";
   const startPage = props.page !== undefined ? props.page : parsePageTarget(params.page);
   const { colors, radii, fontFamilies, reduceMotion, textScale } = useTheme();
+  const safeInsets = useSafeInsetsSafe();
+  const insets = props.insets ?? safeInsets;
   const load = props.loadRecord ?? defaultLoad;
 
   const [loading, setLoading] = useState(true);
@@ -160,7 +176,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const pageEntry = useCallback((n: number) => pages.find((p) => p.n === n), [pages]);
 
   const header = (
-    <View style={[styles.header, { borderColor: colors.rule, backgroundColor: colors.surface }]}>
+    <View testID="reader-header" style={[styles.header, { borderColor: colors.rule, backgroundColor: colors.surface, paddingTop: 8 + insets.top }]}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Close reader"
@@ -182,7 +198,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
 
   if (loading) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+      <View style={[styles.screen, { backgroundColor: colors["page-bg"], paddingBottom: insets.bottom }]}>
         {header}
         <ActivityIndicator accessibilityLabel="Loading record" />
       </View>
@@ -191,7 +207,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
 
   if (!record) {
     return (
-      <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+      <View style={[styles.screen, { backgroundColor: colors["page-bg"], paddingBottom: insets.bottom }]}>
         {header}
         <Fallback
           message={loadError ?? "This record is not on this device. It may have been removed from Glass Government."}
@@ -317,7 +333,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const tools = paged ? (
     <View style={[styles.tools, { borderColor: colors.rule }]}>
       {toolButton("search", "Search", () => setSearchOpen((v) => !v), { accessibilityState: { expanded: searchOpen } })}
-      {toolButton("cite", "Cite this page", () => setCite(citePage(currentPage, pageEntry(currentPage), false)))}
+      {toolButton("cite", "Cite this page", () => setCite(citePage(currentPage, pageEntry(currentPage), false, record.citation)))}
       {pages.length > 0
         ? toolButton("listen", "Listen from this page", () => openRecordScreen(slug, currentPage, "listen"), {
             accessibilityHint: "Opens Listen on the record screen at this page. Playback starts only when you press Play.",
@@ -327,7 +343,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   ) : null;
 
   return (
-    <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+    <View testID="reader-screen" style={[styles.screen, { backgroundColor: colors["page-bg"], paddingBottom: insets.bottom }]}>
       {header}
       {tools}
       {paged && searchOpen ? (
@@ -335,7 +351,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
           pages={pages}
           onQueryChange={(q) => setHighlight(q || null)}
           onJump={(n) => setJumpTo((j) => ({ page: n, seq: (j?.seq ?? 0) + 1 }))}
-          onCite={(n) => setCite(citePage(n, pageEntry(n), true))}
+          onCite={(n) => setCite(citePage(n, pageEntry(n), true, record.citation))}
         />
       ) : null}
       {cite ? <CitePanel cite={cite} onClose={() => setCite(null)} /> : null}
