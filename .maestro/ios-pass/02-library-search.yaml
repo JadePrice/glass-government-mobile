@@ -1,0 +1,9 @@
+appId: org.glassgovernment.mobile
+name: "02 Library search hides Recently Added (A4) and collection headers (A9)"
+---
+- runFlow: _wait-library.yaml
+- takeScreenshot: 03-library
+- tapOn: "Search the library.*"
+- inputText: "axon body"
+- hideKeyboard
+- takeScreenshot: 04-library-search

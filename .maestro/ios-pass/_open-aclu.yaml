@@ -1,0 +1,9 @@
+appId: org.glassgovernment.mobile
+---
+- tapOn: "Search the library.*"
+- inputText: "ACLU"
+- hideKeyboard
+- tapOn: "Open record ACLU.*"
+- extendedWaitUntil:
+    visible: "Open the full-screen reader"
+    timeout: 30000

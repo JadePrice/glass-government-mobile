@@ -1,0 +1,13 @@
+appId: org.glassgovernment.mobile
+name: "05 Self-test"
+---
+- runFlow: _wait-library.yaml
+- tapOn: "Settings"
+- tapOn: "Run the self-test"
+- tapOn: "Run the self-test"
+- extendedWaitUntil:
+    visible: ".*passed, .* failed.*"
+    timeout: 180000
+- takeScreenshot: 02-selftest
+- scroll
+- takeScreenshot: 02b-selftest-more
