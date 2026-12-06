@@ -11,6 +11,9 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Aligned the Record offline delete button label (`Remove offline copy`) and singular `1 file` wording across Dossiers and Self-test.
 
 ### Fixed
+- Record Summary joins the PDF's line wraps inside a paragraph, so sentences no longer break mid-line.
+- On iPhone the back button on Record and Settings says "Back" instead of "(tabs)".
+- The record's file check line no longer repeats its label ("Verified: File check: ...").
 - Added safe-area top and bottom insets to the full-screen reader so the Close button and title no longer overlap the Android status bar (including at 150% text size).
 - Full-screen reader "Cite this page" now falls back to the record's citation plus page number when per-page passage citations are absent.
 - Library hides the Recently Added shelf while searching, and collection headers wrap without colliding with or clipping the record count at 150% text size.

@@ -5,5 +5,21 @@ appId: org.glassgovernment.mobile
 - hideKeyboard
 - tapOn: "Open record ACLU.*"
 - extendedWaitUntil:
-    visible: "Open the full-screen reader"
+    visible: "Official source|Agency: .*"
+    timeout: 30000
+# The full-screen reader opens only saved, checked files: save it first
+# (a later flow finds it already saved, so the tap is optional).
+- scrollUntilVisible:
+    element: "Remove offline.*|Save document offline|Save Offline.*"
+    direction: DOWN
+    timeout: 30000
+- tapOn:
+    text: "Save document offline|Save Offline.*"
+    optional: true
+- extendedWaitUntil:
+    visible: "Remove offline.*"
+    timeout: 120000
+- scrollUntilVisible:
+    element: "Open the full-screen reader"
+    direction: DOWN
     timeout: 30000

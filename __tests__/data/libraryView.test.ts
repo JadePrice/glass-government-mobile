@@ -42,7 +42,14 @@ describe("summaryPreview", () => {
   });
 
   it("keeps a leading year line (only 1-3 digit page numbers are dropped)", () => {
-    expect(tidyRecordSummary("2024\nAnnual report")).toBe("2024\nAnnual report");
+    expect(tidyRecordSummary("2024\nAnnual report")).toBe("2024 Annual report");
+  });
+
+  it("joins PDF line wraps inside a paragraph but keeps paragraph breaks (A13)", () => {
+    const raw = "NOVEMBER 2024\n\nPolice Departments Shouldn’t Allow Officers to Use \nAI to\nDraft Police Reports\n\nJay Stanley";
+    expect(tidyRecordSummary(raw)).toBe(
+      "NOVEMBER 2024\n\nPolice Departments Shouldn’t Allow Officers to Use AI to Draft Police Reports\n\nJay Stanley",
+    );
   });
 
   it("handles empty and missing summaries", () => {
@@ -60,7 +67,14 @@ describe("tidyRecordSummary", () => {
   });
 
   it("keeps a leading year line (only 1-3 digit page numbers are dropped)", () => {
-    expect(tidyRecordSummary("2024\nAnnual report")).toBe("2024\nAnnual report");
+    expect(tidyRecordSummary("2024\nAnnual report")).toBe("2024 Annual report");
+  });
+
+  it("joins PDF line wraps inside a paragraph but keeps paragraph breaks (A13)", () => {
+    const raw = "NOVEMBER 2024\n\nPolice Departments Shouldn’t Allow Officers to Use \nAI to\nDraft Police Reports\n\nJay Stanley";
+    expect(tidyRecordSummary(raw)).toBe(
+      "NOVEMBER 2024\n\nPolice Departments Shouldn’t Allow Officers to Use AI to Draft Police Reports\n\nJay Stanley",
+    );
   });
 
   it("handles empty and missing summaries", () => {
