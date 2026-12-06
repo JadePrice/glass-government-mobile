@@ -1,0 +1,91 @@
+name: iOS Simulator Pass
+
+# Hand-started visual QA on an iPhone simulator: builds a Release simulator app
+# (JS bundle embedded, no Metro), runs the Maestro flows in .maestro/ios-pass in
+# order, and uploads the screenshots. Reads public feeds only; writes nothing.
+# workflow_dispatch only works once this file is on main; until then a push that
+# touches the QA files themselves starts it.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - ".maestro/ios-pass/**"
+      - ".github/workflows/ios-simulator-pass.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator-pass:
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+      - run: CI=1 npx expo prebuild --platform ios --clean
+
+      - name: Build Release simulator app
+        run: |
+          cd ios
+          pod install
+          xcodebuild \
+            -workspace GlassGovernment.xcworkspace \
+            -scheme GlassGovernment \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios-sim \
+            CODE_SIGNING_ALLOWED=NO \
+            build
+          test -f build/ios-sim/Build/Products/Release-iphonesimulator/GlassGovernment.app/main.jsbundle
+
+      - name: Boot an iPhone simulator and install
+        run: |
+          UDID=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+$"))] | last | .udid')
+          test -n "$UDID" && test "$UDID" != null
+          xcrun simctl list devices available | grep "$UDID"
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" ios/build/ios-sim/Build/Products/Release-iphonesimulator/GlassGovernment.app
+
+      - name: Install Maestro
+        run: |
+          curl -Ls "https://get.maestro.mobile.dev" | bash
+          echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
+
+      - name: Run flows in order
+        run: |
+          maestro --version
+          mkdir -p qa/shots qa/logs
+          cd qa/shots
+          fails=0
+          for f in ../../.maestro/ios-pass/0*.yaml; do
+            name=$(basename "$f" .yaml)
+            echo "::group::$name"
+            if maestro --device "$UDID" test "$f" > "../logs/$name.log" 2>&1; then
+              echo "$name: pass" | tee -a ../summary.txt
+            else
+              echo "$name: FAIL" | tee -a ../summary.txt
+              xcrun simctl io "$UDID" screenshot "fail-$name.png" || true
+              fails=$((fails + 1))
+            fi
+            tail -20 "../logs/$name.log"
+            echo "::endgroup::"
+          done
+          cat ../summary.txt
+          test "$fails" -eq 0
+
+      - name: Upload screenshots and logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: glass-government-mobile-ios-simulator-pass
+          path: qa/

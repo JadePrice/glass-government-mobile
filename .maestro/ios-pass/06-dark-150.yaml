@@ -1,0 +1,22 @@
+appId: org.glassgovernment.mobile
+name: "06 Dark mode and 150% text (A7, A9 at large text)"
+---
+- runFlow: _wait-library.yaml
+- tapOn: "Settings"
+- tapOn: "Dark"
+- repeat:
+    times: 6
+    while:
+      notVisible: "Larger text, now 150 percent"
+    commands:
+      - tapOn: "Larger text, now .*"
+- takeScreenshot: 21-dark150-settings
+- runFlow: _wait-library.yaml
+- takeScreenshot: 15-dark150-library
+- runFlow: _open-aclu.yaml
+- takeScreenshot: 16-dark150-record-aclu
+- tapOn: "Open the full-screen reader"
+- extendedWaitUntil:
+    visible: "Close reader"
+    timeout: 30000
+- takeScreenshot: 18-dark150-fullscreen-reader
