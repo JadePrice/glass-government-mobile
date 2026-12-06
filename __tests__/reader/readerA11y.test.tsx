@@ -192,4 +192,24 @@ describe("ReaderScreen", () => {
     expect(fallbackMessage("download-only", r, null)).toBe("This is a DOCX file (1 KB). Save it on the record screen, then open it in another app.");
     expect(fallbackMessage(null, record({ file: null }), null)).toMatch(/No file is attached/);
   });
+
+  it("applies top and bottom safe-area insets to keep Close reader below the status bar", async () => {
+    await render(
+      <ReaderScreen
+        slug="doc"
+        page={null}
+        insets={{ top: 48, bottom: 24 }}
+        loadRecord={async () => ({ record: record({}), pages: [] })}
+      />,
+    );
+    await screen.findByRole("header");
+    const rootStyle = StyleSheet.flatten(screen.getByTestId("reader-screen").props.style as never) as {
+      paddingBottom?: number;
+    };
+    const headerStyle = StyleSheet.flatten(screen.getByTestId("reader-header").props.style as never) as {
+      paddingTop?: number;
+    };
+    expect(rootStyle.paddingBottom).toBe(24);
+    expect(headerStyle.paddingTop).toBe(56);
+  });
 });

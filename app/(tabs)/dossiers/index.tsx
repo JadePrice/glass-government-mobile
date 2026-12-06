@@ -31,7 +31,6 @@ import { listRecords } from "../../../src/data/roomSync";
 import { useFocusEffectSafe } from "../../../src/reader/nav";
 import {
   minTouchTargetStyle,
-  ThemeMode,
   useTheme,
   useScaledStyles,
 } from "../../../src/theme/ThemeContext";
@@ -91,8 +90,7 @@ function navigateToDossierItem(item: DossierItem) {
 
 export default function DossiersScreen() {
   const styles = useScaledStyles(baseStyles);
-  const { mode, setMode, colors, status, radii, fontFamilies, activeButtonStyle } =
-    useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
 
   const [loading, setLoading] = useState(true);
   const [dossiers, setDossiers] = useState<Dossier[]>([]);
@@ -812,7 +810,7 @@ export default function DossiersScreen() {
               { color: colors.ink, fontFamily: fontFamilies.display },
             ]}
           >
-            Offline Storage ({downloadedRecords.length} files • {formatBytes(storageBytes)})
+            Offline Storage ({downloadedRecords.length} {downloadedRecords.length === 1 ? "file" : "files"} • {formatBytes(storageBytes)})
           </Text>
           {downloadedRecords.length === 0 ? (
             <GapBanner
@@ -878,64 +876,6 @@ export default function DossiersScreen() {
               </View>
             ))
           )}
-        </View>
-
-        {/* Theme Switcher */}
-        <View
-          style={[
-            styles.card,
-            {
-              backgroundColor: colors.surface,
-              borderColor: colors.rule,
-              borderRadius: radii.radius,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.sectionHeading,
-              { color: colors.ink, fontFamily: fontFamilies.display },
-            ]}
-          >
-            Appearance
-          </Text>
-          <View style={styles.themeRow} accessibilityRole="radiogroup" accessibilityLabel="Color theme">
-            {(["system", "light", "dark"] as ThemeMode[]).map((option) => {
-              const active = mode === option;
-              const label =
-                option === "system" ? "System" : option === "light" ? "Light" : "Dark";
-              return (
-                <Pressable
-                  key={option}
-                  accessibilityRole="radio"
-                  accessibilityLabel={`${label} theme`}
-                  accessibilityState={{ selected: active }}
-                  onPress={() => setMode(option)}
-                  style={[
-                    styles.themeBtn,
-                    minTouchTargetStyle,
-                    active
-                      ? activeButtonStyle.container
-                      : {
-                          backgroundColor: colors["surface-sunk"],
-                          borderColor: colors.rule,
-                        },
-                    { borderRadius: radii.radius },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.themeText,
-                      active ? activeButtonStyle.text : { color: colors.ink },
-                      { fontFamily: fontFamilies.display },
-                    ]}
-                  >
-                    {label}
-                  </Text>
-                </Pressable>
-              );
-            })}
-          </View>
         </View>
 
         {/* About & Verification & Wipe */}
@@ -1253,21 +1193,6 @@ const baseStyles = StyleSheet.create({
   },
   starredJur: {
     fontSize: 12,
-  },
-  themeRow: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  themeBtn: {
-    flex: 1,
-    borderWidth: 1,
-    paddingVertical: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  themeText: {
-    fontSize: 14,
-    fontWeight: "700",
   },
   aboutBody: {
     fontSize: 14,

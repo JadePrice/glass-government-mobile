@@ -25,6 +25,18 @@ describe("citations (web wording, offline)", () => {
     expect(hit.note).toBe(CITE_PAGE_FALLBACK);
     expect(hit.announcement).toBe("Exact passage unavailable; citing page 1");
     expect(citePage(2, pages[1], true)).toMatchObject({ reference: null, note: CITE_UNRESOLVED });
+    expect(citePage(2, pages[1], false, "ACLU Draft One Policy.")).toEqual({
+      title: "Citation for page 2",
+      reference: "ACLU Draft One Policy. (p. 2)",
+      note: null,
+      announcement: "Citation for page 2 ready",
+    });
+    expect(citePage(2, pages[1], true, "ACLU Draft One Policy.")).toEqual({
+      title: "Citation for page 2",
+      reference: "ACLU Draft One Policy. (p. 2)",
+      note: CITE_PAGE_FALLBACK,
+      announcement: "Exact passage unavailable; citing page 2",
+    });
   });
 
   it("counts like the web's find bar", () => {

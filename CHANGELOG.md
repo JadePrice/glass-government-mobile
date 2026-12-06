@@ -6,6 +6,17 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Changed
+- Removed the duplicate Appearance switcher from Dossiers (theme settings remain in Settings under the header gear).
+- Aligned the Record offline delete button label (`Remove offline copy`) and singular `1 file` wording across Dossiers and Self-test.
+
+### Fixed
+- Added safe-area top and bottom insets to the full-screen reader so the Close button and title no longer overlap the Android status bar (including at 150% text size).
+- Full-screen reader "Cite this page" now falls back to the record's citation plus page number when per-page passage citations are absent.
+- Library hides the Recently Added shelf while searching, and collection headers wrap without colliding with or clipping the record count at 150% text size.
+- Record screen Summary cards drop lone leading page numbers and excessive blank lines.
+- Offline Self-test feed errors display plain-language connection guidance instead of raw Java network exceptions.
+
 ## [0.1.0] - 2026-12-05
 
 First versioned test build: Expo SDK 58, the full-screen reader, and the fixes and requests from the first iPhone test round.

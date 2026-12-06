@@ -96,6 +96,20 @@ describe("runSelfTest", () => {
     expect(results.find((r) => r.id === "voices")).toMatchObject({ status: "fail", detail: "Error: no tts" });
     expect(results).toHaveLength(9);
   });
+
+  it("maps Android/network fetch exceptions to plain words and uses singular Saved files grammar", async () => {
+    const d = deps({
+      fetchImpl: (async () => {
+        throw new Error('fetch failed: java.net.UnknownHostException: Unable to resolve host "glassgovernment.org"');
+      }) as unknown as typeof fetch,
+    });
+    const by = Object.fromEntries((await runSelfTest(d)).map((r) => [r.id, r]));
+    expect(by.manifest.status).toBe("fail");
+    expect(by.manifest.detail).toBe("Could not reach the site. Check your internet connection, or turn off airplane mode.");
+    expect(by.manifest.detail).not.toContain("UnknownHostException");
+    expect(by.saved.status).toBe("pass");
+    expect(by.saved.detail).toBe("1 file matches its SHA-256.");
+  });
 });
 
 describe("formatReport", () => {

@@ -10,7 +10,12 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { matchesLibraryQuery, summaryPreview, thumbnailUri } from "../../../src/data/libraryView";
+import {
+  matchesLibraryQuery,
+  shouldShowRecentlyAdded,
+  summaryPreview,
+  thumbnailUri,
+} from "../../../src/data/libraryView";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { getAppDb } from "../../../src/data/db";
 import { listRecords, syncReadingRoom } from "../../../src/data/roomSync";
@@ -488,7 +493,12 @@ export default function LibraryScreen() {
             void handleSync();
           }}
           ListHeaderComponent={
-            recentlyAdded.length > 0 && offlineFilter === "all" && selectedAgency === "ALL" ? (
+            shouldShowRecentlyAdded({
+              count: recentlyAdded.length,
+              offlineFilter,
+              selectedAgency,
+              query,
+            }) ? (
               <View
                 style={[
                   styles.recentSection,
@@ -659,18 +669,22 @@ const baseStyles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    gap: 8,
     paddingHorizontal: 14,
     paddingVertical: 10,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderBottomWidth: 1,
   },
   collectionTitle: {
+    flex: 1,
+    flexShrink: 1,
     fontSize: 14,
     fontWeight: "700",
     textTransform: "uppercase",
     letterSpacing: 0.5,
   },
   collectionCount: {
+    flexShrink: 0,
     fontSize: 12,
   },
   catalogRow: {

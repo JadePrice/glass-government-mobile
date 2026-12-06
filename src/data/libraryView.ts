@@ -40,7 +40,40 @@ function fold(s: string): string {
  */
 export function summaryPreview(summary: string | null | undefined): string {
   return (summary ?? "")
-    .replace(/^\s*\d{1,4}[ \t]*\r?\n/, "")
+    .replace(/^\s*\d{1,3}[ \t]*\r?\n/, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+/**
+ * Clean a catalog summary for the Record detail card: drop a lone leading OCR
+ * page number, trim horizontal whitespace per line, and collapse excessive
+ * blank lines while keeping paragraph breaks readable.
+ */
+export function tidyRecordSummary(summary: string | null | undefined): string {
+  const withoutLeadingPage = (summary ?? "").replace(/^\s*\d{1,3}[ \t]*\r?\n/, "");
+  return withoutLeadingPage
+    .split(/\r?\n/)
+    .map((line) => line.replace(/[ \t]+/g, " ").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+/**
+ * Show the Recently Added strip only on the unfiltered Library view (hidden
+ * while searching, filtering by Downloaded, or filtering by agency).
+ */
+export function shouldShowRecentlyAdded(opts: {
+  count: number;
+  offlineFilter: string;
+  selectedAgency: string;
+  query: string;
+}): boolean {
+  return (
+    opts.count > 0 &&
+    opts.offlineFilter === "all" &&
+    opts.selectedAgency === "ALL" &&
+    opts.query.trim() === ""
+  );
 }

@@ -27,6 +27,7 @@ import {
 } from "../../src/components/ReadAloudBar";
 import { openReader, useFocusEffectSafe } from "../../src/reader/nav";
 import { resolveViewerSource } from "../../src/reader/viewerSource";
+import { tidyRecordSummary } from "../../src/data/libraryView";
 import { getAppDb } from "../../src/data/db";
 import {
   addToDossier,
@@ -581,6 +582,7 @@ export default function RecordDetailScreen() {
 
   const isDownloaded = record.download_state === "verified";
   const hasOcrText = pages.length > 0;
+  const cleanSummary = tidyRecordSummary(record.summary);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
@@ -597,7 +599,7 @@ export default function RecordDetailScreen() {
           file={record.file}
         />
 
-        {record.summary || record.display.notes || record.notes ? (
+        {cleanSummary || record.display.notes || record.notes ? (
           <View
             style={[
               styles.card,
@@ -608,14 +610,14 @@ export default function RecordDetailScreen() {
               },
             ]}
           >
-            {record.summary ? (
+            {cleanSummary ? (
               <Text
                 style={[
                   styles.summaryText,
                   { color: colors.ink, fontFamily: fontFamilies.body },
                 ]}
               >
-                {record.summary}
+                {cleanSummary}
               </Text>
             ) : null}
             {record.display.notes || record.notes ? (
@@ -699,7 +701,7 @@ export default function RecordDetailScreen() {
 
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Delete offline copy"
+                    accessibilityLabel="Remove offline copy"
                     onPress={() => {
                       void handleDeleteOffline();
                     }}

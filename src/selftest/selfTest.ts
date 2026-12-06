@@ -66,6 +66,17 @@ async function getJson(deps: SelfTestDeps, url: string): Promise<{ status: numbe
   return { status: res.status, body, text };
 }
 
+const NETWORK_ERR_RE =
+  /UnknownHostException|Unable to resolve host|Network request failed|Failed to fetch|fetch failed|ECONNREFUSED|ENOTFOUND|AbortError|timed out/i;
+
+export function friendlySelfTestError(error: unknown): string {
+  const msg = error instanceof Error ? error.message : String(error);
+  if (NETWORK_ERR_RE.test(msg)) {
+    return "Could not reach the site. Check your internet connection, or turn off airplane mode.";
+  }
+  return `Error: ${msg}`;
+}
+
 export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult) => void): Promise<CheckResult[]> {
   const out: CheckResult[] = [];
   const push = (r: CheckResult) => {
@@ -76,7 +87,7 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
     try {
       push(await fn());
     } catch (e) {
-      push(result(id, label, "fail", `Error: ${e instanceof Error ? e.message : String(e)}`));
+      push(result(id, label, "fail", friendlySelfTestError(e)));
     }
   };
 
@@ -148,7 +159,12 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
     const checked = Math.min(cap, saved.length);
     const more = saved.length > cap ? ` (checked the first ${cap} of ${saved.length})` : "";
     return bad.length === 0
-      ? result("saved", "Saved files", "pass", `${checked} file${checked === 1 ? "" : "s"} match their SHA-256${more}.`)
+      ? result(
+          "saved",
+          "Saved files",
+          "pass",
+          `${checked === 1 ? "1 file matches its SHA-256" : `${checked} files match their SHA-256`}${more}.`,
+        )
       : result("saved", "Saved files", "fail", `${bad.length} file(s) changed on disk: ${bad.join(", ")}. Delete and save them again.`);
   });
 
