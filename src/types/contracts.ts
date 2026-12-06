@@ -33,10 +33,18 @@ export interface RecordDisplay {
   details?: Array<{ label: string; value: string; url?: string; code?: boolean; note?: string }>;
 }
 
+/** Citation text per style, as the website offers them. Any subset; absent on older feeds. */
+export interface RecordCitations {
+  mla?: string;
+  chicago?: string;
+  apa?: string;
+}
+
 export interface MobileCatalogDocument {
   slug: string;
   title: string;
   citation: string;
+  citations?: RecordCitations;
   agency: string;
   date: string;
   summary: string;

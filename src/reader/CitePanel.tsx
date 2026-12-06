@@ -1,25 +1,34 @@
-import React, { useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import { AccessibilityInfo, Pressable, Share, StyleSheet, Text, View } from "react-native";
 import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
 import type { PageCite } from "./contracts/cite";
 
 /**
  * A page citation from pages.json, with the web's notes when the exact
- * passage can't be resolved. Shared through the system share sheet (which
- * offers Copy). Works offline: nothing here needs the network.
+ * passage can't be resolved. Shows the website's citation styles as tabs
+ * (MLA 9th, Chicago 17th, APA 7th) when the record has them, with the page on
+ * its own line. Copy and Share both go through the system share sheet, which
+ * offers Copy (the app has no clipboard module). Works offline.
  */
 export interface CitePanelProps {
   cite: PageCite;
   onClose: () => void;
   share?: (message: string) => Promise<unknown>;
+  /** Defaults to the share sheet, whose Copy action puts the text on the clipboard. */
+  copy?: (message: string) => Promise<unknown>;
 }
 
-export function CitePanel({ cite, onClose, share }: CitePanelProps) {
+export function CitePanel({ cite, onClose, share, copy }: CitePanelProps) {
   const { colors, radii, fontFamilies, textScale } = useTheme();
+  const [styleId, setStyleId] = useState<string | null>(null);
   useEffect(() => {
     AccessibilityInfo.announceForAccessibility(cite.announcement);
+    setStyleId(null);
   }, [cite]);
   const doShare = share ?? ((message: string) => Share.share({ message }));
+  const doCopy = copy ?? ((message: string) => Share.share({ message }));
+  const selected = cite.styles.find((s) => s.id === styleId) ?? cite.styles[0] ?? null;
+  const shown = selected ? selected.text : cite.reference;
   const btn = [styles.button, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius }];
   return (
     <View style={[styles.panel, { borderColor: colors.rule, backgroundColor: colors.surface }]} testID="cite-panel">
@@ -29,22 +38,57 @@ export function CitePanel({ cite, onClose, share }: CitePanelProps) {
       {cite.note ? (
         <Text style={{ color: colors["ink-soft"], fontFamily: fontFamilies.body, fontStyle: "italic" }}>{cite.note}</Text>
       ) : null}
-      {cite.reference ? (
+      {cite.styles.length ? (
+        <View accessibilityRole="tablist" style={styles.row}>
+          {cite.styles.map((style) => {
+            const on = selected?.id === style.id;
+            return (
+              <Pressable
+                key={style.id}
+                accessibilityRole="tab"
+                accessibilityLabel={style.label}
+                accessibilityState={{ selected: on }}
+                onPress={() => setStyleId(style.id)}
+                style={[btn, on ? { backgroundColor: colors["surface-sunk"], borderWidth: 2 } : null]}
+              >
+                <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: on ? "700" : "400" }}>{style.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      ) : null}
+      {shown ? (
         <Text selectable style={{ color: colors.ink, fontFamily: fontFamilies.body, lineHeight: 22 }} testID="cite-reference">
-          {cite.reference}
+          {shown}
+        </Text>
+      ) : null}
+      {cite.pageLine ? (
+        <Text style={{ color: colors["ink-soft"], fontFamily: fontFamilies.body }} testID="cite-page-line">
+          {cite.pageLine}
         </Text>
       ) : null}
       <View style={styles.row}>
-        {cite.reference ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Share citation"
-            accessibilityHint="Opens the share sheet, which can copy it."
-            onPress={() => void doShare(cite.reference as string)}
-            style={btn}
-          >
-            <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700" }}>Share citation</Text>
-          </Pressable>
+        {shown ? (
+          <>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Copy citation"
+              accessibilityHint="Opens the share sheet; choose Copy there."
+              onPress={() => void doCopy(shown)}
+              style={btn}
+            >
+              <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700" }}>Copy citation</Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Share citation"
+              accessibilityHint="Opens the share sheet."
+              onPress={() => void doShare(shown)}
+              style={btn}
+            >
+              <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700" }}>Share citation</Text>
+            </Pressable>
+          </>
         ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Close citation" onPress={onClose} style={btn}>
           <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700" }}>Close</Text>
