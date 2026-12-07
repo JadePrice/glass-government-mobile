@@ -73,7 +73,7 @@ jobs:
           cd android
           ./gradlew assembleDebug --no-daemon
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: glass-government-mobile-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
@@ -123,7 +123,7 @@ jobs:
           cd build
           zip -qry ../GlassGovernment-unsigned.ipa Payload
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: glass-government-mobile-ios-unsigned-ipa
           path: GlassGovernment-unsigned.ipa

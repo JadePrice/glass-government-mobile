@@ -97,7 +97,7 @@ jobs:
           grep -q "CN=Glass Government Mobile" signer.txt
           cp "$APK" "glass-government-${{ needs.verify.outputs.version }}.apk"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-android
           path: glass-government-${{ needs.verify.outputs.version }}.apk
@@ -140,7 +140,7 @@ jobs:
           cp -R "$APP_PATH" build/Payload/
           cd build
           zip -qry "../glass-government-${{ needs.verify.outputs.version }}-unsigned.ipa" Payload
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: release-ios
           path: glass-government-${{ needs.verify.outputs.version }}-unsigned.ipa
