@@ -9,6 +9,7 @@ import {
   fetchLiveMatter,
   fetchLiveMeeting,
   fetchLiveUpcoming,
+  fetchLiveUpcomingRegistration,
   fetchLiveWithCache,
   fetchUpstreamIcsMeetings,
   getStaticMeetingItems,
@@ -106,6 +107,14 @@ describe("legisSync", () => {
         registrationOpenOnly: true,
       }),
     ).toHaveLength(1);
+  });
+
+  it("filters registration-open meetings from the lazily fetched registration map", async () => {
+    await fetchLiveUpcomingRegistration(db, "madison", async () =>
+      makeResponse({ registration: { "28001": { state: "open" } } }),
+    );
+    const open = await listMeetings(db, { jurisdiction: "madison", registrationOpenOnly: true });
+    expect(open.every((m) => m.event_id === "28001")).toBe(true);
   });
 
   it("uses api_cache within TTL, retries 429 with backoff, and falls back to stale cache when offline", async () => {

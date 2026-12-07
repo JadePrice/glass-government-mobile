@@ -298,26 +298,37 @@ export async function listMeetings(
   }
 
   if (opts.registrationOpenOnly) {
-    const upcomingKey = resolveLegisApiUrl(
-      `/upcoming?jurisdiction=${encodeURIComponent(opts.jurisdiction)}`,
-    );
-    const cached = await db.getFirstAsync<ApiCacheRow>(
-      "SELECT * FROM api_cache WHERE cache_key = ?",
-      [upcomingKey],
-    );
-    if (cached) {
+    const jurQ = encodeURIComponent(opts.jurisdiction);
+    const readCache = (path: string) =>
+      db.getFirstAsync<ApiCacheRow>("SELECT * FROM api_cache WHERE cache_key = ?", [
+        resolveLegisApiUrl(path),
+      ]);
+    const [cached, regCached] = await Promise.all([
+      readCache(`/upcoming?jurisdiction=${jurQ}`),
+      readCache(`/upcoming/registration?jurisdiction=${jurQ}`),
+    ]);
+    if (cached || regCached) {
       try {
-        const parsed = JSON.parse(cached.payload_json) as {
-          meetings?: Array<{
-            id: string | number;
-            registration?: { state?: string } | null;
-          }>;
-        };
-        const openIds = new Set(
-          (parsed.meetings ?? [])
-            .filter((m) => m.registration?.state === "open")
-            .map((m) => String(m.id)),
-        );
+        const openIds = new Set<string>();
+        if (cached) {
+          const parsed = JSON.parse(cached.payload_json) as {
+            meetings?: Array<{
+              id: string | number;
+              registration?: { state?: string } | null;
+            }>;
+          };
+          for (const m of parsed.meetings ?? []) {
+            if (m.registration?.state === "open") openIds.add(String(m.id));
+          }
+        }
+        if (regCached) {
+          const parsed = JSON.parse(regCached.payload_json) as {
+            registration?: Record<string, { state?: string } | null>;
+          };
+          for (const [id, reg] of Object.entries(parsed.registration ?? {})) {
+            if (reg?.state === "open") openIds.add(id);
+          }
+        }
         results = results.filter((m) => openIds.has(m.event_id));
       } catch {
         results = [];
@@ -795,6 +806,42 @@ export async function fetchLiveUpcoming(
     db,
     `/upcoming?jurisdiction=${encodeURIComponent(jur)}`,
     120,
+    fetchImpl,
+    opts,
+  );
+}
+
+/**
+ * The upcoming list without registration state. The server skips the City's slow
+ * registration form for `registration=0`; an older server ignores the flag and
+ * answers in full, which the caller handles the same way.
+ */
+export async function fetchLiveUpcomingLean(
+  db: SqliteAdapter,
+  jur: string,
+  fetchImpl?: typeof fetch,
+  opts?: LiveFetchOptions,
+): Promise<LiveFetchResult<LiveUpcomingResponse>> {
+  return fetchLiveWithCache<LiveUpcomingResponse>(
+    db,
+    `/upcoming?jurisdiction=${encodeURIComponent(jur)}&registration=0`,
+    120,
+    fetchImpl,
+    opts,
+  );
+}
+
+/** Registration state by meeting id, fetched after the list is already on screen. */
+export async function fetchLiveUpcomingRegistration(
+  db: SqliteAdapter,
+  jur: string,
+  fetchImpl?: typeof fetch,
+  opts?: LiveFetchOptions,
+): Promise<LiveFetchResult<{ registration: Record<string, { state?: string } | null> }>> {
+  return fetchLiveWithCache<{ registration: Record<string, { state?: string } | null> }>(
+    db,
+    `/upcoming/registration?jurisdiction=${encodeURIComponent(jur)}`,
+    300,
     fetchImpl,
     opts,
   );

@@ -28,7 +28,8 @@ import { fetchLegistarCatalog } from "../../../src/data/legistarCatalog";
 import {
   extractUpcomingMeetings,
   fetchLiveJurisdictions,
-  fetchLiveUpcoming,
+  fetchLiveUpcomingLean,
+  fetchLiveUpcomingRegistration,
   fetchUpstreamIcsMeetings,
   listMeetings,
   syncStaticLegistar,
@@ -275,7 +276,7 @@ export default function MeetingsScreen() {
           })
           .catch(() => [] as StaticMeetingEvent[]);
 
-        const livePromise = fetchLiveUpcoming(db, jur).catch((err) => ({
+        const livePromise = fetchLiveUpcomingLean(db, jur).catch((err) => ({
           data: null,
           mode: "stale" as const,
           retrievedAt: null,
@@ -323,13 +324,26 @@ export default function MeetingsScreen() {
               "Live registration status could not be refreshed; showing cached schedule.",
           );
         } else {
-          setLiveRegMap(parsed.regMap);
+          // A lean answer carries no registration; keep what we had and fill it in below.
+          if (parsed.regMap.size > 0) setLiveRegMap(parsed.regMap);
           if (parsed.retrievedAt) setFreshnessTime(parsed.retrievedAt);
           setFreshnessMode(parsed.mode ?? "live");
           if (parsed.mode === "stale" && parsed.error) {
             setLiveGap(parsed.error);
           }
           lastRefreshByJurRef.current.set(jur, Date.now());
+          if (parsed.regMap.size === 0) {
+            void fetchLiveUpcomingRegistration(db, jur)
+              .then((regRes) => {
+                if (seq !== reqSeqRef.current || !regRes.data?.registration) return;
+                const next = new Map<string, string>();
+                for (const [id, reg] of Object.entries(regRes.data.registration)) {
+                  if (reg && typeof reg.state === "string") next.set(id, reg.state);
+                }
+                setLiveRegMap(next);
+              })
+              .catch(() => {});
+          }
         }
       } catch {
         if (seq !== reqSeqRef.current) return;
