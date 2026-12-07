@@ -9,8 +9,8 @@ export interface BrandMarkProps {
 }
 
 const ASSETS = {
-  lightHorizontal: require("../../assets/brand/logo-horizontal-light@2x.png"),
-  darkHorizontal: require("../../assets/brand/logo-horizontal-dark@2x.png"),
+  lightHorizontal: require("../../assets/brand/logo-horizontal-light.png"),
+  darkHorizontal: require("../../assets/brand/logo-horizontal-dark.png"),
   mark: require("../../assets/brand/icon-any-192.png"),
 } as const;
 
