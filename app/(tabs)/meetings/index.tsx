@@ -26,7 +26,10 @@ import { listStarredBodies, toggleStarredBody } from "../../../src/data/dossiers
 import { shareMeetingsIcs } from "../../../src/data/icsExport";
 import { fetchLegistarCatalog } from "../../../src/data/legistarCatalog";
 import {
+  extractUpcomingMeetings,
+  fetchLiveJurisdictions,
   fetchLiveUpcoming,
+  fetchUpstreamIcsMeetings,
   listMeetings,
   syncStaticLegistar,
   upsertLiveMeetings,
@@ -246,55 +249,92 @@ export default function MeetingsScreen() {
       setLiveGap(null);
       try {
         const db = await getAppDb();
-        await syncStaticLegistar(db).catch(() => {});
-        await fetchLegistarCatalog(db)
-          .then((entries) => {
-            if (seq === reqSeqRef.current && entries.length > 0) {
-              setCatalogEntries(entries);
+
+        // Non-blocking background sync for optional bulk feed + live jurisdiction list
+        void syncStaticLegistar(db).catch(() => {});
+        void fetchLiveJurisdictions(db)
+          .then((jRes) => {
+            if (seq === reqSeqRef.current && jRes.data?.jurisdictions?.length) {
+              setJurisdictions(jRes.data.jurisdictions);
             }
           })
           .catch(() => {});
 
-        const feed = await getStoredJurisdictionsFeed(db);
-        if (seq === reqSeqRef.current && feed.jurisdictions.length > 0) {
-          setJurisdictions(feed.jurisdictions);
-        }
-
-        try {
-          const liveRaw = await fetchLiveUpcoming(db, jur);
-          if (seq !== reqSeqRef.current) return;
-          const parsed = parseLiveUpcoming(liveRaw);
-          if (liveRaw.data) {
-            await upsertLiveMeetings(db, jur, liveRaw.data);
-          }
-          await loadLocal(jur, seq);
-          if (seq !== reqSeqRef.current) return;
-
-          if (parsed.failed || liveRaw.data === null) {
-            setLiveRegMap(new Map());
-            setFreshnessMode("stale");
-            setLiveGap(
-              parsed.error ||
-                liveRaw.error ||
-                "Live registration status could not be refreshed; showing cached schedule.",
-            );
-          } else {
-            setLiveRegMap(parsed.regMap);
-            if (parsed.retrievedAt) setFreshnessTime(parsed.retrievedAt);
-            setFreshnessMode(parsed.mode ?? "live");
-            if (parsed.mode === "stale" && parsed.error) {
-              setLiveGap(parsed.error);
+        let showedAny = false;
+        const fastIcsPromise = fetchUpstreamIcsMeetings(db, jur)
+          .then((icsRows) => {
+            if (seq !== reqSeqRef.current || icsRows.length === 0) return icsRows;
+            showedAny = true;
+            setEvents((prev) => (prev.length > 0 ? prev : icsRows));
+            if (icsRows[0]?.as_of) {
+              setFreshnessTime((prev) => prev ?? icsRows[0].as_of);
             }
-            lastRefreshByJurRef.current.set(jur, Date.now());
-          }
-        } catch {
+            setFreshnessMode((prev) => (prev === "offline-export" ? "cached" : prev));
+            setLoading(false);
+            return icsRows;
+          })
+          .catch(() => [] as StaticMeetingEvent[]);
+
+        const livePromise = fetchLiveUpcoming(db, jur).catch((err) => ({
+          data: null,
+          mode: "stale" as const,
+          retrievedAt: null,
+          error: err instanceof Error ? err.message : "Network error",
+        }));
+        const [icsRows, liveRaw] = await Promise.all([fastIcsPromise, livePromise]);
+
+        if (seq !== reqSeqRef.current) return;
+
+        const parsed = parseLiveUpcoming(liveRaw);
+        const liveEvents = liveRaw.data ? extractUpcomingMeetings(jur, liveRaw.data) : [];
+
+        if (liveEvents.length > 0) {
+          await upsertLiveMeetings(db, jur, liveRaw.data).catch(() => {});
           if (seq !== reqSeqRef.current) return;
-          await loadLocal(jur, seq);
-          setFreshnessMode("stale");
-          setLiveGap(
-            "Live registration status could not be refreshed; showing cached schedule.",
-          );
+          const dbRows = await listMeetings(db, { jurisdiction: jur }).catch(() => []);
+          if (seq !== reqSeqRef.current) return;
+          const merged = dbRows.length >= liveEvents.length ? dbRows : liveEvents;
+          setEvents(merged);
+          showedAny = true;
+          if (merged[0]?.date) {
+            setSelectedDate((cur) => {
+              const hasCur = cur && merged.some((e) => (e.date ?? "").slice(0, 10) === cur);
+              return hasCur ? cur : merged[0].date.slice(0, 10);
+            });
+          }
+        } else {
+          const dbRows = await listMeetings(db, { jurisdiction: jur }).catch(() => []);
+          if (seq !== reqSeqRef.current) return;
+          if (dbRows.length > 0) {
+            setEvents(dbRows);
+            showedAny = true;
+          } else if (icsRows.length > 0) {
+            setEvents(icsRows);
+            showedAny = true;
+          }
         }
+
+        if (parsed.failed || liveRaw.data === null) {
+          setLiveRegMap(new Map());
+          setFreshnessMode(showedAny ? "cached" : "stale");
+          setLiveGap(
+            parsed.error ||
+              liveRaw.error ||
+              "Live registration status could not be refreshed; showing cached schedule.",
+          );
+        } else {
+          setLiveRegMap(parsed.regMap);
+          if (parsed.retrievedAt) setFreshnessTime(parsed.retrievedAt);
+          setFreshnessMode(parsed.mode ?? "live");
+          if (parsed.mode === "stale" && parsed.error) {
+            setLiveGap(parsed.error);
+          }
+          lastRefreshByJurRef.current.set(jur, Date.now());
+        }
+      } catch {
+        if (seq !== reqSeqRef.current) return;
+        setFreshnessMode("stale");
+        setLiveGap("Live registration status could not be refreshed; showing cached schedule.");
       } finally {
         if (seq === reqSeqRef.current) {
           setRefreshing(false);
@@ -302,7 +342,7 @@ export default function MeetingsScreen() {
         }
       }
     },
-    [loadLocal],
+    [],
   );
 
   useEffect(() => {
@@ -739,7 +779,21 @@ export default function MeetingsScreen() {
                   accessibilityRole="tab"
                   accessibilityLabel={`${tab.label} view`}
                   accessibilityState={{ selected: active }}
-                  onPress={() => setViewMode(tab.key)}
+                  onPress={() => {
+                    setViewMode(tab.key);
+                    if (tab.key === "calendar" && filteredEvents.length > 0) {
+                      const prefix = selectedDate?.slice(0, 10) ?? "";
+                      const hasOnSelected = filteredEvents.some(
+                        (e) => (e.date ?? "").slice(0, 10) === prefix,
+                      );
+                      if (!hasOnSelected) {
+                        const firstDated = filteredEvents.find((e) =>
+                          /^\d{4}-\d{2}-\d{2}/.test(e.date ?? ""),
+                        );
+                        if (firstDated) setSelectedDate(firstDated.date.slice(0, 10));
+                      }
+                    }
+                  }}
                   style={[
                     styles.filterChip,
                     minTouchTargetStyle,

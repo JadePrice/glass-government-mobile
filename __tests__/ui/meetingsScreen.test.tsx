@@ -1,0 +1,177 @@
+import React from "react";
+import { act, fireEvent, render, screen } from "@testing-library/react-native";
+import { initDatabase, setAppDbForTesting } from "../../src/data/db";
+import { ThemeProvider } from "../../src/theme/ThemeContext";
+import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
+
+jest.mock(
+  "../../src/components/ZipFinderModal",
+  () => ({
+    ZipFinderModal: () => null,
+  }),
+  { virtual: true },
+);
+
+import MeetingsScreen from "../../app/(tabs)/meetings/index";
+
+const SAMPLE_ICS = [
+  "BEGIN:VCALENDAR",
+  "VERSION:2.0",
+  "BEGIN:VEVENT",
+  "UID:gg-meet-madison-28492@legiskit",
+  "DTSTAMP:20261206T182207Z",
+  "DTSTART;TZID=America/Chicago:20261208T183000",
+  "SUMMARY:Madison: COMMON COUNCIL (ICS)",
+  "DESCRIPTION:Agenda: Approved",
+  "URL:https://madison.legistar.com/MeetingDetail.aspx?LEGID=28492",
+  "END:VEVENT",
+  "BEGIN:VEVENT",
+  "UID:gg-meet-dane-11643@legiskit",
+  "DTSTAMP:20261206T182207Z",
+  "DTSTART;TZID=America/Chicago:20261207T173000",
+  "SUMMARY:Dane County: Personnel & Finance Committee",
+  "DESCRIPTION:Agenda: Final",
+  "URL:https://dane.legistar.com/MeetingDetail.aspx?LEGID=11643",
+  "END:VEVENT",
+  "END:VCALENDAR",
+].join("\r\n");
+
+describe("MeetingsScreen live & fallback loading", () => {
+  const originalFetch = global.fetch;
+
+  afterEach(() => {
+    global.fetch = originalFetch;
+    setAppDbForTesting(null);
+  });
+
+  it("loads live Madison meetings even when mobile-meetings.v1.json is 404, and switches cleanly to Dane County and Calendar", async () => {
+    const db = new InMemorySqliteAdapter();
+    await initDatabase(db);
+    setAppDbForTesting(db);
+
+    global.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("mobile-meetings.v1.json") || url.includes("mobile-jurisdictions.v1.json")) {
+        return new Response("Not Found", { status: 404 });
+      }
+      if (url.includes("madison-dane-meetings.ics")) {
+        return new Response(SAMPLE_ICS, { status: 200 });
+      }
+      if (url.includes("/legiskit/api/jurisdictions")) {
+        return new Response(
+          JSON.stringify({
+            jurisdictions: [
+              {
+                slug: "madison",
+                name: "City of Madison",
+                short_name: "Madison",
+                primary_body_id: 1,
+                primary_body_name: "Common Council",
+                web_host: "madison.legistar.com",
+                api_base: "https://webapi.legistar.com/v1/madison",
+                watch_url: "https://www.cityofmadison.com/watchmeetings",
+                attend_url: null,
+                written_inbox: null,
+                zip_codes: ["53703"],
+              },
+              {
+                slug: "dane",
+                name: "Dane County",
+                short_name: "Dane County",
+                primary_body_id: 138,
+                primary_body_name: "County Board",
+                web_host: "dane.legistar.com",
+                api_base: "https://webapi.legistar.com/v1/dane",
+                watch_url: "https://www.cityofmadison.com/WatchDaneCountyBoard",
+                attend_url: null,
+                written_inbox: null,
+                zip_codes: ["53703"],
+              },
+            ],
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/upcoming?jurisdiction=madison")) {
+        return new Response(
+          JSON.stringify({
+            meetings: [
+              {
+                id: 28492,
+                body_name: "COMMON COUNCIL",
+                date: "2026-12-08",
+                time: "6:30 PM",
+                agenda_status: "Approved",
+                official_url: "https://madison.legistar.com/MeetingDetail.aspx?LEGID=28492",
+                registration: { state: "open" },
+              },
+            ],
+            source: { mode: "live", retrieved_at: "2026-12-07T16:00:00Z" },
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/upcoming?jurisdiction=dane")) {
+        return new Response(
+          JSON.stringify({
+            meetings: [
+              {
+                id: 12460,
+                body_name: "County Board",
+                date: "2026-12-11",
+                time: "8:30 AM",
+                agenda_status: "Final",
+                official_url: "https://dane.legistar.com/MeetingDetail.aspx?LEGID=12460",
+                registration: { state: "open" },
+              },
+            ],
+            source: { mode: "live", retrieved_at: "2026-12-07T16:01:00Z" },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("", { status: 404 });
+    }) as typeof fetch;
+
+    await render(
+      <ThemeProvider initialMode="light">
+        <MeetingsScreen />
+      </ThemeProvider>,
+    );
+
+    expect(await screen.findByText("COMMON COUNCIL")).toBeTruthy();
+    expect(screen.getByText("Registration open")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("tab", { name: "Calendar view" }));
+    expect(await screen.findByText("Meetings on 2026-12-08 (1)")).toBeTruthy();
+
+    await fireEvent.press(screen.getByRole("tab", { name: "List view" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Dane County" }));
+    expect(await screen.findByText("County Board")).toBeTruthy();
+  });
+
+  it("shows fast madison-dane-meetings.ics rows immediately when Legiskit /upcoming fails", async () => {
+    const db = new InMemorySqliteAdapter();
+    await initDatabase(db);
+    setAppDbForTesting(db);
+
+    global.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("madison-dane-meetings.ics")) {
+        return new Response(SAMPLE_ICS, { status: 200 });
+      }
+      return new Response("Unavailable", { status: 503 });
+    }) as typeof fetch;
+
+    await render(
+      <ThemeProvider initialMode="light">
+        <MeetingsScreen />
+      </ThemeProvider>,
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(await screen.findByText("COMMON COUNCIL (ICS)")).toBeTruthy();
+  });
+});

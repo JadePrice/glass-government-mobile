@@ -9,13 +9,15 @@ import type {
   StaticMeetingEvent,
   StaticMeetingItem,
 } from "../types/contracts";
-import { assertAllowedFetchUrl, ORIGIN_LEGIS } from "./allowlist";
+import { assertAllowedFetchUrl, isAllowedExternalUrl, ORIGIN_LEGIS } from "./allowlist";
 import type { SqliteAdapter } from "./db";
 
 export const STATIC_MEETINGS_URL =
   "https://glassgovernment.org/feeds/data/mobile-meetings.v1.json";
 export const STATIC_JURISDICTIONS_URL =
   "https://glassgovernment.org/feeds/data/mobile-jurisdictions.v1.json";
+export const UPSTREAM_MEETINGS_ICS_URL =
+  "https://glassgovernment.org/feeds/madison-dane-meetings.ics";
 export const LEGIS_API_BASE =
   "https://legis.glassgovernment.org/legiskit/api";
 
@@ -568,20 +570,137 @@ export function extractUpcomingMeetings(
   return out;
 }
 
-/**
- * Upsert live upcoming meetings for a jurisdiction into local SQLite `meetings`
- * and `meetings_fts` (without deleting other jurisdictions' cached meetings).
- */
-export async function upsertLiveMeetings(
-  db: SqliteAdapter,
-  jurisdiction: string,
-  raw: unknown,
-): Promise<StaticMeetingEvent[]> {
-  const normalized = extractUpcomingMeetings(jurisdiction, raw);
-  if (normalized.length === 0) return [];
+function unescapeIcsValue(raw: string): string {
+  return (raw ?? "")
+    .replace(/\\n/gi, "\n")
+    .replace(/\\,/g, ",")
+    .replace(/\\;/g, ";")
+    .replace(/\\\\/g, "\\")
+    .trim();
+}
 
+function parseIcsDateTime(raw: string): { date: string; time: string } {
+  const clean = (raw ?? "").trim();
+  const dtMatch = clean.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/);
+  if (dtMatch) {
+    const [, y, m, d, hhStr, mmStr] = dtMatch;
+    const h24 = Number(hhStr);
+    const mer = h24 >= 12 ? "PM" : "AM";
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return {
+      date: `${y}-${m}-${d}`,
+      time: `${h12}:${mmStr} ${mer}`,
+    };
+  }
+  const dMatch = clean.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (dMatch) {
+    const [, y, m, d] = dMatch;
+    return { date: `${y}-${m}-${d}`, time: "" };
+  }
+  return { date: "", time: "" };
+}
+
+/**
+ * Parse the live `https://glassgovernment.org/feeds/madison-dane-meetings.ics`
+ * RFC 5545 feed into normalized `StaticMeetingEvent` rows so Meetings can load
+ * in ~0.4s even while Legistar JSON is cold or unreachable.
+ */
+export function parseUpstreamMeetingsIcs(
+  icsText: string,
+  jurisdictionFilter?: string,
+): StaticMeetingEvent[] {
+  const unfolded = (icsText ?? "").replace(/\r?\n[ \t]/g, "");
+  const lines = unfolded.split(/\r?\n/);
+  const events: StaticMeetingEvent[] = [];
+  let inEvent = false;
+  let props: Record<string, string> = {};
+  const wantJur = jurisdictionFilter ? jurisdictionFilter.trim().toLowerCase() : null;
+  const nowIso = new Date().toISOString();
+
+  const flushEvent = () => {
+    const uid = props.UID ?? "";
+    const summaryRaw = unescapeIcsValue(props.SUMMARY ?? "");
+    const descRaw = unescapeIcsValue(props.DESCRIPTION ?? "");
+    const rawUrl = (props.URL ?? "").trim();
+    const safeUrl = rawUrl && isAllowedExternalUrl(rawUrl) ? rawUrl : "";
+
+    let jur = "";
+    let eventId = uid;
+    const uidMatch = uid.match(/^gg-meet-(madison|dane)-([^@]+)/i);
+    if (uidMatch) {
+      jur = uidMatch[1].toLowerCase();
+      eventId = uidMatch[2];
+    } else if (/^Madison:/i.test(summaryRaw)) {
+      jur = "madison";
+    } else if (/^Dane County:/i.test(summaryRaw)) {
+      jur = "dane";
+    }
+
+    if (!jur || !eventId) return;
+    if (wantJur && jur !== wantJur) return;
+
+    const cleanBody = summaryRaw.replace(/^(?:Madison|Dane County):\s*/i, "").trim() || "Public Meeting";
+    const { date, time } = parseIcsDateTime(props.DTSTART ?? "");
+    if (!date) return;
+
+    const agendaMatch = descRaw.match(/^Agenda:\s*(.+)$/im);
+    const agendaStatus = agendaMatch ? agendaMatch[1].trim() : "";
+
+    events.push({
+      jurisdiction: jur,
+      event_id: eventId,
+      body: cleanBody,
+      date,
+      time,
+      agenda_status: agendaStatus,
+      minutes_status: "",
+      agenda_url: safeUrl,
+      minutes_url: "",
+      source_url: safeUrl,
+      as_of: props.DTSTAMP || nowIso,
+      scheduled_only: false,
+    });
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line === "BEGIN:VEVENT") {
+      inEvent = true;
+      props = {};
+      continue;
+    }
+    if (line === "END:VEVENT") {
+      if (inEvent) flushEvent();
+      inEvent = false;
+      props = {};
+      continue;
+    }
+    if (!inEvent) continue;
+    const colonIdx = line.indexOf(":");
+    if (colonIdx <= 0) continue;
+    const keyPart = line.slice(0, colonIdx).split(";")[0].toUpperCase();
+    const valPart = line.slice(colonIdx + 1);
+    if (!props[keyPart]) {
+      props[keyPart] = valPart;
+    }
+  }
+
+  return events.sort(
+    (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
+  );
+}
+
+/**
+ * Upsert normalized meeting rows into SQLite `meetings` and best-effort `meetings_fts`.
+ */
+export async function upsertMeetingsRows(
+  db: SqliteAdapter,
+  rows: StaticMeetingEvent[],
+): Promise<StaticMeetingEvent[]> {
+  if (rows.length === 0) return [];
   await db.withTransactionAsync(async () => {
-    for (const ev of normalized) {
+    for (const ev of rows) {
       await db.runAsync(
         `INSERT INTO meetings (
           jurisdiction, event_id, body, date, time, agenda_status,
@@ -614,22 +733,56 @@ export async function upsertLiveMeetings(
         ],
       );
 
-      const existingFts = await db.getFirstAsync<{ event_id: string }>(
-        "SELECT event_id FROM meetings_fts WHERE jurisdiction = ? AND event_id = ?",
-        [ev.jurisdiction, ev.event_id],
-      );
-      if (!existingFts) {
+      try {
+        await db.runAsync(
+          "DELETE FROM meetings_fts WHERE jurisdiction = ? AND event_id = ?",
+          [ev.jurisdiction, ev.event_id],
+        );
         await db.runAsync(
           `INSERT INTO meetings_fts (
             jurisdiction, event_id, body, item_title, matter_file, matter_type, action_taken
           ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
           [ev.jurisdiction, ev.event_id, ev.body, "", "", "", ""],
         );
+      } catch {
+        // Best-effort FTS sync; never fail primary meeting row persistence.
       }
     }
   });
+  return rows;
+}
 
-  return normalized;
+/**
+ * Fetch and persist the fast static `madison-dane-meetings.ics` schedule feed.
+ */
+export async function fetchUpstreamIcsMeetings(
+  db: SqliteAdapter,
+  jurisdiction: string,
+  fetchImpl?: typeof fetch,
+): Promise<StaticMeetingEvent[]> {
+  const fetcher = fetchImpl ?? fetch;
+  const url = assertAllowedFetchUrl(UPSTREAM_MEETINGS_ICS_URL).toString();
+  const res = await fetcher(url, { cache: "no-store" });
+  if (!res.ok) {
+    throw new Error(`ICS feed returned HTTP ${res.status}`);
+  }
+  const text = await res.text();
+  const rows = parseUpstreamMeetingsIcs(text, jurisdiction);
+  await upsertMeetingsRows(db, rows).catch(() => {});
+  return rows;
+}
+
+/**
+ * Upsert live upcoming meetings for a jurisdiction into local SQLite `meetings`
+ * and `meetings_fts` (without deleting other jurisdictions' cached meetings).
+ */
+export async function upsertLiveMeetings(
+  db: SqliteAdapter,
+  jurisdiction: string,
+  raw: unknown,
+): Promise<StaticMeetingEvent[]> {
+  const normalized = extractUpcomingMeetings(jurisdiction, raw);
+  return upsertMeetingsRows(db, normalized);
 }
 
 export async function fetchLiveUpcoming(

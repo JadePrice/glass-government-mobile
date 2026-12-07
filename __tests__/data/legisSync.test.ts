@@ -10,13 +10,16 @@ import {
   fetchLiveMeeting,
   fetchLiveUpcoming,
   fetchLiveWithCache,
+  fetchUpstreamIcsMeetings,
   getStaticMeetingItems,
   LEGIS_API_BASE,
   listMeetings,
   lookupWiAddress,
+  parseUpstreamMeetingsIcs,
   STATIC_JURISDICTIONS_URL,
   STATIC_MEETINGS_URL,
   syncStaticLegistar,
+  UPSTREAM_MEETINGS_ICS_URL,
   upsertLiveMeetings,
 } from "../../src/data/legisSync";
 import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
@@ -287,5 +290,63 @@ describe("legisSync", () => {
     await upsertLiveMeetings(db, "madison", livePayload);
     const saved = await listMeetings(db, { jurisdiction: "madison" });
     expect(saved.map((m) => m.event_id)).toEqual(["28492", "28510"]);
+  });
+
+  it("parses and persists folded upstream madison-dane-meetings.ics events by jurisdiction", async () => {
+    const sampleIcs = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:gg-meet-dane-11643@legiskit",
+      "DTSTAMP:20261206T182207Z",
+      "DTSTART;TZID=America/Chicago:20261207T173000",
+      "SUMMARY:Dane County: Personnel & Finance Committee",
+      "DESCRIPTION:Agenda: Final\\nhttps://legistar2.granicus.com/dane/meetings/202",
+      " 6/12/11643.pdf",
+      "URL:https://dane.legistar.com/MeetingDetail.aspx?LEGID=11643",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:gg-meet-madison-28492@legiskit",
+      "DTSTAMP:20261206T182207Z",
+      "DTSTART;TZID=America/Chicago:20261208T183000",
+      "SUMMARY:Madison: COMMON COUNCIL",
+      "DESCRIPTION:Agenda: Approved\\nBody-worn cameras: 95313",
+      "URL:https://madison.legistar.com/MeetingDetail.aspx?LEGID=28492",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:gg-meet-maple-bluff-village-11333@legiskit",
+      "DTSTART;TZID=America/Chicago:20261208T193000",
+      "SUMMARY:Village of Maple Bluff: Village Board Meeting",
+      "URL:https://villageofmaplebluff.com/event/1/",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    const madisonOnly = parseUpstreamMeetingsIcs(sampleIcs, "madison");
+    expect(madisonOnly).toHaveLength(1);
+    expect(madisonOnly[0]).toMatchObject({
+      jurisdiction: "madison",
+      event_id: "28492",
+      body: "COMMON COUNCIL",
+      date: "2026-12-08",
+      time: "6:30 PM",
+      agenda_status: "Approved",
+      source_url: "https://madison.legistar.com/MeetingDetail.aspx?LEGID=28492",
+    });
+
+    const daneRows = await fetchUpstreamIcsMeetings(db, "dane", async (url) => {
+      expect(url).toBe(UPSTREAM_MEETINGS_ICS_URL);
+      return new Response(sampleIcs, { status: 200 });
+    });
+    expect(daneRows).toHaveLength(1);
+    expect(daneRows[0]).toMatchObject({
+      jurisdiction: "dane",
+      event_id: "11643",
+      body: "Personnel & Finance Committee",
+      time: "5:30 PM",
+      agenda_status: "Final",
+    });
+    const storedDane = await listMeetings(db, { jurisdiction: "dane" });
+    expect(storedDane.map((m) => m.event_id)).toEqual(["11643"]);
   });
 });
