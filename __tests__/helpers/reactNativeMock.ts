@@ -36,6 +36,7 @@ export const StyleSheet = {
 };
 
 export const useColorScheme = () => "light";
+export const useWindowDimensions = () => ({ width: 390, height: 844, scale: 2, fontScale: 1 });
 
 export const View = "View";
 export const Text = "Text";

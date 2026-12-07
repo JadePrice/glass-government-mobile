@@ -1,30 +1,55 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   View,
 } from "react-native";
+import {
+  FeedsAndExportsSheet,
+  type ExportActionItem,
+} from "../../../src/components/FeedsAndExportsSheet";
 import { FreshnessLine } from "../../../src/components/FreshnessLine";
 import { GapBanner } from "../../../src/components/GapBanner";
+import { LegistarCatalogSheet } from "../../../src/components/LegistarCatalogSheet";
+import {
+  isoDateParts,
+  MeetingsCalendar,
+} from "../../../src/components/MeetingsCalendar";
 import { ZipFinderModal } from "../../../src/components/ZipFinderModal";
+import { meetingsToCsv, shareExportText } from "../../../src/data/dataExport";
 import { getAppDb } from "../../../src/data/db";
 import { listStarredBodies, toggleStarredBody } from "../../../src/data/dossiers";
+import { shareMeetingsIcs } from "../../../src/data/icsExport";
+import { fetchLegistarCatalog } from "../../../src/data/legistarCatalog";
 import {
   fetchLiveUpcoming,
   listMeetings,
   syncStaticLegistar,
+  upsertLiveMeetings,
 } from "../../../src/data/legisSync";
+import {
+  loadSelectedJurisdiction,
+  saveSelectedJurisdiction,
+} from "../../../src/data/prefs";
+import { getStoredJurisdictionsFeed } from "../../../src/data/zipResolver";
+import { useFocusEffectSafe } from "../../../src/reader/nav";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
+import { useLayout } from "../../../src/theme/useLayout";
 import type {
+  JurisdictionMeta,
   JurisdictionSlug,
+  LegistarCatalogEntry,
   SourceMode,
   StaticMeetingEvent,
 } from "../../../src/types/contracts";
 
 type MeetingsFilter = "all" | "starred" | "open_reg";
+type MeetingsViewMode = "list" | "calendar";
+const STALE_REFRESH_MS = 60_000;
 
 function navigateTo(pathname: string) {
   try {
@@ -141,7 +166,44 @@ export function parseLiveUpcoming(raw: unknown): {
 export default function MeetingsScreen() {
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const layout = useLayout();
   const [jurisdiction, setJurisdiction] = useState<JurisdictionSlug>("madison");
+  const [jurisdictions, setJurisdictions] = useState<JurisdictionMeta[]>([
+    {
+      slug: "madison",
+      name: "City of Madison",
+      short_name: "Madison",
+      primary_body_id: 1,
+      primary_body_name: "Common Council",
+      web_host: "madison.legistar.com",
+      api_base: "https://webapi.legistar.com/v1/madison",
+      watch_url: "https://www.cityofmadison.com/watchmeetings",
+      attend_url: null,
+      written_inbox: null,
+      zip_codes: [],
+    },
+    {
+      slug: "dane",
+      name: "Dane County",
+      short_name: "Dane County",
+      primary_body_id: 138,
+      primary_body_name: "County Board",
+      web_host: "dane.legistar.com",
+      api_base: "https://webapi.legistar.com/v1/dane",
+      watch_url: "https://www.cityofmadison.com/WatchDaneCountyBoard",
+      attend_url: null,
+      written_inbox: null,
+      zip_codes: [],
+    },
+  ]);
+  const [catalogEntries, setCatalogEntries] = useState<LegistarCatalogEntry[]>([]);
+  const [catalogVisible, setCatalogVisible] = useState(false);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [feedsVisible, setFeedsVisible] = useState(false);
+  const [viewMode, setViewMode] = useState<MeetingsViewMode>("list");
+  const [selectedDate, setSelectedDate] = useState<string | null>(() =>
+    isoDateParts(new Date()).iso,
+  );
   const [filter, setFilter] = useState<MeetingsFilter>("all");
   const [events, setEvents] = useState<StaticMeetingEvent[]>([]);
   const [starredBodies, setStarredBodies] = useState<Set<string>>(new Set());
@@ -152,40 +214,69 @@ export default function MeetingsScreen() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [zipVisible, setZipVisible] = useState<boolean>(false);
+  const reqSeqRef = useRef(0);
+  const lastRefreshByJurRef = useRef<Map<string, number>>(new Map());
+  const firstFocusRef = useRef(true);
+  const initializedRef = useRef(false);
 
-  const loadLocal = useCallback(async (jur: JurisdictionSlug) => {
+  const loadLocal = useCallback(async (jur: JurisdictionSlug, seq?: number) => {
     const db = await getAppDb();
-    const [rows, starred] = await Promise.all([
+    const [rows, starred, feed] = await Promise.all([
       listMeetings(db, { jurisdiction: jur }),
       listStarredBodies(db, jur),
+      getStoredJurisdictionsFeed(db),
     ]);
+    if (seq !== undefined && seq !== reqSeqRef.current) return [];
     const list = Array.isArray(rows) ? rows : [];
     setEvents(list);
     setStarredBodies(normalizeStarredSet(starred));
+    if (Array.isArray(feed.jurisdictions) && feed.jurisdictions.length > 0) {
+      setJurisdictions(feed.jurisdictions);
+    }
     if (list[0]?.as_of) {
       setFreshnessTime(list[0].as_of);
     }
+    return list;
   }, []);
 
   const refreshAll = useCallback(
     async (jur: JurisdictionSlug) => {
+      const seq = ++reqSeqRef.current;
       setRefreshing(true);
       setLiveGap(null);
       try {
         const db = await getAppDb();
         await syncStaticLegistar(db).catch(() => {});
-        await loadLocal(jur);
+        await fetchLegistarCatalog(db)
+          .then((entries) => {
+            if (seq === reqSeqRef.current && entries.length > 0) {
+              setCatalogEntries(entries);
+            }
+          })
+          .catch(() => {});
+
+        const feed = await getStoredJurisdictionsFeed(db);
+        if (seq === reqSeqRef.current && feed.jurisdictions.length > 0) {
+          setJurisdictions(feed.jurisdictions);
+        }
 
         try {
           const liveRaw = await fetchLiveUpcoming(db, jur);
+          if (seq !== reqSeqRef.current) return;
           const parsed = parseLiveUpcoming(liveRaw);
+          if (liveRaw.data) {
+            await upsertLiveMeetings(db, jur, liveRaw.data);
+          }
+          await loadLocal(jur, seq);
+          if (seq !== reqSeqRef.current) return;
+
           if (parsed.failed || liveRaw.data === null) {
             setLiveRegMap(new Map());
             setFreshnessMode("stale");
             setLiveGap(
               parsed.error ||
                 liveRaw.error ||
-                "Live registration status could not be refreshed; showing cached offline schedule.",
+                "Live registration status could not be refreshed; showing cached schedule.",
             );
           } else {
             setLiveRegMap(parsed.regMap);
@@ -194,25 +285,89 @@ export default function MeetingsScreen() {
             if (parsed.mode === "stale" && parsed.error) {
               setLiveGap(parsed.error);
             }
+            lastRefreshByJurRef.current.set(jur, Date.now());
           }
         } catch {
+          if (seq !== reqSeqRef.current) return;
+          await loadLocal(jur, seq);
           setFreshnessMode("stale");
           setLiveGap(
-            "Live registration status could not be refreshed; showing cached offline schedule.",
+            "Live registration status could not be refreshed; showing cached schedule.",
           );
         }
       } finally {
-        setRefreshing(false);
-        setLoading(false);
+        if (seq === reqSeqRef.current) {
+          setRefreshing(false);
+          setLoading(false);
+        }
       }
     },
     [loadLocal],
   );
 
   useEffect(() => {
-    setLoading(true);
-    void loadLocal(jurisdiction).then(() => refreshAll(jurisdiction));
-  }, [jurisdiction, loadLocal, refreshAll]);
+    let active = true;
+    void (async () => {
+      const db = await getAppDb();
+      const savedJur = await loadSelectedJurisdiction(db).catch(() => "madison");
+      if (!active) return;
+      initializedRef.current = true;
+      setJurisdiction(savedJur);
+      setLoading(true);
+      await loadLocal(savedJur);
+      if (active) {
+        await refreshAll(savedJur);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [loadLocal, refreshAll]);
+
+  const selectJurisdiction = useCallback(
+    (nextJur: JurisdictionSlug) => {
+      setJurisdiction(nextJur);
+      setLoading(true);
+      void (async () => {
+        const db = await getAppDb();
+        await saveSelectedJurisdiction(db, nextJur).catch(() => {});
+        await loadLocal(nextJur);
+        await refreshAll(nextJur);
+      })();
+    },
+    [loadLocal, refreshAll],
+  );
+
+  useFocusEffectSafe(
+    useCallback(() => {
+      if (firstFocusRef.current) {
+        firstFocusRef.current = false;
+        return;
+      }
+      if (!initializedRef.current) return;
+      void (async () => {
+        const list = await loadLocal(jurisdiction);
+        const lastMs = lastRefreshByJurRef.current.get(jurisdiction) ?? 0;
+        if (list.length === 0 || Date.now() - lastMs >= STALE_REFRESH_MS) {
+          await refreshAll(jurisdiction);
+        }
+      })();
+    }, [jurisdiction, loadLocal, refreshAll]),
+  );
+
+  const openLegistarCatalog = useCallback(() => {
+    setCatalogVisible(true);
+    setCatalogLoading(true);
+    void (async () => {
+      try {
+        const db = await getAppDb();
+        const entries = await fetchLegistarCatalog(db);
+        setCatalogEntries(entries);
+      } finally {
+        setCatalogLoading(false);
+      }
+    })();
+  }, []);
 
   const handleToggleStar = async (bodyName: string) => {
     const db = await getAppDb();
@@ -233,6 +388,56 @@ export default function MeetingsScreen() {
       return true;
     });
   }, [events, filter, starredBodies, liveRegMap]);
+
+  const calendarDayEvents = useMemo(() => {
+    if (!selectedDate) return filteredEvents;
+    const prefix = selectedDate.slice(0, 10);
+    return filteredEvents.filter((ev) => (ev.date ?? "").slice(0, 10) === prefix);
+  }, [filteredEvents, selectedDate]);
+
+  const exportActions = useMemo<ExportActionItem[]>(
+    () => [
+      {
+        id: "ics-visible",
+        label: `Export visible meetings (.ics, ${filteredEvents.length})`,
+        accessibilityLabel: `Export ${filteredEvents.length} visible meetings as ICS calendar`,
+        onPress: async () => {
+          await shareMeetingsIcs(
+            filteredEvents,
+            `gg-meetings-${jurisdiction}.ics`,
+            `Glass Government (${jurisdiction})`,
+          );
+        },
+      },
+      {
+        id: "csv-visible",
+        label: `Export visible meetings (.csv, ${filteredEvents.length})`,
+        accessibilityLabel: `Export ${filteredEvents.length} visible meetings as CSV`,
+        onPress: async () => {
+          await shareExportText(
+            `gg-meetings-${jurisdiction}.csv`,
+            meetingsToCsv(filteredEvents),
+            "text/csv",
+            "Export meetings (.csv)",
+          );
+        },
+      },
+      {
+        id: "json-visible",
+        label: `Export visible meetings (.json, ${filteredEvents.length})`,
+        accessibilityLabel: `Export ${filteredEvents.length} visible meetings as JSON`,
+        onPress: async () => {
+          await shareExportText(
+            `gg-meetings-${jurisdiction}.json`,
+            JSON.stringify(filteredEvents, null, 2),
+            "application/json",
+            "Export meetings (.json)",
+          );
+        },
+      },
+    ],
+    [filteredEvents, jurisdiction],
+  );
 
   const renderEvent = ({ item }: { item: StaticMeetingEvent }) => {
     const isStarred = starredBodies.has(item.body.trim().toLowerCase());
@@ -380,22 +585,27 @@ export default function MeetingsScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
-      <View style={[styles.controlsBox, { borderBottomColor: colors.rule }]}>
+      <View
+        style={[
+          styles.controlsBox,
+          {
+            borderBottomColor: colors.rule,
+            maxWidth: layout.contentMaxWidth,
+            width: "100%",
+            alignSelf: "center",
+          },
+        ]}
+      >
         <View style={styles.jurRow}>
-          {(
-            [
-              { slug: "madison" as const, label: "City of Madison" },
-              { slug: "dane" as const, label: "Dane County" },
-            ] as const
-          ).map((item) => {
+          {jurisdictions.map((item) => {
             const active = jurisdiction === item.slug;
             return (
               <Pressable
                 key={item.slug}
                 accessibilityRole="button"
-                accessibilityLabel={item.label}
+                accessibilityLabel={item.name}
                 accessibilityState={{ selected: active }}
-                onPress={() => setJurisdiction(item.slug)}
+                onPress={() => selectJurisdiction(item.slug)}
                 style={[
                   styles.jurBtn,
                   minTouchTargetStyle,
@@ -415,11 +625,35 @@ export default function MeetingsScreen() {
                     { fontFamily: fontFamilies.display },
                   ]}
                 >
-                  {item.label}
+                  {item.name}
                 </Text>
               </Pressable>
             );
           })}
+
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Browse Legistar catalog"
+            onPress={openLegistarCatalog}
+            style={[
+              styles.zipBtn,
+              minTouchTargetStyle,
+              {
+                backgroundColor: colors.surface,
+                borderColor: colors.rule,
+                borderRadius: radii.radius,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.zipText,
+                { color: colors.link, fontFamily: fontFamilies.display },
+              ]}
+            >
+              Catalog
+            </Text>
+          </Pressable>
 
           <Pressable
             accessibilityRole="button"
@@ -486,35 +720,105 @@ export default function MeetingsScreen() {
               </Pressable>
             );
           })}
+
+          <View
+            accessibilityRole="tablist"
+            accessibilityLabel="Meetings layout view"
+            style={styles.viewTabs}
+          >
+            {(
+              [
+                { key: "list" as const, label: "List" },
+                { key: "calendar" as const, label: "Calendar" },
+              ] as const
+            ).map((tab) => {
+              const active = viewMode === tab.key;
+              return (
+                <Pressable
+                  key={tab.key}
+                  accessibilityRole="tab"
+                  accessibilityLabel={`${tab.label} view`}
+                  accessibilityState={{ selected: active }}
+                  onPress={() => setViewMode(tab.key)}
+                  style={[
+                    styles.filterChip,
+                    minTouchTargetStyle,
+                    active
+                      ? activeButtonStyle.container
+                      : {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.rule,
+                        },
+                    { borderRadius: radii.radius },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.filterText,
+                      active ? activeButtonStyle.text : { color: colors.ink },
+                      { fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {tab.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
         </View>
 
         <View style={styles.metaBar}>
           <FreshnessLine timestamp={freshnessTime} mode={freshnessMode} />
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Refresh meetings"
-            onPress={() => {
-              void refreshAll(jurisdiction);
-            }}
-            style={[
-              styles.refreshBtn,
-              minTouchTargetStyle,
-              {
-                borderColor: colors.rule,
-                backgroundColor: colors.surface,
-                borderRadius: radii.radius,
-              },
-            ]}
-          >
-            <Text
+          <View style={styles.metaActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Feeds and exports"
+              onPress={() => setFeedsVisible(true)}
               style={[
-                styles.refreshText,
-                { color: colors.ink, fontFamily: fontFamilies.display },
+                styles.refreshBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors.surface,
+                  borderRadius: radii.radius,
+                },
               ]}
             >
-              Refresh
-            </Text>
-          </Pressable>
+              <Text
+                style={[
+                  styles.refreshText,
+                  { color: colors.link, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Feeds / Export
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Refresh meetings"
+              onPress={() => {
+                void refreshAll(jurisdiction);
+              }}
+              style={[
+                styles.refreshBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors.surface,
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.refreshText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Refresh
+              </Text>
+            </Pressable>
+          </View>
         </View>
 
         {liveGap ? (
@@ -526,6 +830,47 @@ export default function MeetingsScreen() {
         <View style={styles.center}>
           <ActivityIndicator color={colors.ink} />
         </View>
+      ) : viewMode === "calendar" ? (
+        <ScrollView
+          contentContainerStyle={[
+            styles.calendarWrap,
+            {
+              maxWidth: layout.contentMaxWidth,
+              width: "100%",
+              alignSelf: "center",
+              flexDirection: layout.isWide ? "row" : "column",
+            },
+          ]}
+        >
+          <View style={layout.isWide ? styles.calendarPaneWide : undefined}>
+            <MeetingsCalendar
+              events={filteredEvents}
+              selectedDate={selectedDate}
+              onSelectDate={(iso) => setSelectedDate(iso)}
+            />
+          </View>
+          <View style={[styles.calendarDayList, layout.isWide ? styles.calendarListWide : undefined]}>
+            <Text
+              accessibilityRole="header"
+              style={[styles.calendarDayHead, { color: colors.ink, fontFamily: fontFamilies.display }]}
+            >
+              {selectedDate ? `Meetings on ${selectedDate}` : "Selected day"} ({calendarDayEvents.length})
+            </Text>
+            {calendarDayEvents.length === 0 ? (
+              <GapBanner
+                kind="none_listed"
+                subject="Selected date"
+                reason="No meetings match this date and filter."
+              />
+            ) : (
+              calendarDayEvents.map((ev) => (
+                <View key={`${ev.jurisdiction}-${ev.event_id}`}>
+                  {renderEvent({ item: ev })}
+                </View>
+              ))
+            )}
+          </View>
+        </ScrollView>
       ) : (
         <FlatList
           data={filteredEvents}
@@ -535,7 +880,14 @@ export default function MeetingsScreen() {
           onRefresh={() => {
             void refreshAll(jurisdiction);
           }}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[
+            styles.listContent,
+            {
+              maxWidth: layout.contentMaxWidth,
+              width: "100%",
+              alignSelf: "center",
+            },
+          ]}
           ListEmptyComponent={
             <GapBanner
               kind="none_listed"
@@ -552,10 +904,26 @@ export default function MeetingsScreen() {
         />
       )}
 
+      <LegistarCatalogSheet
+        visible={catalogVisible}
+        entries={catalogEntries}
+        activeSlug={jurisdiction}
+        loading={catalogLoading}
+        onClose={() => setCatalogVisible(false)}
+        onSelectJurisdiction={(slug) => selectJurisdiction(slug)}
+      />
+
+      <FeedsAndExportsSheet
+        visible={feedsVisible}
+        onClose={() => setFeedsVisible(false)}
+        jurisdiction={jurisdiction}
+        exportActions={exportActions}
+      />
+
       <ZipFinderModal
         visible={zipVisible}
         onClose={() => setZipVisible(false)}
-        onSelectJurisdiction={(slug) => setJurisdiction(slug)}
+        onSelectJurisdiction={(slug) => selectJurisdiction(slug)}
       />
     </View>
   );
@@ -620,7 +988,35 @@ const baseStyles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    flexWrap: "wrap",
     gap: 8,
+  },
+  metaActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  viewTabs: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  calendarWrap: {
+    padding: 14,
+    gap: 14,
+  },
+  calendarPaneWide: {
+    width: 390,
+  },
+  calendarListWide: {
+    flex: 1,
+    minWidth: 0,
+  },
+  calendarDayList: {
+    gap: 10,
+  },
+  calendarDayHead: {
+    fontSize: 16,
+    fontWeight: "700",
   },
   refreshBtn: {
     borderWidth: 1,

@@ -10,18 +10,36 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { BrandMark } from "../../../src/components/BrandMark";
 import {
+  FeedsAndExportsSheet,
+  type ExportActionItem,
+} from "../../../src/components/FeedsAndExportsSheet";
+import { GapBanner } from "../../../src/components/GapBanner";
+import { WebsiteLink } from "../../../src/components/WebsiteLink";
+import {
+  recordsToCsv,
+  recordsToMarkdownCitations,
+  shareExportText,
+} from "../../../src/data/dataExport";
+import {
+  buildCollectionSummaries,
   matchesLibraryQuery,
   shouldShowRecentlyAdded,
   summaryPreview,
   thumbnailUri,
+  type CollectionSummary,
 } from "../../../src/data/libraryView";
-import { GapBanner } from "../../../src/components/GapBanner";
 import { getAppDb } from "../../../src/data/db";
-import { listRecords, syncReadingRoom } from "../../../src/data/roomSync";
+import {
+  getStoredCollections,
+  listRecords,
+  syncReadingRoom,
+} from "../../../src/data/roomSync";
 import { useFocusEffectSafe } from "../../../src/reader/nav";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
-import type { StoredRecord } from "../../../src/types/contracts";
+import { useLayout } from "../../../src/theme/useLayout";
+import type { ReadingRoomCollectionMeta, StoredRecord } from "../../../src/types/contracts";
 
 type OfflineFilter = "all" | "downloaded";
 
@@ -48,9 +66,14 @@ function navigateToRecord(slug: string) {
 export default function LibraryScreen() {
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const layout = useLayout();
   const [records, setRecords] = useState<StoredRecord[]>([]);
+  const [upstreamCollections, setUpstreamCollections] = useState<ReadingRoomCollectionMeta[]>([]);
   const [offlineFilter, setOfflineFilter] = useState<OfflineFilter>("all");
   const [selectedAgency, setSelectedAgency] = useState<string>("ALL");
+  const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
+  const [showAllRecords, setShowAllRecords] = useState<boolean>(false);
+  const [feedsVisible, setFeedsVisible] = useState<boolean>(false);
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -58,8 +81,9 @@ export default function LibraryScreen() {
 
   const loadLocal = useCallback(async () => {
     const db = await getAppDb();
-    const rows = await listRecords(db);
+    const [rows, cols] = await Promise.all([listRecords(db), getStoredCollections(db)]);
     setRecords(Array.isArray(rows) ? rows : []);
+    setUpstreamCollections(Array.isArray(cols) ? cols : []);
   }, []);
 
   const handleSync = useCallback(async () => {
@@ -127,9 +151,58 @@ export default function LibraryScreen() {
       if (selectedAgency !== "ALL" && r.agency.trim() !== selectedAgency) {
         return false;
       }
+      if (selectedCollection !== null) {
+        const recGroup = r.group?.trim() || "General Collection";
+        if (recGroup !== selectedCollection) return false;
+      }
       return matchesLibraryQuery(r, query);
     });
-  }, [records, offlineFilter, selectedAgency, query]);
+  }, [records, offlineFilter, selectedAgency, selectedCollection, query]);
+
+  const collectionSummaries = useMemo<CollectionSummary[]>(
+    () => buildCollectionSummaries(records, upstreamCollections),
+    [records, upstreamCollections],
+  );
+
+  const isHubMode =
+    query.trim() === "" &&
+    offlineFilter === "all" &&
+    selectedAgency === "ALL" &&
+    selectedCollection === null &&
+    !showAllRecords;
+
+  const exportActions = useMemo<ExportActionItem[]>(() => {
+    const targetRecords = isHubMode ? records : filteredRecords;
+    const labelSuffix = selectedCollection ? ` (${selectedCollection})` : "";
+    return [
+      {
+        id: "csv-library",
+        label: `Export records CSV (${targetRecords.length})${labelSuffix}`,
+        accessibilityLabel: `Export ${targetRecords.length} library records as CSV`,
+        onPress: async () => {
+          await shareExportText(
+            "glass-government-records.csv",
+            recordsToCsv(targetRecords),
+            "text/csv",
+            "Export Reading Room records (.csv)",
+          );
+        },
+      },
+      {
+        id: "md-library",
+        label: `Export citations Markdown (${targetRecords.length})${labelSuffix}`,
+        accessibilityLabel: `Export ${targetRecords.length} record citations as Markdown`,
+        onPress: async () => {
+          await shareExportText(
+            "glass-government-citations.md",
+            recordsToMarkdownCitations(targetRecords),
+            "text/markdown",
+            "Export Reading Room citations (.md)",
+          );
+        },
+      },
+    ];
+  }, [filteredRecords, isHubMode, records, selectedCollection]);
 
   const catalogRows = useMemo<CollectionSectionItem[]>(() => {
     const byGroup = new Map<string, StoredRecord[]>();
@@ -221,12 +294,29 @@ export default function LibraryScreen() {
             accessibilityIgnoresInvertColors
             accessible={false}
             resizeMode="cover"
-            style={[styles.thumb, { borderColor: colors.rule, backgroundColor: colors["surface-sunk"] }]}
+            style={[
+              styles.thumb,
+              {
+                width: layout.thumbWidth,
+                height: layout.thumbHeight,
+                borderColor: colors.rule,
+                backgroundColor: colors["surface-sunk"],
+              },
+            ]}
           />
         ) : (
           <View
             accessible={false}
-            style={[styles.thumb, styles.thumbBlank, { borderColor: colors.rule, backgroundColor: colors["surface-sunk"] }]}
+            style={[
+              styles.thumb,
+              styles.thumbBlank,
+              {
+                width: layout.thumbWidth,
+                height: layout.thumbHeight,
+                borderColor: colors.rule,
+                backgroundColor: colors["surface-sunk"],
+              },
+            ]}
           >
             <Text style={[styles.thumbBlankText, { color: colors["ink-soft"], fontFamily: fontFamilies.display }]}>
               {isTextOnly ? "TEXT" : "FILE"}
@@ -339,9 +429,131 @@ export default function LibraryScreen() {
     );
   };
 
+  const renderCollectionCard = ({ item }: { item: CollectionSummary }) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`Open collection ${item.title}, ${item.count} ${item.count === 1 ? "record" : "records"}`}
+      onPress={() => {
+        setSelectedCollection(item.group);
+        setShowAllRecords(false);
+      }}
+      style={[
+        styles.collectionCard,
+        minTouchTargetStyle,
+        {
+          flex: layout.columns > 1 ? 1 : undefined,
+          backgroundColor: colors.surface,
+          borderColor: colors.rule,
+          borderRadius: radii.radius,
+        },
+      ]}
+    >
+      <View style={styles.rowWithThumb}>
+        {item.sampleThumbUrl ? (
+          <Image
+            source={{ uri: item.sampleThumbUrl }}
+            accessibilityIgnoresInvertColors
+            accessible={false}
+            resizeMode="cover"
+            style={[
+              styles.thumb,
+              {
+                width: layout.thumbWidth,
+                height: layout.thumbHeight,
+                borderColor: colors.rule,
+                backgroundColor: colors["surface-sunk"],
+              },
+            ]}
+          />
+        ) : null}
+        <View style={styles.rowText}>
+          <Text style={[styles.recordTitle, { color: colors.ink, fontFamily: fontFamilies.body }]}>
+            {item.title}
+          </Text>
+          <Text style={[styles.recordMeta, { color: colors["ink-soft"], fontFamily: fontFamilies.mono }]}>
+            {item.count} {item.count === 1 ? "record" : "records"}
+            {item.agencies.length > 0 ? ` • ${item.agencies[0]}` : ""}
+          </Text>
+          {item.blurb ? (
+            <Text
+              numberOfLines={2}
+              style={[styles.recordSummary, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
+            >
+              {item.blurb}
+            </Text>
+          ) : null}
+        </View>
+      </View>
+    </Pressable>
+  );
+
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
-      <View style={[styles.controlsWrap, { borderBottomColor: colors.rule }]}>
+      <View
+        style={[
+          styles.controlsWrap,
+          {
+            borderBottomColor: colors.rule,
+            maxWidth: layout.contentMaxWidth,
+            width: "100%",
+            alignSelf: "center",
+          },
+        ]}
+      >
+        <View style={styles.brandStrip}>
+          <BrandMark height={24} />
+          <View style={styles.brandActions}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Feeds and exports"
+              onPress={() => setFeedsVisible(true)}
+              style={[
+                styles.syncBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors.surface,
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.syncText,
+                  { color: colors.link, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Feeds / Export
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Sync Reading Room catalog"
+              onPress={() => {
+                void handleSync();
+              }}
+              style={[
+                styles.syncBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors.surface,
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.syncText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Sync catalog
+              </Text>
+            </Pressable>
+          </View>
+        </View>
+
         <TextInput
           value={query}
           onChangeText={setQuery}
@@ -406,31 +618,37 @@ export default function LibraryScreen() {
             })}
           </View>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Sync Reading Room catalog"
-            onPress={() => {
-              void handleSync();
-            }}
-            style={[
-              styles.syncBtn,
-              minTouchTargetStyle,
-              {
-                borderColor: colors.rule,
-                backgroundColor: colors.surface,
-                borderRadius: radii.radius,
-              },
-            ]}
-          >
-            <Text
+          {!isHubMode ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Return to Collections hub"
+              onPress={() => {
+                setSelectedCollection(null);
+                setShowAllRecords(false);
+                setOfflineFilter("all");
+                setSelectedAgency("ALL");
+                setQuery("");
+              }}
               style={[
-                styles.syncText,
-                { color: colors.ink, fontFamily: fontFamilies.display },
+                styles.syncBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
               ]}
             >
-              Sync catalog
-            </Text>
-          </Pressable>
+              <Text
+                style={[
+                  styles.syncText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                All collections
+              </Text>
+            </Pressable>
+          ) : null}
         </View>
 
         <ScrollView
@@ -483,6 +701,160 @@ export default function LibraryScreen() {
         <View style={styles.center}>
           <ActivityIndicator color={colors.ink} />
         </View>
+      ) : isHubMode ? (
+        <FlatList
+          key={`collections-${layout.columns}`}
+          data={collectionSummaries}
+          numColumns={layout.columns}
+          keyExtractor={(item) => item.group}
+          renderItem={renderCollectionCard}
+          refreshing={refreshing}
+          onRefresh={() => {
+            void handleSync();
+          }}
+          columnWrapperStyle={layout.columns > 1 ? styles.collectionGridRow : undefined}
+          contentContainerStyle={[
+            styles.hubListContent,
+            {
+              maxWidth: layout.contentMaxWidth,
+              width: "100%",
+              alignSelf: "center",
+            },
+          ]}
+          ListHeaderComponent={
+            <View>
+              {shouldShowRecentlyAdded({
+                count: recentlyAdded.length,
+                offlineFilter,
+                selectedAgency,
+                query,
+              }) ? (
+                <View
+                  style={[
+                    styles.recentSection,
+                    { borderBottomColor: colors.rule },
+                  ]}
+                >
+                  <Text
+                    accessibilityRole="header"
+                    style={[
+                      styles.recentHeading,
+                      { color: colors.ink, fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    Recently Added
+                  </Text>
+                  <ScrollView
+                    horizontal
+                    showsHorizontalScrollIndicator={false}
+                    contentContainerStyle={styles.recentStrip}
+                  >
+                    {recentlyAdded.map((rec) => {
+                      const thumb = thumbnailUri(rec.thumb_url);
+                      return (
+                        <Pressable
+                          key={rec.slug}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Open recently added record ${rec.title}`}
+                          onPress={() => navigateToRecord(rec.slug)}
+                          style={[
+                            styles.recentCard,
+                            minTouchTargetStyle,
+                            {
+                              width: layout.isWide ? 280 : layout.isMedium ? 250 : 220,
+                              backgroundColor: colors.surface,
+                              borderColor: colors.rule,
+                              borderRadius: radii.radius,
+                            },
+                          ]}
+                        >
+                          <View style={styles.rowWithThumb}>
+                            {thumb ? (
+                              <Image
+                                source={{ uri: thumb }}
+                                accessibilityIgnoresInvertColors
+                                accessible={false}
+                                resizeMode="cover"
+                                style={[
+                                  styles.recentThumb,
+                                  {
+                                    borderColor: colors.rule,
+                                    backgroundColor: colors["surface-sunk"],
+                                  },
+                                ]}
+                              />
+                            ) : null}
+                            <View style={styles.rowText}>
+                              <Text
+                                numberOfLines={2}
+                                style={[
+                                  styles.recentTitle,
+                                  { color: colors.ink, fontFamily: fontFamilies.body },
+                                ]}
+                              >
+                                {rec.title}
+                              </Text>
+                              <Text
+                                numberOfLines={1}
+                                style={[
+                                  styles.recentMeta,
+                                  { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                                ]}
+                              >
+                                {rec.agency || rec.added}
+                              </Text>
+                            </View>
+                          </View>
+                        </Pressable>
+                      );
+                    })}
+                  </ScrollView>
+                </View>
+              ) : null}
+
+              <View style={styles.collectionsHeadingRow}>
+                <Text
+                  accessibilityRole="header"
+                  style={[styles.recentHeading, { color: colors.ink, fontFamily: fontFamilies.display }]}
+                >
+                  Collections ({collectionSummaries.length})
+                </Text>
+              </View>
+            </View>
+          }
+          ListFooterComponent={
+            <View style={styles.hubFooter}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Browse all ${records.length} records`}
+                onPress={() => setShowAllRecords(true)}
+                style={[
+                  styles.browseAllBtn,
+                  minTouchTargetStyle,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.rule,
+                    borderRadius: radii.radius,
+                  },
+                ]}
+              >
+                <Text style={[styles.syncText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                  Browse all records ({records.length})
+                </Text>
+              </Pressable>
+              <WebsiteLink label="Visit glassgovernment.org" />
+            </View>
+          }
+          ListEmptyComponent={
+            <View style={styles.emptyWrap}>
+              <GapBanner
+                kind="none_listed"
+                subject="Collections"
+                reason="Pull down or tap Sync catalog to load collections."
+              />
+            </View>
+          }
+        />
       ) : (
         <FlatList
           data={catalogRows}
@@ -492,72 +864,11 @@ export default function LibraryScreen() {
           onRefresh={() => {
             void handleSync();
           }}
-          ListHeaderComponent={
-            shouldShowRecentlyAdded({
-              count: recentlyAdded.length,
-              offlineFilter,
-              selectedAgency,
-              query,
-            }) ? (
-              <View
-                style={[
-                  styles.recentSection,
-                  { borderBottomColor: colors.rule },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.recentHeading,
-                    { color: colors.ink, fontFamily: fontFamilies.display },
-                  ]}
-                >
-                  Recently Added
-                </Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={false}
-                  contentContainerStyle={styles.recentStrip}
-                >
-                  {recentlyAdded.map((rec) => (
-                    <Pressable
-                      key={rec.slug}
-                      accessibilityRole="button"
-                      accessibilityLabel={`Open recently added record ${rec.title}`}
-                      onPress={() => navigateToRecord(rec.slug)}
-                      style={[
-                        styles.recentCard,
-                        minTouchTargetStyle,
-                        {
-                          backgroundColor: colors.surface,
-                          borderColor: colors.rule,
-                          borderRadius: radii.radius,
-                        },
-                      ]}
-                    >
-                      <Text
-                        numberOfLines={2}
-                        style={[
-                          styles.recentTitle,
-                          { color: colors.ink, fontFamily: fontFamilies.body },
-                        ]}
-                      >
-                        {rec.title}
-                      </Text>
-                      <Text
-                        numberOfLines={1}
-                        style={[
-                          styles.recentMeta,
-                          { color: colors["ink-soft"], fontFamily: fontFamilies.display },
-                        ]}
-                      >
-                        {rec.agency || rec.added}
-                      </Text>
-                    </Pressable>
-                  ))}
-                </ScrollView>
-              </View>
-            ) : undefined
-          }
+          contentContainerStyle={{
+            maxWidth: layout.contentMaxWidth,
+            width: "100%",
+            alignSelf: "center",
+          }}
           ListEmptyComponent={
             <View style={styles.emptyWrap}>
               <GapBanner
@@ -573,6 +884,12 @@ export default function LibraryScreen() {
           }
         />
       )}
+
+      <FeedsAndExportsSheet
+        visible={feedsVisible}
+        onClose={() => setFeedsVisible(false)}
+        exportActions={exportActions}
+      />
     </View>
   );
 }
@@ -592,6 +909,53 @@ const baseStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
+  },
+  brandStrip: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  brandActions: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  collectionsHeadingRow: {
+    paddingTop: 12,
+    paddingBottom: 6,
+  },
+  collectionGridRow: {
+    gap: 10,
+  },
+  hubListContent: {
+    paddingBottom: 24,
+    gap: 10,
+  },
+  collectionCard: {
+    borderWidth: 1,
+    padding: 12,
+    marginHorizontal: 14,
+    gap: 8,
+  },
+  recentThumb: {
+    width: 44,
+    height: 56,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 3,
+  },
+  hubFooter: {
+    paddingHorizontal: 14,
+    paddingTop: 10,
+    gap: 10,
+  },
+  browseAllBtn: {
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
   },
   offlineChips: {
     flexDirection: "row",

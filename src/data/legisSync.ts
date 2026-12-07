@@ -1,3 +1,4 @@
+import bundledJurisdictions from "../../fixtures/mobile-jurisdictions.golden.json";
 import type {
   LiveMatterDetail,
   LiveMeetingDetail,
@@ -463,6 +464,172 @@ export interface LiveUpcomingResponse {
   bodies?: string[];
   today?: string;
   source?: { mode?: SourceMode; retrieved_at?: string | null };
+}
+
+/**
+ * Fetch the live jurisdictions catalog from `legis.glassgovernment.org/legiskit/api/jurisdictions`
+ * and persist it into `sync_meta` (`legis_jurisdictions_json`) merged with bundled place metadata.
+ */
+export async function fetchLiveJurisdictions(
+  db: SqliteAdapter,
+  fetchImpl?: typeof fetch,
+  opts?: LiveFetchOptions,
+): Promise<LiveFetchResult<MobileJurisdictionsFeed>> {
+  const res = await fetchLiveWithCache<
+    Partial<MobileJurisdictionsFeed> | { jurisdictions?: MobileJurisdictionsFeed["jurisdictions"] }
+  >(db, "/jurisdictions", 3600, fetchImpl, opts);
+  const rawList = Array.isArray(res.data?.jurisdictions) ? res.data!.jurisdictions : null;
+  if (!rawList || rawList.length === 0) {
+    return { ...res, data: null };
+  }
+  const base = bundledJurisdictions as MobileJurisdictionsFeed;
+  const merged: MobileJurisdictionsFeed = {
+    schema_version: 1,
+    as_of: res.retrievedAt ?? new Date().toISOString(),
+    attribution:
+      (res.data as Partial<MobileJurisdictionsFeed>)?.attribution ?? base.attribution,
+    find_district_url:
+      (res.data as Partial<MobileJurisdictionsFeed>)?.find_district_url ??
+      base.find_district_url,
+    county_supervisors_url:
+      (res.data as Partial<MobileJurisdictionsFeed>)?.county_supervisors_url ??
+      base.county_supervisors_url,
+    zip_places:
+      (res.data as Partial<MobileJurisdictionsFeed>)?.zip_places ?? base.zip_places,
+    jurisdictions: rawList,
+  };
+  await setSyncMeta(
+    db,
+    "legis_jurisdictions_json",
+    JSON.stringify(merged),
+    res.retrievedAt ?? new Date().toISOString(),
+  );
+  return { ...res, data: merged };
+}
+
+/**
+ * Normalize live `fetchLiveUpcoming()` rows (`meetings` and `scheduled`) into
+ * `StaticMeetingEvent` rows so the Meetings tab and Calendar work even when the
+ * static bulk export is unpublished.
+ */
+export function extractUpcomingMeetings(
+  jurisdiction: string,
+  raw: unknown,
+  fallbackAsOf?: string,
+): StaticMeetingEvent[] {
+  if (!raw || typeof raw !== "object") return [];
+  const envelope = raw as Record<string, unknown>;
+  const payload =
+    "data" in envelope && "mode" in envelope
+      ? (envelope.data as Record<string, unknown> | null)
+      : envelope;
+  if (!payload || typeof payload !== "object") return [];
+
+  const src =
+    payload.source && typeof payload.source === "object"
+      ? (payload.source as Record<string, unknown>)
+      : null;
+  const asOf =
+    (typeof src?.retrieved_at === "string" && src.retrieved_at) ||
+    (typeof payload.retrieved_at === "string" && payload.retrieved_at) ||
+    fallbackAsOf ||
+    new Date().toISOString();
+
+  const seen = new Set<string>();
+  const out: StaticMeetingEvent[] = [];
+
+  const pushBucket = (list: unknown, scheduledOnly: boolean) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Record<string, unknown>;
+      const eventId = String(rec.id ?? rec.event_id ?? "").trim();
+      if (!eventId || seen.has(eventId)) continue;
+      seen.add(eventId);
+      out.push({
+        jurisdiction,
+        event_id: eventId,
+        body: String(rec.body_name ?? rec.body ?? "Public Meeting"),
+        date: String(rec.date ?? ""),
+        time: String(rec.time ?? ""),
+        agenda_status: String(rec.agenda_status ?? ""),
+        minutes_status: String(rec.minutes_status ?? ""),
+        agenda_url: String(rec.agenda_url ?? ""),
+        minutes_url: String(rec.minutes_url ?? ""),
+        source_url: String(rec.official_url ?? rec.source_url ?? ""),
+        as_of: asOf,
+        scheduled_only: scheduledOnly,
+      });
+    }
+  };
+
+  pushBucket(payload.meetings, false);
+  pushBucket(payload.scheduled, true);
+  return out;
+}
+
+/**
+ * Upsert live upcoming meetings for a jurisdiction into local SQLite `meetings`
+ * and `meetings_fts` (without deleting other jurisdictions' cached meetings).
+ */
+export async function upsertLiveMeetings(
+  db: SqliteAdapter,
+  jurisdiction: string,
+  raw: unknown,
+): Promise<StaticMeetingEvent[]> {
+  const normalized = extractUpcomingMeetings(jurisdiction, raw);
+  if (normalized.length === 0) return [];
+
+  await db.withTransactionAsync(async () => {
+    for (const ev of normalized) {
+      await db.runAsync(
+        `INSERT INTO meetings (
+          jurisdiction, event_id, body, date, time, agenda_status,
+          minutes_status, agenda_url, minutes_url, source_url, as_of, scheduled_only
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(jurisdiction, event_id) DO UPDATE SET
+          body = excluded.body,
+          date = excluded.date,
+          time = excluded.time,
+          agenda_status = excluded.agenda_status,
+          minutes_status = excluded.minutes_status,
+          agenda_url = excluded.agenda_url,
+          minutes_url = excluded.minutes_url,
+          source_url = excluded.source_url,
+          as_of = excluded.as_of,
+          scheduled_only = excluded.scheduled_only`,
+        [
+          ev.jurisdiction,
+          ev.event_id,
+          ev.body,
+          ev.date,
+          ev.time,
+          ev.agenda_status,
+          ev.minutes_status,
+          ev.agenda_url,
+          ev.minutes_url,
+          ev.source_url,
+          ev.as_of,
+          ev.scheduled_only ? 1 : 0,
+        ],
+      );
+
+      const existingFts = await db.getFirstAsync<{ event_id: string }>(
+        "SELECT event_id FROM meetings_fts WHERE jurisdiction = ? AND event_id = ?",
+        [ev.jurisdiction, ev.event_id],
+      );
+      if (!existingFts) {
+        await db.runAsync(
+          `INSERT INTO meetings_fts (
+            jurisdiction, event_id, body, item_title, matter_file, matter_type, action_taken
+          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          [ev.jurisdiction, ev.event_id, ev.body, "", "", "", ""],
+        );
+      }
+    }
+  });
+
+  return normalized;
 }
 
 export async function fetchLiveUpcoming(

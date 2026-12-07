@@ -1,3 +1,4 @@
+import type { ReadingRoomCollectionMeta, StoredRecord } from "../types/contracts";
 import { assertAllowedFetchUrl } from "./allowlist";
 
 /**
@@ -78,6 +79,82 @@ export function shouldShowRecentlyAdded(opts: {
     opts.selectedAgency === "ALL" &&
     opts.query.trim() === ""
   );
+}
+
+export interface CollectionSummary {
+  group: string;
+  title: string;
+  slug: string;
+  blurb: string;
+  count: number;
+  latestAdded: string;
+  agencies: string[];
+  sampleThumbUrl: string | null;
+}
+
+/**
+ * Group stored records into collection summaries, enriching titles and blurbs
+ * with upstream `catalog.collections` metadata when present.
+ */
+export function buildCollectionSummaries(
+  records: StoredRecord[],
+  upstreamCollections: ReadingRoomCollectionMeta[] = [],
+): CollectionSummary[] {
+  const metaByKey = new Map<string, ReadingRoomCollectionMeta>();
+  for (const c of upstreamCollections) {
+    if (c.title) metaByKey.set(c.title.trim().toLowerCase(), c);
+    if (c.slug) metaByKey.set(c.slug.trim().toLowerCase(), c);
+  }
+
+  const buckets = new Map<
+    string,
+    {
+      count: number;
+      latestAdded: string;
+      agencies: Set<string>;
+      sampleThumbUrl: string | null;
+    }
+  >();
+
+  for (const rec of records) {
+    const groupName = rec.group?.trim() || "General Collection";
+    const bucket = buckets.get(groupName) ?? {
+      count: 0,
+      latestAdded: "",
+      agencies: new Set<string>(),
+      sampleThumbUrl: null,
+    };
+    bucket.count += 1;
+    if (rec.added && (!bucket.latestAdded || rec.added > bucket.latestAdded)) {
+      bucket.latestAdded = rec.added;
+    }
+    if (rec.agency?.trim()) {
+      bucket.agencies.add(rec.agency.trim());
+    }
+    if (!bucket.sampleThumbUrl && rec.thumb_url) {
+      bucket.sampleThumbUrl = thumbnailUri(rec.thumb_url);
+    }
+    buckets.set(groupName, bucket);
+  }
+
+  const out: CollectionSummary[] = [];
+  for (const [group, bucket] of buckets.entries()) {
+    const normKey = group.trim().toLowerCase();
+    const slugKey = normKey.replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "");
+    const meta = metaByKey.get(normKey) ?? metaByKey.get(slugKey);
+    out.push({
+      group,
+      title: meta?.title?.trim() || group,
+      slug: meta?.slug || slugKey,
+      blurb: meta?.blurb?.trim() || "",
+      count: bucket.count,
+      latestAdded: bucket.latestAdded,
+      agencies: Array.from(bucket.agencies).sort((a, b) => a.localeCompare(b)),
+      sampleThumbUrl: bucket.sampleThumbUrl,
+    });
+  }
+
+  return out.sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];

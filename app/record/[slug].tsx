@@ -37,6 +37,8 @@ import {
 import {
   deleteOfflineRecord,
   downloadAndVerifyRecord,
+  fetchVerifiedPreview,
+  getExistingVerifiedPreview,
   shouldWarnCellular,
   verifyLocalRecordIntegrity,
 } from "../../src/data/downloader";
@@ -182,6 +184,9 @@ export default function RecordDetailScreen() {
   const [lineHeightScale, setLineHeightScale] = useState<number>(1.55);
 
   const [downloadBusy, setDownloadBusy] = useState(false);
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [largeFileModalOpen, setLargeFileModalOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
@@ -347,6 +352,8 @@ export default function RecordDetailScreen() {
       const refreshed = await getRecord(db, record.slug);
       if (refreshed) setRecord(refreshed);
       if (res.ok) {
+        setPreviewPath(null);
+        setPreviewError(null);
         setStatusMessage("Downloaded and verified against published SHA-256.");
       } else {
         setStatusError(res.error || "Download or SHA-256 verification failed.");
@@ -359,6 +366,55 @@ export default function RecordDetailScreen() {
       setDownloadBusy(false);
     }
   };
+
+  const loadPreviewNow = useCallback(async (target: StoredRecord) => {
+    if (!target.file || target.file.snapshot || target.download_state === "verified") return;
+    if (!target.file.sha256 || !(target.file.download_url || target.file.url)) return;
+    setPreviewBusy(true);
+    setPreviewError(null);
+    try {
+      const db = await getAppDb();
+      const res = await fetchVerifiedPreview(db, target);
+      if (res.ok && res.path) {
+        setPreviewPath(res.path);
+      } else {
+        setPreviewError(res.error || "Could not load document preview.");
+      }
+    } catch {
+      setPreviewError("Could not load document preview.");
+    } finally {
+      setPreviewBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setPreviewPath(null);
+    setPreviewError(null);
+    if (!record || !record.file || record.file.snapshot || record.download_state === "verified") {
+      return;
+    }
+    const target = record;
+    void (async () => {
+      try {
+        const db = await getAppDb();
+        const cached = await getExistingVerifiedPreview(db, target);
+        if (!active) return;
+        if (cached) {
+          setPreviewPath(cached);
+          return;
+        }
+        if (!shouldWarnCellular(target.file!.bytes)) {
+          await loadPreviewNow(target);
+        }
+      } catch {
+        // Non-fatal: user can still tap Save Offline or Load preview.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [record, loadPreviewNow]);
 
   const handleSaveOfflinePress = () => {
     if (!record || !record.file) return;
@@ -579,8 +635,8 @@ export default function RecordDetailScreen() {
   }
 
   const PdfComponent = getSafePdfComponent();
-  // Only a verified local file reaches the viewer (see src/reader/viewerSource.ts).
-  const viewerSource = resolveViewerSource(record);
+  // Only a verified saved file or verified gg-preview copy reaches the viewer.
+  const viewerSource = resolveViewerSource(record, previewPath);
 
   const isDownloaded = record.download_state === "verified";
   const hasOcrText = pages.length > 0;
@@ -932,32 +988,80 @@ export default function RecordDetailScreen() {
                 </Pressable>
 
                 {viewerSource.kind === "pdf" && PdfComponent && !pdfLoadError ? (
-                  <View style={[styles.pdfFrame, { height: Math.max(360, Math.round(windowHeight * 0.62)) }]}>
-                    <RecordPdfPreview
-                      key={viewerSource.uri}
-                      Pdf={PdfComponent}
-                      uri={viewerSource.uri}
-                      startPage={currentPage}
-                      onLoadComplete={(numPages: number) => setPdfPageCount(numPages)}
-                      onPageChanged={(pageNum: number) => {
-                        void updatePage(pageNum);
-                      }}
-                      onError={() => setPdfLoadError(true)}
-                      style={styles.pdfView}
-                    />
-                  </View>
+                  <>
+                    {viewerSource.isPreview ? (
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        style={[
+                          styles.feedback,
+                          { color: status["ok-ink"], fontFamily: fontFamilies.display },
+                        ]}
+                      >
+                        Temporary preview: matches published SHA-256. Save Offline to keep it on this device.
+                      </Text>
+                    ) : null}
+                    <View style={[styles.pdfFrame, { height: Math.max(360, Math.round(windowHeight * 0.62)) }]}>
+                      <RecordPdfPreview
+                        key={viewerSource.uri}
+                        Pdf={PdfComponent}
+                        uri={viewerSource.uri}
+                        startPage={currentPage}
+                        onLoadComplete={(numPages: number) => setPdfPageCount(numPages)}
+                        onPageChanged={(pageNum: number) => {
+                          void updatePage(pageNum);
+                        }}
+                        onError={() => setPdfLoadError(true)}
+                        style={styles.pdfView}
+                      />
+                    </View>
+                  </>
                 ) : record.file.snapshot ? (
                   <GapBanner
                     kind="unavailable"
                     subject="Archived web page"
                     reason={`This record is an archived web page${record.file.snapshot.captured ? ` (captured ${record.file.snapshot.captured})` : ""}. The app does not replay web pages; use the browser link above to open it on Glass Government.`}
                   />
+                ) : previewBusy ? (
+                  <View style={styles.previewLoadingBox}>
+                    <ActivityIndicator color={colors.ink} />
+                    <Text style={[styles.notesText, { color: colors["ink-soft"], fontFamily: fontFamilies.display }]}>
+                      Loading and verifying preview…
+                    </Text>
+                  </View>
                 ) : viewerSource.kind === "needs-save" ? (
-                  <GapBanner
-                    kind="unavailable"
-                    subject="Document"
-                    reason="Save this document offline to read it here. The app checks the saved file against its published SHA-256 before opening it. Text mode works without saving."
-                  />
+                  <View style={styles.previewPromptWrap}>
+                    <GapBanner
+                      kind="unavailable"
+                      subject="Document"
+                      reason={
+                        previewError
+                          ? `${previewError} Save Offline or try Text mode while offline.`
+                          : shouldWarnCellular(record.file.bytes)
+                            ? `This file is ${formatMb(record.file.bytes)}. Tap Load preview or Save Offline to verify and open it, or use Text mode.`
+                            : "Save this document offline or retry preview to verify its published SHA-256 before opening."
+                      }
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Load preview (${formatMb(record.file.bytes)})`}
+                      onPress={() => {
+                        void loadPreviewNow(record);
+                      }}
+                      style={[
+                        styles.actionBtn,
+                        minTouchTargetStyle,
+                        {
+                          borderColor: colors.rule,
+                          backgroundColor: colors["surface-sunk"],
+                          borderRadius: radii.radius,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.actionBtnText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                        {`Load preview (${formatMb(record.file.bytes)})`}
+                      </Text>
+                    </Pressable>
+                  </View>
                 ) : viewerSource.kind === "unsupported" ? (
                   <GapBanner
                     kind="unavailable"
@@ -1621,6 +1725,15 @@ const baseStyles = StyleSheet.create({
     backgroundColor: "rgba(0, 0, 0, 0.55)",
     justifyContent: "center",
     padding: 20,
+  },
+  previewLoadingBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 14,
+  },
+  previewPromptWrap: {
+    gap: 10,
   },
   modalCard: {
     borderWidth: 1,

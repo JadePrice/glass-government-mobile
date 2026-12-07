@@ -16,6 +16,7 @@ import {
   fetchRecordPages,
   getRecord,
   getRecordPages,
+  getStoredCollections,
   listRecords,
   MANIFEST_URL,
   purgeSingleSlug,
@@ -440,5 +441,29 @@ describe("roomSync", () => {
       ["flock-safety-contract"],
     );
     expect(hydrated?.citations_json).not.toBeNull();
+  });
+
+  it("persists and returns upstream catalog collections via getStoredCollections", async () => {
+    const catalogWithCols = JSON.stringify({
+      ...catalogGolden,
+      collections: [
+        { slug: "cointelpro", title: "FBI COINTELPRO", blurb: "Declassified files.", count: "70 files" },
+      ],
+    });
+    await syncReadingRoom(db, {
+      fetchImpl: async (input) => {
+        const url = String(input);
+        if (url === MANIFEST_URL) {
+          return makeResponse({ ...manifestGolden, catalog_sha256: sha256(catalogWithCols) });
+        }
+        if (url.includes("catalog.")) return makeResponse(catalogWithCols);
+        return makeResponse(vocabGolden);
+      },
+      verifySha256: async (d) => sha256(d),
+    });
+    const cols = await getStoredCollections(db);
+    expect(cols).toEqual([
+      { slug: "cointelpro", title: "FBI COINTELPRO", blurb: "Declassified files.", count: "70 files" },
+    ]);
   });
 });

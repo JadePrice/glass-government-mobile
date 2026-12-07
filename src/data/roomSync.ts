@@ -7,6 +7,7 @@ import type {
   MobileManifest,
   PagesDocument,
   PageTextEntry,
+  ReadingRoomCollectionMeta,
   RecordDisplay,
   SearchVocab,
   RecordCitations,
@@ -14,6 +15,7 @@ import type {
 } from "../types/contracts";
 import { assertAllowedFetchUrl } from "./allowlist";
 import type { SqliteAdapter } from "./db";
+import { removePreviewForSlug } from "./downloader";
 import { defaultFileStore } from "./files";
 import { sha256Text } from "./textHash";
 
@@ -185,6 +187,7 @@ async function purgeSlugInTx(
   if (existing?.local_pdf_path) {
     await safeDeleteFile(existing.local_pdf_path, deleteFile);
   }
+  await removePreviewForSlug(db, slug, deleteFile).catch(() => undefined);
 
   await db.runAsync("DELETE FROM record_pages WHERE slug = ?", [slug]);
   await db.runAsync("DELETE FROM records_fts WHERE slug = ?", [slug]);
@@ -677,6 +680,20 @@ export async function fetchRecordPages(
   });
 
   return pagesDoc;
+}
+
+export async function getStoredCollections(
+  db: SqliteAdapter,
+): Promise<ReadingRoomCollectionMeta[]> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM sync_meta WHERE key = ?",
+    ["room_collections_json"],
+  );
+  if (!row?.value) return [];
+  const parsed = parseJsonOr<ReadingRoomCollectionMeta[]>(row.value, []);
+  return Array.isArray(parsed)
+    ? parsed.filter((c) => Boolean(c && (c.slug || c.title)))
+    : [];
 }
 
 export async function listRecords(

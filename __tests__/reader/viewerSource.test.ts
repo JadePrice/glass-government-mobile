@@ -35,6 +35,21 @@ describe("resolveViewerSource", () => {
     ).toEqual({ kind: "pdf", uri: "file:///a" });
   });
 
+  it("opens a verified temporary preview file when not saved offline, while still refusing remote URLs", () => {
+    expect(
+      resolveViewerSource(
+        { file: pdf, download_state: "none", local_pdf_path: null },
+        "file:///cache/gg-preview/a.pdf",
+      ),
+    ).toEqual({ kind: "pdf", uri: "file:///cache/gg-preview/a.pdf", isPreview: true });
+    expect(
+      resolveViewerSource(
+        { file: pdf, download_state: "none", local_pdf_path: null },
+        "https://glassgovernment.org/a.pdf",
+      ),
+    ).toEqual({ kind: "needs-save" });
+  });
+
   it("reports text-only records", () => {
     expect(resolveViewerSource({ file: null, download_state: null, local_pdf_path: null })).toEqual({ kind: "no-file" });
   });

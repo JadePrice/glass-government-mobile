@@ -3,7 +3,9 @@ import meetingsGolden from "../../fixtures/mobile-meetings.golden.json";
 import { initDatabase } from "../../src/data/db";
 import { toggleStarredBody } from "../../src/data/dossiers";
 import {
+  extractUpcomingMeetings,
   fetchItemVotes,
+  fetchLiveJurisdictions,
   fetchLiveMatter,
   fetchLiveMeeting,
   fetchLiveUpcoming,
@@ -15,6 +17,7 @@ import {
   STATIC_JURISDICTIONS_URL,
   STATIC_MEETINGS_URL,
   syncStaticLegistar,
+  upsertLiveMeetings,
 } from "../../src/data/legisSync";
 import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
 
@@ -232,5 +235,57 @@ describe("legisSync", () => {
       ["https://legis.glassgovernment.org/legiskit/wi-lookup"],
     );
     expect(cachedLookup).toBeNull();
+  });
+
+  it("normalizes and upserts live upcoming meetings and live jurisdictions into SQLite", async () => {
+    const jurRes = await fetchLiveJurisdictions(db, async () =>
+      makeResponse({
+        jurisdictions: [
+          {
+            slug: "madison",
+            name: "City of Madison",
+            short_name: "Madison",
+            primary_body_id: 1,
+            primary_body_name: "Common Council",
+            web_host: "madison.legistar.com",
+            api_base: "https://webapi.legistar.com/v1/madison",
+            watch_url: "https://www.cityofmadison.com/watchmeetings",
+            attend_url: null,
+            written_inbox: null,
+            zip_codes: ["53703"],
+          },
+        ],
+      }),
+    );
+    expect(jurRes.data?.jurisdictions[0].slug).toBe("madison");
+
+    const livePayload = {
+      meetings: [
+        {
+          id: 28492,
+          body_name: "COMMON COUNCIL",
+          date: "2026-12-08",
+          time: "6:30 PM",
+          agenda_status: "Approved",
+          official_url: "https://madison.legistar.com/MeetingDetail.aspx?LEGID=28492",
+        },
+      ],
+      scheduled: [
+        {
+          id: 28510,
+          body_name: "FINANCE COMMITTEE",
+          date: "2026-12-15",
+          time: "4:30 PM",
+        },
+      ],
+      source: { mode: "live", retrieved_at: "2026-12-07T16:00:00Z" },
+    };
+    const extracted = extractUpcomingMeetings("madison", livePayload);
+    expect(extracted).toHaveLength(2);
+    expect(extracted[1].scheduled_only).toBe(true);
+
+    await upsertLiveMeetings(db, "madison", livePayload);
+    const saved = await listMeetings(db, { jurisdiction: "madison" });
+    expect(saved.map((m) => m.event_id)).toEqual(["28492", "28510"]);
   });
 });

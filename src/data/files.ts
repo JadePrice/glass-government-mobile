@@ -14,20 +14,34 @@ import type { SqliteAdapter } from "./db";
 import { clearViewerCache, isViewerCacheFile } from "../reader/viewerSource";
 
 export const RECORDS_DIR_NAME = "gg-records";
+export const PREVIEW_DIR_NAME = "gg-preview";
+export const EXPORTS_DIR_NAME = "gg-exports";
 
 /** Disk operations the data layer needs. Tests pass a fake. */
 export interface FileStore {
   /** Absolute file:// URI of the records folder, ending in "/". */
   recordsDir(): Promise<string>;
+  /** Absolute file:// URI of the temporary preview folder, ending in "/". */
+  previewDir?(): Promise<string>;
   /** Download `url` to `destUri`, replacing any file there. Rejects on non-2xx. */
   download(url: string, destUri: string): Promise<string>;
+  /** Copy a verified preview file into offline storage without re-downloading. */
+  copyFile?(srcUri: string, destUri: string): Promise<string>;
+  /** Check whether a local file URI exists on disk. */
+  exists?(uri: string): Promise<boolean>;
+  /** Byte size of a local file, or null if unknown. */
+  fileSize?(uri: string): Promise<number | null>;
   /** Lowercase hex SHA-256 of a local file, streamed (native file-hasher). */
   hash(uri: string): Promise<string>;
   /** Delete one file; missing files are fine. */
   remove(uri: string): Promise<void>;
   /** File URIs directly inside the records folder. */
   listRecords(): Promise<string[]>;
-  /** Delete the records folder and any viewer cache copies. */
+  /** File URIs directly inside the temporary preview folder. */
+  listPreviews?(): Promise<string[]>;
+  /** Delete every temporary preview file. */
+  clearPreviews?(): Promise<void>;
+  /** Delete the records folder, preview folder, exports folder, and any viewer cache copies. */
   removeAll(): Promise<void>;
 }
 
@@ -46,6 +60,10 @@ export function safeName(slug: string): string {
 export function recordFileUri(dir: string, slug: string, ext: string | null | undefined): string {
   const base = dir.endsWith("/") ? dir : `${dir}/`;
   return `${base}${safeName(slug)}.${safeExt(ext)}`;
+}
+
+export function previewFileUri(dir: string, slug: string, ext: string | null | undefined): string {
+  return recordFileUri(dir, slug, ext);
 }
 
 /**
@@ -91,6 +109,7 @@ export async function startupFileCleanup(db: SqliteAdapter, store: FileStore = d
      SET download_state = 'failed', local_pdf_path = NULL, local_pdf_sha256 = NULL, verified_at = NULL
      WHERE download_state = 'downloading'`,
   );
+  await clearExportsCache().catch(() => undefined);
   return removeOrphanFiles(db, store);
 }
 
@@ -112,18 +131,83 @@ async function recordsDirectory() {
   return dir;
 }
 
+async function previewDirectory() {
+  const { Directory, Paths } = await fs();
+  const dir = new Directory(Paths.cache, PREVIEW_DIR_NAME);
+  if (!dir.exists) {
+    dir.create({ intermediates: true, idempotent: true });
+  }
+  return dir;
+}
+
+async function exportsDirectory() {
+  const { Directory, Paths } = await fs();
+  const dir = new Directory(Paths.cache, EXPORTS_DIR_NAME);
+  if (!dir.exists) {
+    dir.create({ intermediates: true, idempotent: true });
+  }
+  return dir;
+}
+
+export async function clearExportsCache(): Promise<void> {
+  try {
+    const { Directory, Paths } = await fs();
+    const dir = new Directory(Paths.cache, EXPORTS_DIR_NAME);
+    if (dir.exists) dir.delete();
+  } catch {
+    // Outside Expo runtime (tests) or already clean.
+  }
+}
+
 export const defaultFileStore: FileStore = {
   async recordsDir() {
     const dir = await recordsDirectory();
     return dir.uri.endsWith("/") ? dir.uri : `${dir.uri}/`;
   },
 
+  async previewDir() {
+    const dir = await previewDirectory();
+    return dir.uri.endsWith("/") ? dir.uri : `${dir.uri}/`;
+  },
+
   async download(url, destUri) {
     const { File } = await fs();
-    await recordsDirectory();
+    if (destUri.includes(`/${PREVIEW_DIR_NAME}/`)) {
+      await previewDirectory();
+    } else {
+      await recordsDirectory();
+    }
     const dest = new File(destUri);
     const out = await File.downloadFileAsync(url, dest, { idempotent: true });
     return out.uri;
+  },
+
+  async copyFile(srcUri, destUri) {
+    const { File } = await fs();
+    await recordsDirectory();
+    const dest = new File(destUri);
+    if (dest.exists) dest.delete();
+    new File(srcUri).copy(dest);
+    return dest.uri;
+  },
+
+  async exists(uri) {
+    try {
+      const { File } = await fs();
+      return Boolean(new File(uri).exists);
+    } catch {
+      return false;
+    }
+  },
+
+  async fileSize(uri) {
+    try {
+      const { File } = await fs();
+      const f = new File(uri);
+      return f.exists && typeof f.size === "number" ? f.size : null;
+    } catch {
+      return null;
+    }
   },
 
   async hash(uri) {
@@ -150,11 +234,34 @@ export const defaultFileStore: FileStore = {
       .map((f) => f.uri);
   },
 
+  async listPreviews() {
+    const { File } = await fs();
+    const dir = await previewDirectory();
+    return dir
+      .list()
+      .filter((entry): entry is InstanceType<FsModule["File"]> => entry instanceof File)
+      .map((f) => f.uri);
+  },
+
+  async clearPreviews() {
+    try {
+      const { Directory, Paths } = await fs();
+      const preview = new Directory(Paths.cache, PREVIEW_DIR_NAME);
+      if (preview.exists) preview.delete();
+    } catch {
+      // Outside the Expo runtime (tests).
+    }
+  },
+
   async removeAll() {
     try {
       const { Directory, File, Paths } = await fs();
       const dir = new Directory(Paths.document, RECORDS_DIR_NAME);
       if (dir.exists) dir.delete();
+      const preview = new Directory(Paths.cache, PREVIEW_DIR_NAME);
+      if (preview.exists) preview.delete();
+      const exportsDir = new Directory(Paths.cache, EXPORTS_DIR_NAME);
+      if (exportsDir.exists) exportsDir.delete();
       const cache = Paths.cache;
       const cacheUri = cache.uri.endsWith("/") ? cache.uri : `${cache.uri}/`;
       await clearViewerCache({
@@ -183,6 +290,20 @@ export const defaultFileStore: FileStore = {
 export async function writeCacheText(name: string, text: string): Promise<string> {
   const { File, Paths } = await fs();
   const f = new File(Paths.cache, safeName(name));
+  if (f.exists) f.delete();
+  f.create();
+  await f.write(text);
+  return f.uri;
+}
+
+/**
+ * Write a shareable export file inside `<cache>/gg-exports/` so Wipe all local
+ * data and startup cleanup always erase temporary export artifacts.
+ */
+export async function writeExportText(name: string, text: string): Promise<string> {
+  const { File } = await fs();
+  const dir = await exportsDirectory();
+  const f = new File(dir, safeName(name));
   if (f.exists) f.delete();
   f.create();
   await f.write(text);

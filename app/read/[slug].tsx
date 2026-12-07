@@ -11,6 +11,11 @@ import {
 } from "react-native";
 import { isAllowedExternalUrl } from "../../src/data/allowlist";
 import { getAppDb } from "../../src/data/db";
+import {
+  fetchVerifiedPreview,
+  getExistingVerifiedPreview,
+  shouldWarnCellular,
+} from "../../src/data/downloader";
 import { getRecord, getRecordPages, setLastReadPage } from "../../src/data/roomSync";
 import { CitePanel } from "../../src/reader/CitePanel";
 import { citePage, type PageCite } from "../../src/reader/contracts/cite";
@@ -59,6 +64,7 @@ export interface ReaderScreenProps {
   page?: number | null;
   insets?: { top: number; bottom: number };
   loadRecord?: (slug: string) => Promise<{ record: StoredRecord | null; pages: PageTextEntry[] }>;
+  loadPreview?: (record: StoredRecord) => Promise<string | null>;
 }
 
 function useSafeInsetsSafe(): { top: number; bottom: number } {
@@ -112,6 +118,8 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const [loading, setLoading] = useState(true);
   const [record, setRecord] = useState<StoredRecord | null>(null);
   const [pages, setPages] = useState<PageTextEntry[]>([]);
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pdfFailed, setPdfFailed] = useState(false);
   const [pdfTotalPages, setPdfTotalPages] = useState<number | null>(null);
@@ -126,6 +134,8 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     let active = true;
     setLoading(true);
     setLoadError(null);
+    setPreviewPath(null);
+    setPreviewBusy(false);
     setPdfFailed(false);
     setPdfTotalPages(null);
     setCurrentPage(startPage ?? 1);
@@ -134,10 +144,43 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     setJumpTo(null);
     setCite(null);
     load(slug)
-      .then((r) => {
+      .then(async (r) => {
         if (!active) return;
         setRecord(r.record);
         setPages(r.pages);
+        const rec = r.record;
+        if (
+          rec &&
+          rec.file &&
+          !rec.file.snapshot &&
+          rec.download_state !== "verified" &&
+          rec.file.sha256 &&
+          (rec.file.download_url || rec.file.url)
+        ) {
+          if (props.loadPreview) {
+            setPreviewBusy(true);
+            const path = await props.loadPreview(rec).catch(() => null);
+            if (active && path) setPreviewPath(path);
+            if (active) setPreviewBusy(false);
+          } else if (!props.loadRecord) {
+            try {
+              const db = await getAppDb();
+              const cached = await getExistingVerifiedPreview(db, rec);
+              if (active && cached) {
+                setPreviewPath(cached);
+              } else if (!shouldWarnCellular(rec.file.bytes)) {
+                if (active) setPreviewBusy(true);
+                const fetched = await fetchVerifiedPreview(db, rec);
+                if (active && fetched.ok && fetched.path) {
+                  setPreviewPath(fetched.path);
+                }
+                if (active) setPreviewBusy(false);
+              }
+            } catch {
+              if (active) setPreviewBusy(false);
+            }
+          }
+        }
       })
       .catch(() => {
         if (active) setLoadError("This record could not be loaded from the device.");
@@ -148,7 +191,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     return () => {
       active = false;
     };
-  }, [slug, load]);
+  }, [slug, load, props.loadPreview, props.loadRecord]);
 
   // Focus management: the title is the first thing a screen reader hears.
   useEffect(() => {
@@ -230,8 +273,8 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   }
 
   const kind = pickRenderer(record.file);
-  const source = resolveViewerSource(record);
-  const local = resolveLocalFile(record);
+  const source = resolveViewerSource(record, previewPath);
+  const local = resolveLocalFile(record, previewPath);
   const officialUrl = record.archive_url && isAllowedExternalUrl(record.archive_url) ? record.archive_url : null;
 
   const actions: FallbackAction[] = [];
@@ -323,6 +366,16 @@ export default function ReaderScreen(props: ReaderScreenProps) {
         onPress: () => void Linking.openURL(browserUrl),
       });
     }
+  }
+  if (previewBusy && !body && !loadError) {
+    body = (
+      <View style={{ padding: 20, alignItems: "center", gap: 8 }}>
+        <ActivityIndicator accessibilityLabel="Loading preview" />
+        <Text style={{ color: colors["ink-soft"], fontFamily: fontFamilies.display }}>
+          Loading and verifying preview…
+        </Text>
+      </View>
+    );
   }
   if (!body) {
     body = <Fallback message={fallbackMessage(kind, record, reason)} actions={actions} />;
