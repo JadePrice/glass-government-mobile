@@ -31,6 +31,7 @@ import { TextReader } from "../../src/reader/TextReader";
 import { articleFor, describeFileType, pickRenderer, type RendererKind } from "../../src/reader/registry";
 import { resolveLocalFile, resolveViewerSource } from "../../src/reader/viewerSource";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../src/theme/ThemeContext";
+import { useLayout } from "../../src/theme/useLayout";
 import type { PageTextEntry, PagesDocument, StoredRecord } from "../../src/types/contracts";
 
 /**
@@ -111,6 +112,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const slug = props.slug ?? params.slug ?? "";
   const startPage = props.page !== undefined ? props.page : parsePageTarget(params.page);
   const { colors, radii, fontFamilies, reduceMotion, textScale } = useTheme();
+  const layout = useLayout();
   const safeInsets = useSafeInsetsSafe();
   const insets = props.insets ?? safeInsets;
   const load = props.loadRecord ?? defaultLoad;
@@ -229,6 +231,38 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   );
 
   const pageEntry = useCallback((n: number) => pages.find((p) => p.n === n), [pages]);
+
+  // Non-intrusive hardware keyboard shortcuts (iPadOS / macOS / Chromebook).
+  // Every action still has a visible >= 44dp button equivalent.
+  const knownTotalPages = pages.length > 0 ? pages.length : pdfTotalPages;
+  useEffect(() => {
+    const win =
+      typeof globalThis !== "undefined"
+        ? (globalThis as {
+            addEventListener?: (type: string, fn: (e: unknown) => void) => void;
+            removeEventListener?: (type: string, fn: (e: unknown) => void) => void;
+          })
+        : null;
+    if (!win || typeof win.addEventListener !== "function") return;
+    const onKeyDown = (raw: unknown) => {
+      const event = raw as { key?: string; target?: { tagName?: string } } | null;
+      const tag = (event?.target?.tagName ?? "").toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (event?.key === "Escape") {
+        if (cite) setCite(null);
+        else if (searchOpen) setSearchOpen(false);
+        else goBack();
+      } else if (event?.key === "ArrowLeft" && currentPage > 1) {
+        setJumpTo((j) => ({ page: currentPage - 1, seq: (j?.seq ?? 0) + 1 }));
+      } else if (event?.key === "ArrowRight" && (!knownTotalPages || currentPage < knownTotalPages)) {
+        setJumpTo((j) => ({ page: currentPage + 1, seq: (j?.seq ?? 0) + 1 }));
+      }
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => {
+      win.removeEventListener?.("keydown", onKeyDown);
+    };
+  }, [cite, searchOpen, goBack, currentPage, knownTotalPages]);
 
   const header = (
     <View testID="reader-header" style={[styles.header, { borderColor: colors.rule, backgroundColor: colors.surface, paddingTop: 8 + insets.top }]}>
@@ -408,10 +442,9 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     </View>
   ) : null;
 
-  return (
-    <View testID="reader-screen" style={[styles.screen, { backgroundColor: colors["page-bg"], paddingBottom: insets.bottom }]}>
-      {header}
-      {tools}
+  const hasDrawerPanels = Boolean((paged && searchOpen) || cite);
+  const drawerContent = (
+    <>
       {paged && searchOpen ? (
         <SearchPanel
           pages={pages}
@@ -421,7 +454,29 @@ export default function ReaderScreen(props: ReaderScreenProps) {
         />
       ) : null}
       {cite ? <CitePanel cite={cite} onClose={() => setCite(null)} /> : null}
-      {body}
+    </>
+  );
+
+  return (
+    <View testID="reader-screen" style={[styles.screen, { backgroundColor: colors["page-bg"], paddingBottom: insets.bottom }]}>
+      {header}
+      {tools}
+      {layout.allowSplit && hasDrawerPanels ? (
+        <View style={styles.wideBody}>
+          <View style={styles.wideViewer}>{body}</View>
+          <View
+            testID="reader-side-drawer"
+            style={[styles.sideDrawer, { borderLeftColor: colors.rule, backgroundColor: colors.surface }]}
+          >
+            {drawerContent}
+          </View>
+        </View>
+      ) : (
+        <>
+          {drawerContent}
+          {body}
+        </>
+      )}
     </View>
   );
 }
@@ -433,4 +488,7 @@ const baseStyles = StyleSheet.create({
   title: { flex: 1, fontSize: 18, fontWeight: "700" },
   tools: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 8, borderBottomWidth: 1 },
   tool: { borderWidth: 1, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },
+  wideBody: { flex: 1, flexDirection: "row" },
+  wideViewer: { flex: 1, minWidth: 0 },
+  sideDrawer: { width: 340, borderLeftWidth: 1 },
 });

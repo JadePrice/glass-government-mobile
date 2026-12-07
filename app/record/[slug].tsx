@@ -49,6 +49,7 @@ import {
   setLastReadPage,
 } from "../../src/data/roomSync";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../src/theme/ThemeContext";
+import { useLayout } from "../../src/theme/useLayout";
 import type {
   Dossier,
   PagesDocument,
@@ -149,8 +150,9 @@ function RecordPdfPreview({
 export default function RecordDetailScreen() {
   const styles = useScaledStyles(baseStyles);
   const { height: windowHeight } = useWindowDimensions();
+  const layout = useLayout();
   const { slug, initialPage, initialMode } = readRouteParams();
-  const { colors, status, radii, fontFamilies, activeButtonStyle, textScale } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, textScale, defaultRecordView } = useTheme();
 
   const [loading, setLoading] = useState(true);
   // Focus management: when the full-screen reader closes, a screen reader's
@@ -174,7 +176,8 @@ export default function RecordDetailScreen() {
   const [pagesUnavailableReason, setPagesUnavailableReason] = useState<string | null>(
     null,
   );
-  const [mode, setMode] = useState<ReaderMode>("document");
+  const [mode, setMode] = useState<ReaderMode>(initialMode ?? defaultRecordView);
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pdfPageCount, setPdfPageCount] = useState<number>(0);
   const [pdfLoadError, setPdfLoadError] = useState<boolean>(false);
@@ -643,68 +646,26 @@ export default function RecordDetailScreen() {
   const savedCopyLine =
     record.file !== null && !record.file.snapshot ? savedCopyCheckLine(record) : null;
   const cleanSummary = tidyRecordSummary(record.summary);
+  const summaryLinesCollapsed = layout.isCompact ? 3 : 2;
+  const canToggleSummary = cleanSummary.length > (layout.isCompact ? 140 : 110);
 
-  return (
-    <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <ProvenanceHeader
-          slug={record.slug}
-          title={record.title}
-          agency={record.agency}
-          date={record.date}
-          collection={record.group}
-          verified={record.verified}
-          badge={record.badge}
-          citation={record.citation}
-          citations={record.citations}
-          archiveUrl={record.archive_url}
-          file={record.file}
-        />
+  const metaColumn = (
+    <>
+      <ProvenanceHeader
+        slug={record.slug}
+        title={record.title}
+        agency={record.agency}
+        date={record.date}
+        collection={record.group}
+        verified={record.verified}
+        badge={record.badge}
+        citation={record.citation}
+        citations={record.citations}
+        archiveUrl={record.archive_url}
+        file={record.file}
+      />
 
-        {cleanSummary || record.display.notes || record.notes ? (
-          <View
-            style={[
-              styles.card,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.rule,
-                borderRadius: radii.radius,
-              },
-            ]}
-          >
-            {cleanSummary ? (
-              <Text
-                style={[
-                  styles.summaryText,
-                  { color: colors.ink, fontFamily: fontFamilies.body },
-                ]}
-              >
-                {cleanSummary}
-              </Text>
-            ) : null}
-            {record.display.notes || record.notes ? (
-              <Text
-                style={[
-                  styles.notesText,
-                  { color: colors["ink-soft"], fontFamily: fontFamilies.body },
-                ]}
-              >
-                {record.display.notes || record.notes}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-
-        {savedCopyLine ? (
-          <Text
-            testID="saved-copy-check"
-            style={[styles.notesText, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
-          >
-            {savedCopyLine}
-          </Text>
-        ) : null}
-
-        {/* Action Bar */}
+      {cleanSummary || record.display.notes || record.notes ? (
         <View
           style={[
             styles.card,
@@ -715,7 +676,82 @@ export default function RecordDetailScreen() {
             },
           ]}
         >
-          <View style={styles.actionRow}>
+          {cleanSummary ? (
+            <>
+              <Text
+                testID="record-summary-text"
+                numberOfLines={canToggleSummary && !summaryExpanded ? summaryLinesCollapsed : undefined}
+                style={[
+                  styles.summaryText,
+                  { color: colors.ink, fontFamily: fontFamilies.body },
+                ]}
+              >
+                {cleanSummary}
+              </Text>
+              {canToggleSummary ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={summaryExpanded ? "Show less summary" : "Full summary"}
+                  accessibilityState={{ expanded: summaryExpanded }}
+                  onPress={() => setSummaryExpanded((prev) => !prev)}
+                  style={[styles.summaryToggleBtn, minTouchTargetStyle]}
+                >
+                  <Text
+                    style={[
+                      styles.summaryToggleText,
+                      { color: colors.link, fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {summaryExpanded ? "Show less" : "Full summary"}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </>
+          ) : null}
+          {record.display.notes || record.notes ? (
+            <View style={styles.archiveNotesBox}>
+              <Text
+                style={[
+                  styles.archiveNotesHeading,
+                  { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                ]}
+              >
+                Archive notes
+              </Text>
+              <Text
+                style={[
+                  styles.notesText,
+                  { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+                ]}
+              >
+                {record.display.notes || record.notes}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {savedCopyLine ? (
+        <Text
+          testID="saved-copy-check"
+          style={[styles.notesText, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
+        >
+          {savedCopyLine}
+        </Text>
+      ) : null}
+
+      {/* Action Bar */}
+      <View
+        style={[
+          styles.card,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.rule,
+            borderRadius: radii.radius,
+          },
+        ]}
+      >
+        <View style={styles.actionRow}>
             {record.file !== null && !record.file.snapshot ? (
               !isDownloaded ? (
                 <Pressable
@@ -875,8 +911,11 @@ export default function RecordDetailScreen() {
             </Text>
           ) : null}
         </View>
+      </>
+  );
 
-        <ContentGate gate={record.display.gate} notice={record.display.notice}>
+  const viewerColumn = (
+    <ContentGate gate={record.display.gate} notice={record.display.notice}>
           {/* 3-mode switcher */}
           <View
             style={styles.modeRow}
@@ -1367,7 +1406,37 @@ export default function RecordDetailScreen() {
             />
           ) : null}
         </ContentGate>
-      </ScrollView>
+  );
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+      {layout.allowSplit ? (
+        <View testID="record-split-layout" style={styles.splitRow}>
+          <ScrollView
+            style={[styles.splitLeft, { borderRightColor: colors.rule }]}
+            contentContainerStyle={styles.content}
+          >
+            {metaColumn}
+          </ScrollView>
+          <ScrollView style={styles.splitRight} contentContainerStyle={styles.content}>
+            {viewerColumn}
+          </ScrollView>
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            {
+              maxWidth: layout.contentMaxWidth,
+              width: "100%",
+              alignSelf: "center",
+            },
+          ]}
+        >
+          {metaColumn}
+          {viewerColumn}
+        </ScrollView>
+      )}
 
       {/* Large File (>25MB) Confirmation Modal */}
       <Modal
@@ -1770,5 +1839,39 @@ const baseStyles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     fontSize: 14,
+  },
+  splitRow: {
+    flex: 1,
+    flexDirection: "row",
+  },
+  splitLeft: {
+    width: 380,
+    flexGrow: 0,
+    flexShrink: 0,
+    borderRightWidth: 1,
+  },
+  splitRight: {
+    flex: 1,
+    minWidth: 0,
+  },
+  summaryToggleBtn: {
+    alignSelf: "flex-start",
+    justifyContent: "center",
+    paddingVertical: 4,
+  },
+  summaryToggleText: {
+    fontSize: 14,
+    fontWeight: "700",
+    textDecorationLine: "underline",
+  },
+  archiveNotesBox: {
+    marginTop: 6,
+    gap: 2,
+  },
+  archiveNotesHeading: {
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
   },
 });

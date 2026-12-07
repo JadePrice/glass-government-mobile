@@ -93,8 +93,8 @@ export default function SelfTestScreen({ deps = deviceDeps }: { deps?: SelfTestD
   return (
     <ScrollView style={{ backgroundColor: colors["page-bg"] }} contentContainerStyle={styles.body}>
       <Text style={[styles.intro, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
-        Checks the feeds, the catalog checksum, the files saved on this phone and one small sample download (deleted
-        afterwards). Nothing else on the phone changes.
+        Checks the feeds, the catalog checksum, the files saved on this device and one small sample download (deleted
+        afterwards). Nothing else on this device changes.
       </Text>
       <View style={styles.row}>
         {button(running ? "Running…" : "Run the self-test", "Run the self-test", () => void run(), running)}

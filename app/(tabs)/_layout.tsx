@@ -1,8 +1,15 @@
 import React from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import { NowReadingControls } from "../../src/components/NowReadingControls";
+import {
+  activeTabKeyFromPathname,
+  renderNavIcon,
+  TAB_NAV_ITEMS,
+  TabletNavRail,
+} from "../../src/components/TabletNavRail";
 import { openRoute } from "../../src/reader/nav";
 import { minTouchTargetStyle, useTheme } from "../../src/theme/ThemeContext";
+import { useLayout } from "../../src/theme/useLayout";
 
 function getExpoRouterTabs(): React.ComponentType<Record<string, unknown>> & {
   Screen: React.ComponentType<Record<string, unknown>>;
@@ -29,20 +36,17 @@ function getExpoRouterTabs(): React.ComponentType<Record<string, unknown>> & {
   };
 }
 
-function renderTabIcon(name: string, color: string, size: number) {
+function readCurrentPathname(): string {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const icons = require("@expo/vector-icons") as {
-      Ionicons?: React.ComponentType<{ name: string; color: string; size: number }>;
-    };
-    if (icons?.Ionicons) {
-      const Ionicons = icons.Ionicons;
-      return <Ionicons name={name} color={color} size={size} />;
+    const router = require("expo-router") as { usePathname?: () => string };
+    if (typeof router?.usePathname === "function") {
+      return router.usePathname() || "/library";
     }
   } catch {
-    // Fallback glyph
+    // Fallback outside Expo Router runtime
   }
-  return <Text style={{ color, fontSize: size * 0.8 }}>•</Text>;
+  return "/library";
 }
 
 function SettingsButton() {
@@ -55,16 +59,19 @@ function SettingsButton() {
       onPress={() => openRoute("/settings")}
       style={[minTouchTargetStyle, { justifyContent: "center", alignItems: "center", marginLeft: 8 }]}
     >
-      {renderTabIcon("settings-outline", colors.ink, 22)}
+      {renderNavIcon("settings-outline", colors.ink, 22)}
     </Pressable>
   );
 }
 
 export default function TabsLayout() {
   const { colors, fontFamilies } = useTheme();
+  const layout = useLayout();
+  const pathname = readCurrentPathname();
   const Tabs = getExpoRouterTabs();
+  const useRail = !layout.isCompact;
 
-  return (
+  const tabsNavigator = (
     <Tabs
       screenOptions={{
         headerStyle: {
@@ -78,17 +85,19 @@ export default function TabsLayout() {
           fontWeight: "700",
         },
         headerShadowVisible: false,
-        headerRight: () => <NowReadingControls />,
-        headerLeft: () => <SettingsButton />,
-        tabBarStyle: {
-          backgroundColor: colors.surface,
-          borderTopColor: colors.rule,
-          borderTopWidth: 1,
-          minHeight: 60,
-          paddingTop: 4,
-          paddingBottom: 6,
-          elevation: 0,
-        },
+        headerRight: useRail ? undefined : () => <NowReadingControls />,
+        headerLeft: useRail ? undefined : () => <SettingsButton />,
+        tabBarStyle: useRail
+          ? { display: "none" }
+          : {
+              backgroundColor: colors.surface,
+              borderTopColor: colors.rule,
+              borderTopWidth: 1,
+              minHeight: 60,
+              paddingTop: 4,
+              paddingBottom: 6,
+              elevation: 0,
+            },
         tabBarActiveTintColor: colors.ink,
         tabBarInactiveTintColor: colors["ink-soft"],
         tabBarLabelStyle: {
@@ -98,42 +107,44 @@ export default function TabsLayout() {
         },
       }}
     >
-      <Tabs.Screen
-        name="meetings/index"
-        options={{
-          title: "Meetings",
-          tabBarAccessibilityLabel: "Meetings tab",
-          tabBarIcon: ({ color, size }: { color: string; size: number }) =>
-            renderTabIcon("calendar-outline", color, size),
-        }}
-      />
-      <Tabs.Screen
-        name="library/index"
-        options={{
-          title: "Library",
-          tabBarAccessibilityLabel: "Library tab",
-          tabBarIcon: ({ color, size }: { color: string; size: number }) =>
-            renderTabIcon("book-outline", color, size),
-        }}
-      />
-      <Tabs.Screen
-        name="search/index"
-        options={{
-          title: "Search",
-          tabBarAccessibilityLabel: "Search tab",
-          tabBarIcon: ({ color, size }: { color: string; size: number }) =>
-            renderTabIcon("search-outline", color, size),
-        }}
-      />
-      <Tabs.Screen
-        name="dossiers/index"
-        options={{
-          title: "Dossiers",
-          tabBarAccessibilityLabel: "Dossiers tab",
-          tabBarIcon: ({ color, size }: { color: string; size: number }) =>
-            renderTabIcon("folder-outline", color, size),
-        }}
-      />
+      {TAB_NAV_ITEMS.map((item) => (
+        <Tabs.Screen
+          key={item.key}
+          name={item.screenName}
+          options={{
+            title: item.title,
+            tabBarAccessibilityLabel: item.accessibilityLabel,
+            tabBarIcon: ({ color, size }: { color: string; size: number }) =>
+              renderNavIcon(item.icon, color, size),
+          }}
+        />
+      ))}
     </Tabs>
   );
+
+  if (!useRail) {
+    return tabsNavigator;
+  }
+
+  return (
+    <View style={[styles.tabletShell, { backgroundColor: colors["page-bg"] }]}>
+      <TabletNavRail
+        tier={layout.isWide ? "wide" : "medium"}
+        railWidth={layout.railWidth}
+        activeKey={activeTabKeyFromPathname(pathname)}
+      />
+      <View style={styles.tabletContent}>{tabsNavigator}</View>
+    </View>
+  );
 }
+
+const styles = StyleSheet.create({
+  tabletShell: {
+    flex: 1,
+    flexDirection: "row",
+  },
+  tabletContent: {
+    flex: 1,
+    minWidth: 0,
+  },
+});

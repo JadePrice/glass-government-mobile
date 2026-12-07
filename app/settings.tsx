@@ -1,15 +1,19 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { appVersionLabel } from "../src/appInfo";
 import { BrandMark } from "../src/components/BrandMark";
 import { FeedsAndExportsSheet } from "../src/components/FeedsAndExportsSheet";
 import { WebsiteLink } from "../src/components/WebsiteLink";
+import { getAppDb } from "../src/data/db";
 import { openRoute } from "../src/reader/nav";
 import {
   minTouchTargetStyle,
   TEXT_SCALE_STEPS,
   useScaledStyles,
   useTheme,
+  type CoverSizePref,
+  type DefaultRecordViewPref,
+  type LayoutModePref,
   type ThemeMode,
 } from "../src/theme/ThemeContext";
 import { useLayout } from "../src/theme/useLayout";
@@ -20,15 +24,68 @@ const MODES: { mode: ThemeMode; label: string; hint: string }[] = [
   { mode: "dark", label: "Dark", hint: "Always dark." },
 ];
 
+const LAYOUT_MODES: { value: LayoutModePref; label: string; hint: string }[] = [
+  { value: "auto", label: "Auto", hint: "Adapts columns and split view to screen width." },
+  { value: "single", label: "Single column", hint: "Always uses a single-column layout." },
+  { value: "split", label: "Split view", hint: "Uses two-pane layouts on tablet and wide screens." },
+];
+
+const COVER_SIZES: { value: CoverSizePref; label: string; hint: string }[] = [
+  { value: "standard", label: "Standard", hint: "Standard document cover thumbnails." },
+  { value: "large", label: "Large", hint: "Larger cover thumbnails in Library and Search." },
+];
+
+const RECORD_VIEWS: { value: DefaultRecordViewPref; label: string; hint: string }[] = [
+  { value: "document", label: "Document", hint: "Opens records on the PDF or file viewer." },
+  { value: "text", label: "Text", hint: "Opens records in selectable OCR Text mode." },
+];
+
 export function textScaleLabel(scale: number): string {
   return `${Math.round(scale * 100)} percent`;
 }
 
 export default function SettingsScreen() {
   const styles = useScaledStyles(baseStyles);
-  const { colors, radii, fontFamilies, activeButtonStyle, mode, setMode, textScale, setTextScale } = useTheme();
+  const {
+    colors,
+    radii,
+    fontFamilies,
+    activeButtonStyle,
+    mode,
+    setMode,
+    textScale,
+    setTextScale,
+    layoutMode,
+    setLayoutMode,
+    coverSize,
+    setCoverSize,
+    defaultRecordView,
+    setDefaultRecordView,
+  } = useTheme();
   const layout = useLayout();
   const [feedsOpen, setFeedsOpen] = useState(false);
+  const [storageSummary, setStorageSummary] = useState<{ count: number; bytes: number } | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void getAppDb()
+      .then((db) =>
+        db.getFirstAsync<{ count: number; bytes: number }>(
+          "SELECT COUNT(*) AS count, COALESCE(SUM(file_bytes), 0) AS bytes FROM records WHERE download_state = 'verified'",
+        ),
+      )
+      .then((row) => {
+        if (active && row && typeof row.count === "number") {
+          setStorageSummary({ count: row.count, bytes: Number(row.bytes) || 0 });
+        }
+      })
+      .catch(() => {
+        // Ignore when DB is unavailable in isolated tests
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
   const step = TEXT_SCALE_STEPS.indexOf(textScale as (typeof TEXT_SCALE_STEPS)[number]);
   const canSmaller = step > 0;
   const canLarger = step >= 0 && step < TEXT_SCALE_STEPS.length - 1;
@@ -119,6 +176,107 @@ export default function SettingsScreen() {
       <Text style={[styles.sample, { color: colors.ink, fontFamily: fontFamilies.body }]}>
         Sample: Records released under the Wisconsin public records law.
       </Text>
+
+      <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+        Layout & display
+      </Text>
+      <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+        Layout mode on tablets and wide windows
+      </Text>
+      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel="Layout mode">
+        {LAYOUT_MODES.map((opt) => {
+          const selected = layoutMode === opt.value;
+          return (
+            <Pressable
+              key={opt.value}
+              accessibilityRole="radio"
+              accessibilityLabel={opt.label}
+              accessibilityHint={opt.hint}
+              accessibilityState={{ selected, checked: selected }}
+              onPress={() => setLayoutMode(opt.value)}
+              style={chip(selected)}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                  selected ? activeButtonStyle.text : null,
+                ]}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+        Cover image size
+      </Text>
+      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel="Cover image size">
+        {COVER_SIZES.map((opt) => {
+          const selected = coverSize === opt.value;
+          return (
+            <Pressable
+              key={opt.value}
+              accessibilityRole="radio"
+              accessibilityLabel={opt.label}
+              accessibilityHint={opt.hint}
+              accessibilityState={{ selected, checked: selected }}
+              onPress={() => setCoverSize(opt.value)}
+              style={chip(selected)}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                  selected ? activeButtonStyle.text : null,
+                ]}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+        Reading & storage defaults
+      </Text>
+      <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+        Default record view
+      </Text>
+      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel="Default record view">
+        {RECORD_VIEWS.map((opt) => {
+          const selected = defaultRecordView === opt.value;
+          return (
+            <Pressable
+              key={opt.value}
+              accessibilityRole="radio"
+              accessibilityLabel={opt.label}
+              accessibilityHint={opt.hint}
+              accessibilityState={{ selected, checked: selected }}
+              onPress={() => setDefaultRecordView(opt.value)}
+              style={chip(selected)}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                  selected ? activeButtonStyle.text : null,
+                ]}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      {storageSummary ? (
+        <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+          {`Offline storage: ${storageSummary.count} saved ${storageSummary.count === 1 ? "file" : "files"} · ${(storageSummary.bytes / (1024 * 1024)).toFixed(1)} MB`}
+        </Text>
+      ) : null}
 
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
         Check the app

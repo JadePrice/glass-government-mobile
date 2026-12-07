@@ -13,6 +13,7 @@ import { GapBanner } from "../../../src/components/GapBanner";
 import { getAppDb } from "../../../src/data/db";
 import { expandCivicQuery, searchAll } from "../../../src/search/fts";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
+import { useLayout } from "../../../src/theme/useLayout";
 import type { SearchHit } from "../../../src/types/contracts";
 
 type SearchScope = "all" | "library" | "meetings";
@@ -43,6 +44,7 @@ function navigateToHit(hit: SearchHit) {
 export default function SearchScreen() {
   const styles = useScaledStyles(baseStyles);
   const { colors, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const layout = useLayout();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
   const [selectedFilterPill, setSelectedFilterPill] = useState<string>("ALL");
@@ -321,7 +323,12 @@ export default function SearchScreen() {
           <ActivityIndicator color={colors.ink} />
         </View>
       ) : !query.trim() ? (
-        <View style={styles.promptBox}>
+        <View
+          style={[
+            styles.promptBox,
+            { maxWidth: layout.proseMaxWidth, width: "100%", alignSelf: "center" },
+          ]}
+        >
           <Text
             style={[
               styles.promptTitle,
@@ -341,13 +348,19 @@ export default function SearchScreen() {
         </View>
       ) : (
         <FlatList
+          key={`search-cols-${layout.columns}`}
+          numColumns={layout.columns}
+          columnWrapperStyle={layout.columns > 1 ? styles.columnRow : undefined}
           data={orderedHits}
           keyExtractor={(item, idx) =>
             `${item.kind}-${item.key}-${item.page_n ?? "0"}-${idx}`
           }
-          contentContainerStyle={styles.resultsList}
+          contentContainerStyle={[
+            styles.resultsList,
+            { maxWidth: layout.contentMaxWidth, width: "100%", alignSelf: "center" },
+          ]}
           renderItem={({ item, index }) => (
-            <View style={styles.hitGroup}>
+            <View style={[styles.hitGroup, layout.columns > 1 && styles.hitGroupGrid]}>
               {index === firstLooseIndex ? (
                 <Text
                   accessibilityRole="header"
@@ -533,8 +546,16 @@ const baseStyles = StyleSheet.create({
     padding: 14,
     gap: 10,
   },
+  columnRow: {
+    gap: 10,
+    alignItems: "stretch",
+  },
   hitGroup: {
     gap: 8,
+  },
+  hitGroupGrid: {
+    flex: 1,
+    minWidth: 0,
   },
   looseHeader: {
     fontSize: 13,

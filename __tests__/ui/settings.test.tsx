@@ -27,12 +27,37 @@ function fakeDb() {
 describe("display preferences", () => {
   it("round-trips through sync_meta and falls back to defaults", async () => {
     const db = fakeDb();
-    expect(await loadPrefs(db as never)).toEqual({ mode: "system", textScale: 1 });
-    await savePrefs(db as never, { mode: "dark", textScale: 1.3 });
-    expect(await loadPrefs(db as never)).toEqual({ mode: "dark", textScale: 1.3 });
+    expect(await loadPrefs(db as never)).toEqual({
+      mode: "system",
+      textScale: 1,
+      layoutMode: "auto",
+      coverSize: "standard",
+      defaultRecordView: "document",
+    });
+    await savePrefs(db as never, {
+      mode: "dark",
+      textScale: 1.3,
+      layoutMode: "split",
+      coverSize: "large",
+      defaultRecordView: "text",
+    });
+    expect(await loadPrefs(db as never)).toEqual({
+      mode: "dark",
+      textScale: 1.3,
+      layoutMode: "split",
+      coverSize: "large",
+      defaultRecordView: "text",
+    });
     db.rows.set("pref_theme_mode", "sepia");
     db.rows.set("pref_text_scale", "9");
-    expect(await loadPrefs(db as never)).toEqual({ mode: "system", textScale: 1.5 });
+    db.rows.set("pref_layout_mode", "bogus");
+    expect(await loadPrefs(db as never)).toEqual({
+      mode: "system",
+      textScale: 2,
+      layoutMode: "auto",
+      coverSize: "large",
+      defaultRecordView: "text",
+    });
   });
 
   it("persists selected jurisdiction cleanly", async () => {
@@ -68,9 +93,15 @@ describe("SettingsScreen", () => {
     expect(screen.getByRole("radio", { name: "Dark" }).props.accessibilityState).toMatchObject({ selected: true });
     await fireEvent.press(screen.getByRole("button", { name: "Larger text, now 100 percent" }));
     expect(screen.getByText("115%")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("radio", { name: "Single column" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Large" }));
+    await fireEvent.press(screen.getByRole("radio", { name: "Text" }));
     expect(saved).toEqual([
-      { mode: "dark", textScale: 1 },
-      { mode: "dark", textScale: 1.15 },
+      { mode: "dark", textScale: 1, layoutMode: "auto", coverSize: "standard", defaultRecordView: "document" },
+      { mode: "dark", textScale: 1.15, layoutMode: "auto", coverSize: "standard", defaultRecordView: "document" },
+      { mode: "dark", textScale: 1.15, layoutMode: "single", coverSize: "standard", defaultRecordView: "document" },
+      { mode: "dark", textScale: 1.15, layoutMode: "single", coverSize: "large", defaultRecordView: "document" },
+      { mode: "dark", textScale: 1.15, layoutMode: "single", coverSize: "large", defaultRecordView: "text" },
     ]);
   });
 });

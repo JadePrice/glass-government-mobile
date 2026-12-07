@@ -134,16 +134,16 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
     });
   }
 
-  // 5. What is on the phone.
+  // 5. What is on this device.
   let local: Awaited<ReturnType<SelfTestDeps["localCatalog"]>> | null = null;
-  await guard("local", "Records on this phone", async () => {
+  await guard("local", "Records on this device", async () => {
     local = await deps.localCatalog();
-    if (local.count === 0) return result("local", "Records on this phone", "warn", "None yet. Open Library to download the catalog.");
+    if (local.count === 0) return result("local", "Records on this device", "warn", "None yet. Open Library to download the catalog.");
     const live = ((manifest as Manifest | null)?.catalog_sha256 ?? "").trim().toLowerCase();
     if (live && local.syncedSha && local.syncedSha !== live) {
-      return result("local", "Records on this phone", "warn", `${local.count} records, older than the site. Pull down on Library to update.`);
+      return result("local", "Records on this device", "warn", `${local.count} records, older than the site. Pull down on Library to update.`);
     }
-    return result("local", "Records on this phone", "pass", `${local.count} records, up to date.`);
+    return result("local", "Records on this device", "pass", `${local.count} records, up to date.`);
   });
 
   // 6. Saved files still match their checksums.
@@ -199,7 +199,7 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
     const n = await deps.voiceCount();
     return n > 0
       ? result("voices", "Listen voices", "pass", `${n} voice${n === 1 ? "" : "s"} available.`)
-      : result("voices", "Listen voices", "warn", "No voices reported. Listen may not work; check the phone's text-to-speech or Spoken Content settings.");
+      : result("voices", "Listen voices", "warn", "No voices reported. Listen may not work; check the device's text-to-speech or Spoken Content settings.");
   });
 
   return out;

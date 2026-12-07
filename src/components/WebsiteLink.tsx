@@ -8,6 +8,7 @@ export interface WebsiteLinkProps {
   url?: string;
   label?: string;
   accessibilityHint?: string;
+  compact?: boolean;
 }
 
 export async function openAllowedWebsite(url: string): Promise<boolean> {
@@ -30,6 +31,7 @@ export function WebsiteLink({
   url = WEBSITE_HOME_URL,
   label = "Visit glassgovernment.org",
   accessibilityHint = "Opens the full Glass Government website in your browser.",
+  compact = false,
 }: WebsiteLinkProps) {
   const styles = useScaledStyles(baseStyles);
   const { colors, radii, fontFamilies } = useTheme();
@@ -46,6 +48,7 @@ export function WebsiteLink({
       }}
       style={[
         styles.linkBtn,
+        compact && styles.linkBtnCompact,
         minTouchTargetStyle,
         {
           borderColor: colors.rule,
@@ -69,6 +72,11 @@ const baseStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     alignSelf: "flex-start",
+  },
+  linkBtnCompact: {
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    alignSelf: "stretch",
   },
   linkText: {
     fontSize: 14,
