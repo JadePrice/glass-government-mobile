@@ -25,8 +25,15 @@ export function CitePanel({ cite, onClose, share, copy }: CitePanelProps) {
     AccessibilityInfo.announceForAccessibility(cite.announcement);
     setStyleId(null);
   }, [cite]);
-  const doShare = share ?? ((message: string) => Share.share({ message }));
-  const doCopy = copy ?? ((message: string) => Share.share({ message }));
+  const safeShare = async (message: string) => {
+    try {
+      await Share.share({ message });
+    } catch {
+      // User cancelled or share sheet unavailable.
+    }
+  };
+  const doShare = share ?? safeShare;
+  const doCopy = copy ?? safeShare;
   const selected = cite.styles.find((s) => s.id === styleId) ?? cite.styles[0] ?? null;
   const shown = selected ? selected.text : cite.reference;
   const btn = [styles.button, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius }];
@@ -36,7 +43,7 @@ export function CitePanel({ cite, onClose, share, copy }: CitePanelProps) {
         {cite.title}
       </Text>
       {cite.note ? (
-        <Text style={{ color: colors["ink-soft"], fontFamily: fontFamilies.body, fontStyle: "italic" }}>{cite.note}</Text>
+        <Text style={{ color: colors["ink-soft"], fontFamily: fontFamilies.body, fontStyle: "italic", fontSize: 14 * textScale }}>{cite.note}</Text>
       ) : null}
       {cite.styles.length ? (
         <View accessibilityRole="tablist" style={styles.row}>
@@ -51,19 +58,19 @@ export function CitePanel({ cite, onClose, share, copy }: CitePanelProps) {
                 onPress={() => setStyleId(style.id)}
                 style={[btn, on ? { backgroundColor: colors["surface-sunk"], borderWidth: 2 } : null]}
               >
-                <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: on ? "700" : "400" }}>{style.label}</Text>
+                <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: on ? "700" : "400", fontSize: 14 * textScale }}>{style.label}</Text>
               </Pressable>
             );
           })}
         </View>
       ) : null}
       {shown ? (
-        <Text selectable style={{ color: colors.ink, fontFamily: fontFamilies.body, lineHeight: 22 }} testID="cite-reference">
+        <Text selectable style={{ color: colors.ink, fontFamily: fontFamilies.body, fontSize: 15 * textScale, lineHeight: Math.round(22 * textScale) }} testID="cite-reference">
           {shown}
         </Text>
       ) : null}
       {cite.pageLine ? (
-        <Text style={{ color: colors["ink-soft"], fontFamily: fontFamilies.body }} testID="cite-page-line">
+        <Text style={{ color: colors["ink-soft"], fontFamily: fontFamilies.body, fontSize: 14 * textScale }} testID="cite-page-line">
           {cite.pageLine}
         </Text>
       ) : null}
@@ -77,7 +84,7 @@ export function CitePanel({ cite, onClose, share, copy }: CitePanelProps) {
               onPress={() => void doCopy(shown)}
               style={btn}
             >
-              <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700" }}>Copy citation</Text>
+              <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700", fontSize: 14 * textScale }}>Copy citation</Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -86,12 +93,12 @@ export function CitePanel({ cite, onClose, share, copy }: CitePanelProps) {
               onPress={() => void doShare(shown)}
               style={btn}
             >
-              <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700" }}>Share citation</Text>
+              <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700", fontSize: 14 * textScale }}>Share citation</Text>
             </Pressable>
           </>
         ) : null}
         <Pressable accessibilityRole="button" accessibilityLabel="Close citation" onPress={onClose} style={btn}>
-          <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700" }}>Close</Text>
+          <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontWeight: "700", fontSize: 14 * textScale }}>Close</Text>
         </Pressable>
       </View>
     </View>

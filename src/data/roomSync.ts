@@ -95,7 +95,8 @@ function parseJsonOr<T>(raw: string | null | undefined, fallback: T): T {
     return fallback;
   }
   try {
-    return JSON.parse(raw) as T;
+    const parsed = JSON.parse(raw) as T | null | undefined;
+    return parsed ?? fallback;
   } catch {
     return fallback;
   }
@@ -257,10 +258,15 @@ export async function syncReadingRoom(
     "SELECT COUNT(*) AS cnt FROM records",
   );
   const existingCount = Number(countRow?.cnt ?? 0);
+  const missingCitationsRow = await db.getFirstAsync<{ cnt: number }>(
+    "SELECT COUNT(*) AS cnt FROM records WHERE citations_json IS NULL",
+  );
+  const missingCitations = Number(missingCitationsRow?.cnt ?? 0);
 
   if (
     storedSha?.value === manifest.catalog_sha256 &&
-    existingCount > 0
+    existingCount > 0 &&
+    missingCitations === 0
   ) {
     return {
       updated: false,

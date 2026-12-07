@@ -1,5 +1,5 @@
 import React from "react";
-import { AccessibilityInfo, Pressable, Text } from "react-native";
+import { AccessibilityInfo, Linking, Pressable, Share, Text } from "react-native";
 import TestRenderer, { act, type ReactTestInstance } from "react-test-renderer";
 import type { MobileFileSpec, ZipResolution } from "../../src/types/contracts";
 
@@ -437,6 +437,149 @@ describe("ProvenanceHeader", () => {
     const text = collectText(renderer.root);
     expect(text).toContain("Federal Register Entry");
     expect(text).not.toContain("SHA-256:");
+  });
+
+  it("shares the record canonical URL via the native OS share sheet", async () => {
+    const shareSpy = jest
+      .spyOn(Share, "share")
+      .mockResolvedValue({ action: "sharedAction" } as never);
+
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <ThemeProvider initialMode="light">
+          <ProvenanceHeader
+            slug="alpr-contract"
+            title="ALPR Contract"
+            agency="Madison Police Department"
+          />
+        </ThemeProvider>,
+      );
+    });
+
+    const shareBtn = findButtonByLabel(renderer.root, "Share record link for ALPR Contract");
+    assertMinTouchTarget(shareBtn);
+    await act(async () => {
+      shareBtn.props.onPress();
+    });
+
+    expect(shareSpy).toHaveBeenCalledWith({
+      message: "https://glassgovernment.org/library/alpr-contract/",
+      url: "https://glassgovernment.org/library/alpr-contract/",
+      title: "ALPR Contract",
+    });
+    expect(collectText(renderer.root)).toContain("Record link ready to share");
+    shareSpy.mockRestore();
+  });
+
+  it("surfaces file.snapshot web-archive handoff with allowlist enforcement", async () => {
+    const openSpy = jest.spyOn(Linking, "openURL").mockResolvedValue(true as never);
+    const snapshotFile: MobileFileSpec = {
+      ...fileSpec,
+      ext: "wacz",
+      mime: "application/wacz",
+      snapshot: {
+        kind: "wacz",
+        captured: "2026-01-31",
+        source: "wayback",
+        page_url: "https://glassgovernment.org/library/archived-page/",
+      },
+    };
+
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <ThemeProvider initialMode="light">
+          <ProvenanceHeader
+            slug="archived-page"
+            title="Archived Agency Page"
+            file={snapshotFile}
+          />
+        </ThemeProvider>,
+      );
+    });
+
+    const text = collectText(renderer.root);
+    expect(text).toContain("Archived web page (WACZ, captured 2026-01-31 from wayback).");
+    expect(text).not.toContain("—");
+
+    const openBtn = findButtonByLabel(renderer.root, "Open archived web page in browser");
+    assertMinTouchTarget(openBtn);
+    await act(async () => {
+      openBtn.props.onPress();
+    });
+    expect(openSpy).toHaveBeenCalledWith("https://glassgovernment.org/library/archived-page/");
+
+    const blockedFile: MobileFileSpec = {
+      ...snapshotFile,
+      snapshot: {
+        kind: "html",
+        captured: "2026-02-01",
+        source: "mirror",
+        page_url: "https://evil.example/phish",
+      },
+    };
+    let blockedRenderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      blockedRenderer = TestRenderer.create(
+        <ThemeProvider initialMode="light">
+          <ProvenanceHeader
+            slug="blocked-page"
+            title="Blocked Page"
+            file={blockedFile}
+          />
+        </ThemeProvider>,
+      );
+    });
+    expect(collectText(blockedRenderer.root)).toContain("Archived page link blocked by allowlist");
+    openSpy.mockRestore();
+  });
+
+  it("preserves active CitePanel style tab across parent re-renders with identical citation strings", async () => {
+    const citationsObj = { mla: "MLA Cite.", chicago: "Chicago Cite.", apa: "APA Cite." };
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <ThemeProvider initialMode="light">
+          <ProvenanceHeader
+            title="Test Record"
+            citation="Single Cite."
+            citations={{ ...citationsObj }}
+          />
+        </ThemeProvider>,
+      );
+    });
+
+    await act(async () => {
+      findButtonByLabel(renderer.root, "Cite").props.onPress();
+    });
+
+    const chicagoTab = renderer.root.findAllByType(Pressable).find(
+      (n) => n.props.accessibilityRole === "tab" && n.props.accessibilityLabel === "Chicago 17th",
+    );
+    expect(chicagoTab).toBeDefined();
+    await act(async () => {
+      chicagoTab!.props.onPress();
+    });
+
+    // Re-render with a new inline citations object identity carrying identical values
+    await act(async () => {
+      renderer.update(
+        <ThemeProvider initialMode="light">
+          <ProvenanceHeader
+            title="Test Record"
+            citation="Single Cite."
+            citations={{ ...citationsObj }}
+          />
+        </ThemeProvider>,
+      );
+    });
+
+    const selectedChicago = renderer.root.findAllByType(Pressable).find(
+      (n) => n.props.accessibilityRole === "tab" && n.props.accessibilityLabel === "Chicago 17th",
+    );
+    expect(selectedChicago?.props.accessibilityState).toEqual({ selected: true });
+    expect(renderer.root.findByProps({ testID: "cite-reference" }).props.children).toBe("Chicago Cite.");
   });
 });
 

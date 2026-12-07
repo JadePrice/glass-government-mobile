@@ -20,6 +20,7 @@ import {
   MANIFEST_URL,
   purgeSingleSlug,
   RETRACTION_TOMBSTONE,
+  rowToStoredRecord,
   setLastReadPage,
   syncReadingRoom,
 } from "../../src/data/roomSync";
@@ -373,5 +374,71 @@ describe("roomSync", () => {
     // Direct purgeSingleSlug works cleanly too
     await purgeSingleSlug(db, "madison-surveillance-report-2026");
     expect(await getRecord(db, "madison-surveillance-report-2026")).toBeNull();
+  });
+
+  it("treats JSON 'null' safely and re-hydrates when citations_json is NULL despite unchanged catalog SHA", async () => {
+    const rec = rowToStoredRecord({
+      slug: "x",
+      title: "X",
+      citation: "",
+      citations_json: "null",
+      agency: "",
+      date: "",
+      summary: "",
+      notes: "",
+      verified: "",
+      archive_url: "",
+      group_name: "",
+      facets_json: "null",
+      browse_json: "null",
+      badge: "",
+      badge_kind: "",
+      added: "",
+      sort_title: "",
+      display_json: "null",
+      file_json: null,
+      file_sha256: null,
+      pages_url: null,
+      thumb_url: null,
+      download_state: "none",
+      local_pdf_path: null,
+      local_pdf_sha256: null,
+      verified_at: null,
+      last_read_page: 1,
+    });
+    expect(rec.citations).toEqual({});
+    expect(rec.facets).toEqual({});
+    expect(rec.browse).toEqual({});
+    expect(rec.display).toEqual({});
+
+    await syncReadingRoom(db, {
+      fetchImpl: async (input) => {
+        const url = String(input);
+        if (url === MANIFEST_URL) return makeResponse(manifestGolden);
+        if (url.includes("catalog.")) return makeResponse(rawCatalogText);
+        return makeResponse(vocabGolden);
+      },
+      verifySha256: async (d) => sha256(d),
+    });
+
+    await db.runAsync("UPDATE records SET citations_json = NULL WHERE slug = ?", [
+      "flock-safety-contract",
+    ]);
+
+    const res = await syncReadingRoom(db, {
+      fetchImpl: async (input) => {
+        const url = String(input);
+        if (url === MANIFEST_URL) return makeResponse(manifestGolden);
+        if (url.includes("catalog.")) return makeResponse(rawCatalogText);
+        return makeResponse(vocabGolden);
+      },
+      verifySha256: async (d) => sha256(d),
+    });
+    expect(res.updated).toBe(true);
+    const hydrated = await db.getFirstAsync<{ citations_json: string | null }>(
+      "SELECT citations_json FROM records WHERE slug = ?",
+      ["flock-safety-contract"],
+    );
+    expect(hydrated?.citations_json).not.toBeNull();
   });
 });

@@ -1,5 +1,5 @@
 import React from "react";
-import { AccessibilityInfo } from "react-native";
+import { AccessibilityInfo, Share } from "react-native";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import { CitePanel } from "../../src/reader/CitePanel";
 import { citePage, citeRecord, searchStatus } from "../../src/reader/contracts/cite";
@@ -109,6 +109,15 @@ describe("citations (web wording, offline)", () => {
     expect(screen.queryAllByRole("tab")).toHaveLength(0);
     expect(screen.getByTestId("cite-reference").props.children).toBe("Single.");
     expect(screen.queryByTestId("cite-page-line")).toBeNull();
+  });
+
+  it("swallows Share.share rejections cleanly on default Copy/Share actions", async () => {
+    const shareSpy = jest.spyOn(Share, "share").mockRejectedValue(new Error("share failed"));
+    await render(<CitePanel cite={citeRecord({ citation: "Single.", citations: {} })} onClose={() => {}} />);
+    await fireEvent.press(screen.getByRole("button", { name: "Copy citation" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Share citation" }));
+    expect(shareSpy).toHaveBeenCalledTimes(2);
+    shareSpy.mockRestore();
   });
 });
 

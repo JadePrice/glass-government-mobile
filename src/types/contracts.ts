@@ -338,4 +338,5 @@ export interface SearchHit {
   snippet: string;
   score: number;
   page_n?: number | null;
+  loose?: boolean;
 }
