@@ -80,7 +80,12 @@ export async function downloadAndVerifyRecord(
     Boolean(record.file.view_url) &&
     Boolean(record.file.view_sha256);
 
-  const rawUrl = useView ? record.file.view_url! : record.file.url;
+  const rawUrl = useView
+    ? record.file.view_url!
+    : (record.file.download_url || record.file.url);
+  if (!useView && record.file.url) {
+    assertAllowedFetchUrl(record.file.url);
+  }
   const expectedSha = (
     useView ? record.file.view_sha256! : record.file.sha256
   )
@@ -155,6 +160,11 @@ export async function downloadAndVerifyRecord(
         path: localPath,
       };
     } catch (err) {
+      try {
+        await deleter(localPath);
+      } catch {
+        // Ignore cleanup failure when download failed before writing.
+      }
       await db.runAsync(
         `UPDATE records
          SET download_state = 'failed',
@@ -194,11 +204,24 @@ export async function verifyLocalRecordIntegrity(
 
   const hasher = hashFile ?? defaultHashFile;
   const expected = rec.local_pdf_sha256.trim().toLowerCase();
-  const actual = (await hasher(rec.local_pdf_path)).trim().toLowerCase();
+  let actual = "";
+  try {
+    actual = (await hasher(rec.local_pdf_path)).trim().toLowerCase();
+  } catch {
+    await db.runAsync(
+      "UPDATE records SET download_state = 'failed', verified_at = NULL WHERE slug = ?",
+      [slug],
+    );
+    return {
+      ok: false,
+      expected,
+      reason: "Could not read local file on this device",
+    };
+  }
 
   if (actual !== expected) {
     await db.runAsync(
-      "UPDATE records SET download_state = 'failed' WHERE slug = ?",
+      "UPDATE records SET download_state = 'failed', verified_at = NULL WHERE slug = ?",
       [slug],
     );
     return {

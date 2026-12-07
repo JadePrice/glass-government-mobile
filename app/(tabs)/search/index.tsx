@@ -17,6 +17,10 @@ import type { SearchHit } from "../../../src/types/contracts";
 
 type SearchScope = "all" | "library" | "meetings";
 
+export function agencyLabelFromSubtitle(subtitle: string): string {
+  return subtitle.split(/[•·]/)[0]?.trim() ?? "";
+}
+
 function navigateToHit(hit: SearchHit) {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
@@ -112,7 +116,7 @@ export default function SearchScreen() {
       if (hit.kind === "meeting" && hit.jurisdiction) {
         pills.add(hit.jurisdiction === "dane" ? "Dane County" : "City of Madison");
       } else if (hit.kind === "record" && hit.subtitle) {
-        const firstPart = hit.subtitle.split("•")[0]?.trim();
+        const firstPart = agencyLabelFromSubtitle(hit.subtitle);
         if (firstPart) pills.add(firstPart);
       }
     }
@@ -123,14 +127,38 @@ export default function SearchScreen() {
     if (selectedFilterPill === "ALL") return scopeFiltered;
     return scopeFiltered.filter((hit) => {
       if (selectedFilterPill === "City of Madison") {
-        return hit.jurisdiction === "madison";
+        return (
+          (hit.kind === "meeting" && hit.jurisdiction === "madison") ||
+          (hit.kind === "record" && agencyLabelFromSubtitle(hit.subtitle) === "City of Madison")
+        );
       }
       if (selectedFilterPill === "Dane County") {
-        return hit.jurisdiction === "dane";
+        return (
+          (hit.kind === "meeting" && hit.jurisdiction === "dane") ||
+          (hit.kind === "record" && agencyLabelFromSubtitle(hit.subtitle) === "Dane County")
+        );
       }
-      return hit.subtitle.includes(selectedFilterPill);
+      return hit.kind === "record" && agencyLabelFromSubtitle(hit.subtitle) === selectedFilterPill;
     });
   }, [scopeFiltered, selectedFilterPill]);
+
+  const orderedHits = useMemo(() => {
+    const tight: SearchHit[] = [];
+    const loose: SearchHit[] = [];
+    for (const hit of finalHits) {
+      if (hit.loose) {
+        loose.push(hit);
+      } else {
+        tight.push(hit);
+      }
+    }
+    return [...tight, ...loose];
+  }, [finalHits]);
+
+  const firstLooseIndex = useMemo(
+    () => orderedHits.findIndex((hit) => Boolean(hit.loose)),
+    [orderedHits],
+  );
 
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
@@ -313,81 +341,95 @@ export default function SearchScreen() {
         </View>
       ) : (
         <FlatList
-          data={finalHits}
+          data={orderedHits}
           keyExtractor={(item, idx) =>
             `${item.kind}-${item.key}-${item.page_n ?? "0"}-${idx}`
           }
           contentContainerStyle={styles.resultsList}
-          renderItem={({ item }) => (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={`Open ${item.kind}: ${item.title}`}
-              onPress={() => navigateToHit(item)}
-              style={[
-                styles.hitRow,
-                minTouchTargetStyle,
-                {
-                  backgroundColor: colors.surface,
-                  borderColor: colors.rule,
-                  borderRadius: radii.radius,
-                },
-              ]}
-            >
-              <View style={styles.hitTop}>
-                <View
-                  style={[
-                    styles.kindTag,
-                    {
-                      borderColor: colors.rule,
-                      backgroundColor: colors["surface-sunk"],
-                      borderRadius: radii.radiusPill,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.kindText,
-                      { color: colors["ink-soft"], fontFamily: fontFamilies.display },
-                    ]}
-                  >
-                    {item.kind === "record"
-                      ? item.page_n
-                        ? `Record • p. ${item.page_n}`
-                        : "Record"
-                      : `Meeting • ${item.jurisdiction === "dane" ? "Dane County" : "Madison"}`}
-                  </Text>
-                </View>
-              </View>
-              <Text
-                style={[
-                  styles.hitTitle,
-                  { color: colors.ink, fontFamily: fontFamilies.body },
-                ]}
-              >
-                {item.title}
-              </Text>
-              {item.subtitle ? (
+          renderItem={({ item, index }) => (
+            <View style={styles.hitGroup}>
+              {index === firstLooseIndex ? (
                 <Text
+                  accessibilityRole="header"
+                  testID="search-loose-header"
                   style={[
-                    styles.hitSubtitle,
+                    styles.looseHeader,
                     { color: colors["ink-soft"], fontFamily: fontFamilies.display },
                   ]}
                 >
-                  {item.subtitle}
+                  Mentions both words, far apart
                 </Text>
               ) : null}
-              {item.snippet ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={`Open ${item.kind}: ${item.title}`}
+                onPress={() => navigateToHit(item)}
+                style={[
+                  styles.hitRow,
+                  minTouchTargetStyle,
+                  {
+                    backgroundColor: colors.surface,
+                    borderColor: colors.rule,
+                    borderRadius: radii.radius,
+                  },
+                ]}
+              >
+                <View style={styles.hitTop}>
+                  <View
+                    style={[
+                      styles.kindTag,
+                      {
+                        borderColor: colors.rule,
+                        backgroundColor: colors["surface-sunk"],
+                        borderRadius: radii.radiusPill,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.kindText,
+                        { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                      ]}
+                    >
+                      {item.kind === "record"
+                        ? item.page_n
+                          ? `Record • p. ${item.page_n}`
+                          : "Record"
+                        : `Meeting • ${item.jurisdiction === "dane" ? "Dane County" : "Madison"}`}
+                    </Text>
+                  </View>
+                </View>
                 <Text
-                  numberOfLines={3}
                   style={[
-                    styles.hitSnippet,
-                    { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+                    styles.hitTitle,
+                    { color: colors.ink, fontFamily: fontFamilies.body },
                   ]}
                 >
-                  {item.snippet}
+                  {item.title}
                 </Text>
-              ) : null}
-            </Pressable>
+                {item.subtitle ? (
+                  <Text
+                    style={[
+                      styles.hitSubtitle,
+                      { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {item.subtitle}
+                  </Text>
+                ) : null}
+                {item.snippet ? (
+                  <Text
+                    numberOfLines={3}
+                    style={[
+                      styles.hitSnippet,
+                      { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+                    ]}
+                  >
+                    {item.snippet}
+                  </Text>
+                ) : null}
+              </Pressable>
+            </View>
           )}
           ListEmptyComponent={
             searched ? (
@@ -490,6 +532,14 @@ const baseStyles = StyleSheet.create({
   resultsList: {
     padding: 14,
     gap: 10,
+  },
+  hitGroup: {
+    gap: 8,
+  },
+  looseHeader: {
+    fontSize: 13,
+    fontWeight: "700",
+    marginTop: 6,
   },
   hitRow: {
     borderWidth: 1,

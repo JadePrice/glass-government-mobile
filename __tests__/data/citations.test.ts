@@ -67,17 +67,18 @@ describe("database migration", () => {
 });
 
 describe("saved copy check line", () => {
-  it("names the date when the saved copy was checked on this phone", () => {
+  it("names the date when the saved copy was checked on this device", () => {
     expect(savedCopyCheckLine({ download_state: "verified", verified_at: new Date(2026, 11, 4, 12).toISOString() })).toBe(
-      "Saved copy: matches the file we received (SHA-256). Checked on this phone December 4, 2026.",
+      "Saved copy: matches the file we received (SHA-256). Checked on this device December 4, 2026.",
     );
   });
-  it("says so when it has not been checked on this phone", () => {
-    expect(savedCopyCheckLine({ download_state: "verified", verified_at: null })).toBe("Saved copy: not checked on this phone yet.");
+  it("says plainly when a record has not been checked on this device yet", () => {
+    expect(savedCopyCheckLine({ download_state: "verified", verified_at: null })).toBe("Saved copy: not checked on this device yet.");
+    expect(savedCopyCheckLine({ download_state: "none", verified_at: null })).toBe("Saved copy: not checked on this device yet.");
+    expect(savedCopyCheckLine({ download_state: "downloading", verified_at: null })).toBe("Saved copy: not checked on this device yet.");
   });
-  it("says nothing for a failed or missing saved copy (the failure message stands)", () => {
+  it("says nothing for a failed saved copy (the failure message stands)", () => {
     expect(savedCopyCheckLine({ download_state: "failed", verified_at: null })).toBeNull();
-    expect(savedCopyCheckLine({ download_state: "none", verified_at: null })).toBeNull();
   });
   it("never uses an em dash", () => {
     expect(savedCopyCheckLine({ download_state: "verified", verified_at: null })).not.toMatch(/—/);

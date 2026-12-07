@@ -97,7 +97,11 @@ function extractFtsTokens(text: string): string[] {
   return matches ? matches.filter(Boolean) : [];
 }
 
-function buildFtsMatchQuery(query: string, expansions: string[]): string | null {
+const METADATA_FTS_COLUMNS =
+  "{title summary citation notes agency group_name}";
+const BODY_NEAR_DISTANCE = 15;
+
+export function buildFtsMatchQuery(query: string, expansions: string[]): string | null {
   const baseTokens = extractFtsTokens(query);
   if (baseTokens.length === 0) {
     return null;
@@ -106,6 +110,39 @@ function buildFtsMatchQuery(query: string, expansions: string[]): string | null 
   const clauses: string[] = [];
   const baseExpr = baseTokens.map((t) => `"${t}"`).join(" AND ");
   clauses.push(`(${baseExpr})`);
+
+  for (const phrase of expansions) {
+    const phraseTokens = extractFtsTokens(phrase);
+    if (phraseTokens.length === 0) {
+      continue;
+    }
+    clauses.push(`("${phraseTokens.join(" ")}")`);
+  }
+
+  return clauses.join(" OR ");
+}
+
+/**
+ * Build a tight FTS5 match query for multi-word record searches: every base token
+ * must appear together in metadata (`title`, `summary`, `citation`, `notes`, `agency`,
+ * `group_name`) or within 15 tokens of each other in `body_text`. Single-word queries
+ * reuse `buildFtsMatchQuery`.
+ */
+export function buildTightFtsMatchQuery(query: string, expansions: string[]): string | null {
+  const baseTokens = extractFtsTokens(query);
+  if (baseTokens.length === 0) {
+    return null;
+  }
+  if (baseTokens.length === 1) {
+    return buildFtsMatchQuery(query, expansions);
+  }
+
+  const baseExpr = baseTokens.map((t) => `"${t}"`).join(" AND ");
+  const nearTokens = baseTokens.map((t) => `"${t}"`).join(" ");
+  const clauses: string[] = [
+    `(${METADATA_FTS_COLUMNS} : (${baseExpr}))`,
+    `(body_text : NEAR(${nearTokens}, ${BODY_NEAR_DISTANCE}))`,
+  ];
 
   for (const phrase of expansions) {
     const phraseTokens = extractFtsTokens(phrase);
@@ -143,6 +180,7 @@ async function findMatchingPage(
   db: SqliteAdapter,
   slug: string,
   terms: string[],
+  preferAllTerms: string[] = [],
 ): Promise<number | null> {
   if (terms.length === 0) {
     return null;
@@ -151,6 +189,14 @@ async function findMatchingPage(
     "SELECT page_n, text FROM record_pages WHERE slug = ? ORDER BY page_n ASC",
     [slug],
   );
+  if (preferAllTerms.length >= 2) {
+    for (const p of pages) {
+      const lower = (p.text ?? "").toLowerCase();
+      if (preferAllTerms.every((term) => lower.includes(term))) {
+        return p.page_n;
+      }
+    }
+  }
   for (const p of pages) {
     const lower = (p.text ?? "").toLowerCase();
     if (terms.some((term) => lower.includes(term))) {
@@ -206,26 +252,31 @@ export async function searchAll(
     return [];
   }
 
+  const baseTokens = extractFtsTokens(rawQuery);
+  const isMultiWord = baseTokens.length >= 2;
   const vocab = await resolveVocab(db, opts.vocab);
   const expansions = expandCivicQuery(rawQuery, vocab);
   const matchExpr = buildFtsMatchQuery(rawQuery, expansions);
   if (!matchExpr) {
     return [];
   }
+  const tightMatchExpr = isMultiWord
+    ? buildTightFtsMatchQuery(rawQuery, expansions)
+    : matchExpr;
 
   const limit = Math.max(1, Math.min(opts.limit ?? 50, 200));
   const pageMatchTerms = Array.from(
     new Set([
-      ...extractFtsTokens(rawQuery),
+      ...baseTokens,
       ...expansions.map((e) => e.toLowerCase()),
     ]),
   );
 
   const hits: SearchHit[] = [];
 
-  if (opts.scope === "all" || opts.scope === "library") {
+  const queryRecordRows = async (expr: string): Promise<RecordSearchRow[]> => {
     const whereParts = ["records_fts MATCH ?"];
-    const params: unknown[] = [matchExpr];
+    const params: unknown[] = [expr];
 
     if (opts.agency) {
       whereParts.push("r.agency = ?");
@@ -237,7 +288,7 @@ export async function searchAll(
     }
     params.push(limit);
 
-    const rows = await db.getAllAsync<RecordSearchRow>(
+    return db.getAllAsync<RecordSearchRow>(
       `SELECT
         r.slug,
         r.title,
@@ -254,9 +305,19 @@ export async function searchAll(
       LIMIT ?`,
       params,
     );
+  };
 
-    for (const row of rows) {
-      const pageN = await findMatchingPage(db, row.slug, pageMatchTerms);
+  if (opts.scope === "all" || opts.scope === "library") {
+    const tightRows = tightMatchExpr ? await queryRecordRows(tightMatchExpr) : [];
+    const tightSlugs = new Set(tightRows.map((r) => r.slug));
+
+    for (const row of tightRows) {
+      const pageN = await findMatchingPage(
+        db,
+        row.slug,
+        pageMatchTerms,
+        isMultiWord ? baseTokens : [],
+      );
       hits.push({
         kind: "record",
         key: row.slug,
@@ -265,7 +326,28 @@ export async function searchAll(
         snippet: row.snip || row.summary || row.citation || row.title,
         score: -Number(row.rank || 0),
         page_n: pageN,
+        loose: false,
       });
+    }
+
+    if (isMultiWord) {
+      const allRows = await queryRecordRows(matchExpr);
+      for (const row of allRows) {
+        if (tightSlugs.has(row.slug)) {
+          continue;
+        }
+        const pageN = await findMatchingPage(db, row.slug, pageMatchTerms);
+        hits.push({
+          kind: "record",
+          key: row.slug,
+          title: row.title,
+          subtitle: [row.agency, row.group_name].filter(Boolean).join(" · "),
+          snippet: row.snip || row.summary || row.citation || row.title,
+          score: -Number(row.rank || 0),
+          page_n: pageN,
+          loose: true,
+        });
+      }
     }
   }
 
@@ -323,6 +405,13 @@ export async function searchAll(
     hits.push(...bestByMeeting.values());
   }
 
-  hits.sort((a, b) => b.score - a.score || a.title.localeCompare(b.title));
+  hits.sort((a, b) => {
+    const aLoose = a.loose ? 1 : 0;
+    const bLoose = b.loose ? 1 : 0;
+    if (aLoose !== bLoose) {
+      return aLoose - bLoose;
+    }
+    return b.score - a.score || a.title.localeCompare(b.title);
+  });
   return hits.slice(0, limit);
 }

@@ -1,12 +1,14 @@
-import React, { useState } from "react";
+import React, { useMemo, useState } from "react";
 import { Linking, Pressable, Share, StyleSheet, Text, View } from "react-native";
-import { isAllowedExternalUrl } from "../data/allowlist";
+import { isAllowedExternalUrl, resolveLibraryUrl } from "../data/allowlist";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 import { CitePanel } from "../reader/CitePanel";
 import { citeRecord, citationStyles } from "../reader/contracts/cite";
 import type { MobileFileSpec, RecordCitations } from "../types/contracts";
 
 export interface ProvenanceHeaderProps {
+  slug?: string | null;
+  canonicalUrl?: string | null;
   title?: string;
   agency?: string | null;
   date?: string | null;
@@ -43,6 +45,8 @@ function shortHash(hash: string): string {
 }
 
 export function ProvenanceHeader({
+  slug,
+  canonicalUrl,
   title,
   agency,
   date,
@@ -58,11 +62,39 @@ export function ProvenanceHeader({
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
   const [hashExpanded, setHashExpanded] = useState(false);
   const [citeOpen, setCiteOpen] = useState(false);
-  const hasCitation = Boolean(citation) || citationStyles({ citations }).length > 0;
+  const mla = citations?.mla;
+  const chicago = citations?.chicago;
+  const apa = citations?.apa;
+  const hasCitation = Boolean(citation?.trim()) || citationStyles({ citation, citations: citations ? { mla, chicago, apa } : undefined }).length > 0;
+  const recordCite = useMemo(
+    () => citeRecord({ citation, citations: citations ? { mla, chicago, apa } : undefined }),
+    [citation, mla, chicago, apa],
+  );
   const [statusFeedback, setStatusFeedback] = useState<string | null>(null);
 
   const allowedSourceUrl =
     archiveUrl && isAllowedExternalUrl(archiveUrl) ? archiveUrl : null;
+
+  const cleanSlug = slug?.trim() || "";
+  let candidateShareUrl: string | null = canonicalUrl?.trim() || null;
+  if (!candidateShareUrl && cleanSlug) {
+    try {
+      candidateShareUrl = resolveLibraryUrl(`/library/${encodeURIComponent(cleanSlug)}/`);
+    } catch {
+      candidateShareUrl = null;
+    }
+  }
+  const shareUrl =
+    candidateShareUrl && isAllowedExternalUrl(candidateShareUrl)
+      ? candidateShareUrl
+      : null;
+
+  const snapshot = file?.snapshot ?? null;
+  const snapshotPageUrl = snapshot?.page_url?.trim() || "";
+  const allowedSnapshotUrl =
+    snapshotPageUrl && isAllowedExternalUrl(snapshotPageUrl)
+      ? snapshotPageUrl
+      : null;
 
   const hasDerivativeDiff = Boolean(
     file?.view_sha256 &&
@@ -74,6 +106,19 @@ export function ProvenanceHeader({
     try {
       await Share.share({ message });
       setStatusFeedback(feedbackLabel);
+    } catch {
+      setStatusFeedback("Unable to open share sheet");
+    }
+  };
+
+  const handleShareRecordUrl = async (url: string) => {
+    try {
+      await Share.share({
+        message: url,
+        url,
+        ...(title ? { title } : {}),
+      });
+      setStatusFeedback("Record link ready to share");
     } catch {
       setStatusFeedback("Unable to open share sheet");
     }
@@ -180,41 +225,130 @@ export function ProvenanceHeader({
         ) : null}
       </View>
 
-      {allowedSourceUrl ? (
-        <Pressable
-          accessibilityRole="link"
-          accessibilityLabel="Open official source link"
-          onPress={() => {
-            void openExternalUrl(allowedSourceUrl);
-          }}
+      <View style={styles.linkRow}>
+        {allowedSourceUrl ? (
+          <Pressable
+            accessibilityRole="link"
+            accessibilityLabel="Open official source link"
+            onPress={() => {
+              void openExternalUrl(allowedSourceUrl);
+            }}
+            style={[
+              styles.linkButton,
+              minTouchTargetStyle,
+              {
+                borderColor: colors.rule,
+                backgroundColor: colors["surface-sunk"],
+                borderRadius: radii.radius,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.linkText,
+                { color: colors.link, fontFamily: fontFamilies.display },
+              ]}
+            >
+              Official source
+            </Text>
+          </Pressable>
+        ) : archiveUrl ? (
+          <Text
+            style={[
+              styles.metaText,
+              { color: status["warn-ink"], fontFamily: fontFamilies.display },
+            ]}
+          >
+            Official source link blocked by allowlist
+          </Text>
+        ) : null}
+
+        {shareUrl ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={title ? `Share record link for ${title}` : "Share record link"}
+            onPress={() => {
+              void handleShareRecordUrl(shareUrl);
+            }}
+            style={[
+              styles.actionBtn,
+              minTouchTargetStyle,
+              {
+                borderColor: colors.rule,
+                backgroundColor: colors["surface-sunk"],
+                borderRadius: radii.radius,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                styles.actionBtnText,
+                { color: colors.ink, fontFamily: fontFamilies.display },
+              ]}
+            >
+              Share record
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+
+      {snapshot ? (
+        <View
+          testID="snapshot-handoff"
           style={[
-            styles.linkButton,
-            minTouchTargetStyle,
+            styles.snapshotBox,
             {
-              borderColor: colors.rule,
               backgroundColor: colors["surface-sunk"],
+              borderColor: colors.rule,
               borderRadius: radii.radius,
             },
           ]}
         >
           <Text
             style={[
-              styles.linkText,
-              { color: colors.link, fontFamily: fontFamilies.display },
+              styles.metaText,
+              { color: colors.ink, fontFamily: fontFamilies.display },
             ]}
           >
-            Official source
+            {`Archived web page (${snapshot.kind.toUpperCase()}${snapshot.captured ? `, captured ${snapshot.captured}` : ""}${snapshot.source ? ` from ${snapshot.source}` : ""}). Opens on Glass Government in your browser.`}
           </Text>
-        </Pressable>
-      ) : archiveUrl ? (
-        <Text
-          style={[
-            styles.metaText,
-            { color: status["warn-ink"], fontFamily: fontFamilies.display },
-          ]}
-        >
-          Official source link blocked by allowlist
-        </Text>
+          {allowedSnapshotUrl ? (
+            <Pressable
+              accessibilityRole="link"
+              accessibilityLabel="Open archived web page in browser"
+              onPress={() => {
+                void openExternalUrl(allowedSnapshotUrl);
+              }}
+              style={[
+                styles.linkButton,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors.surface,
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.linkText,
+                  { color: colors.link, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Open archived page in browser
+              </Text>
+            </Pressable>
+          ) : snapshotPageUrl ? (
+            <Text
+              style={[
+                styles.metaText,
+                { color: status["warn-ink"], fontFamily: fontFamilies.display },
+              ]}
+            >
+              Archived page link blocked by allowlist
+            </Text>
+          ) : null}
+        </View>
       ) : null}
 
       {file ? (
@@ -402,7 +536,7 @@ export function ProvenanceHeader({
               Cite
             </Text>
           </Pressable>
-          {citeOpen ? <CitePanel cite={citeRecord({ citation, citations })} onClose={() => setCiteOpen(false)} /> : null}
+          {citeOpen ? <CitePanel cite={recordCite} onClose={() => setCiteOpen(false)} /> : null}
         </View>
       ) : null}
 
@@ -453,12 +587,23 @@ const baseStyles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
+  linkRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
   linkButton: {
     alignSelf: "flex-start",
     borderWidth: 1,
     paddingHorizontal: 14,
     paddingVertical: 10,
     justifyContent: "center",
+  },
+  snapshotBox: {
+    borderWidth: 1,
+    padding: 12,
+    gap: 8,
   },
   linkText: {
     fontSize: 14,

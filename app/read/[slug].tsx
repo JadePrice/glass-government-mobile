@@ -113,11 +113,26 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const [record, setRecord] = useState<StoredRecord | null>(null);
   const [pages, setPages] = useState<PageTextEntry[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [pdfFailed, setPdfFailed] = useState(false);
+  const [pdfTotalPages, setPdfTotalPages] = useState<number | null>(null);
+  const [currentPage, setCurrentPage] = useState<number>(startPage ?? 1);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [highlight, setHighlight] = useState<string | null>(null);
+  const [jumpTo, setJumpTo] = useState<{ page: number; seq: number } | null>(null);
+  const [cite, setCite] = useState<PageCite | null>(null);
   const titleRef = useRef<React.ComponentRef<typeof Text> | null>(null);
 
   useEffect(() => {
     let active = true;
     setLoading(true);
+    setLoadError(null);
+    setPdfFailed(false);
+    setPdfTotalPages(null);
+    setCurrentPage(startPage ?? 1);
+    setSearchOpen(false);
+    setHighlight(null);
+    setJumpTo(null);
+    setCite(null);
     load(slug)
       .then((r) => {
         if (!active) return;
@@ -154,8 +169,11 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   );
 
   const onPageChange = useCallback(
-    (n: number) => {
+    (n: number, of?: number) => {
       setCurrentPage(n);
+      if (typeof of === "number" && of > 0) {
+        setPdfTotalPages(of);
+      }
       void (async () => {
         try {
           await setLastReadPage(await getAppDb(), slug, n);
@@ -167,12 +185,6 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     [slug],
   );
 
-  const [pdfFailed, setPdfFailed] = useState(false);
-  const [currentPage, setCurrentPage] = useState<number>(startPage ?? 1);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const [highlight, setHighlight] = useState<string | null>(null);
-  const [jumpTo, setJumpTo] = useState<{ page: number; seq: number } | null>(null);
-  const [cite, setCite] = useState<PageCite | null>(null);
   const pageEntry = useCallback((n: number) => pages.find((p) => p.n === n), [pages]);
 
   const header = (
@@ -330,10 +342,11 @@ export default function ReaderScreen(props: ReaderScreenProps) {
       <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15 * textScale, fontWeight: "700" }}>{label}</Text>
     </Pressable>
   );
+  const totalPages = pages.length > 0 ? pages.length : pdfTotalPages;
   const tools = paged ? (
     <View style={[styles.tools, { borderColor: colors.rule }]}>
       {toolButton("search", "Search", () => setSearchOpen((v) => !v), { accessibilityState: { expanded: searchOpen } })}
-      {toolButton("cite", "Cite this page", () => setCite(citePage(currentPage, pageEntry(currentPage), false, record, pages.length || null)))}
+      {toolButton("cite", "Cite this page", () => setCite(citePage(currentPage, pageEntry(currentPage), false, record, totalPages)))}
       {pages.length > 0
         ? toolButton("listen", "Listen from this page", () => openRecordScreen(slug, currentPage, "listen"), {
             accessibilityHint: "Opens Listen on the record screen at this page. Playback starts only when you press Play.",
@@ -351,7 +364,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
           pages={pages}
           onQueryChange={(q) => setHighlight(q || null)}
           onJump={(n) => setJumpTo((j) => ({ page: n, seq: (j?.seq ?? 0) + 1 }))}
-          onCite={(n) => setCite(citePage(n, pageEntry(n), true, record, pages.length || null))}
+          onCite={(n) => setCite(citePage(n, pageEntry(n), true, record, totalPages))}
         />
       ) : null}
       {cite ? <CitePanel cite={cite} onClose={() => setCite(null)} /> : null}

@@ -9,7 +9,10 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 ### Added
 - Citations now match the website: Cite shows MLA 9th, Chicago 17th and APA 7th tabs (the ones the record has), a Copy citation button, and the page on its own line, such as "Page 2 of 6". Copy opens the share sheet, where you choose Copy.
 - The record screen has a Cite button that opens the same panel without opening the reader. It replaces the old "Copy / Share citation" box.
-- A saved copy now says how it was checked on this phone: "Saved copy: matches the file we received (SHA-256). Checked on this phone December 4, 2026." or "Saved copy: not checked on this phone yet." Verify integrity now updates the date.
+- A saved copy now says how it was checked on this device: "Saved copy: matches the file we received (SHA-256). Checked on this device December 4, 2026." or "Saved copy: not checked on this device yet." (shown for unsaved records too). Verify integrity now updates the date.
+- Multi-word Search groups tight matches (metadata or words near each other) before loose matches under "Mentions both words, far apart".
+- Record headers include a Share button for the canonical Glass Government link and an "Open in browser" handoff for archived web page snapshots.
+
 ### Changed
 - Removed the duplicate Appearance switcher from Dossiers (theme settings remain in Settings under the header gear).
 - Aligned the Record offline delete button label (`Remove offline copy`) and singular `1 file` wording across Dossiers and Self-test.
@@ -19,10 +22,14 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - On iPhone the back button on Record and Settings says "Back" instead of "(tabs)".
 - The record's file check line no longer repeats its label ("Verified: File check: ...").
 - Added safe-area top and bottom insets to the full-screen reader so the Close button and title no longer overlap the Android status bar (including at 150% text size).
-- Full-screen reader "Cite this page" now falls back to the record's citation when per-page passage citations are absent, and shows the page on its own line instead of adding "(p. N)" to the citation.
+- Full-screen reader "Cite this page" now falls back to the record's citation when per-page passage citations are absent, shows the page on its own line instead of adding "(p. N)" to the citation, keeps total page counts on non-OCR PDFs, and resets reader UI state when switching records.
 - Library hides the Recently Added shelf while searching, and collection headers wrap without colliding with or clipping the record count at 150% text size.
 - Record screen Summary cards drop lone leading page numbers and excessive blank lines.
 - Offline Self-test feed errors display plain-language connection guidance instead of raw Java network exceptions.
+- Search agency filter pills split on middle-dot separators cleanly and match "City of Madison" and "Dane County" records accurately.
+- Citation panel keeps the selected style tab across re-renders, scales with the app text-size setting, and handles share-sheet cancellation errors safely.
+- Catalog sync backfills citation styles when missing after an upgrade even if the catalog checksum has not changed, and handles null JSON fields safely.
+- Offline downloads prefer the dedicated download URL, remove partial files after failures, and report unreadable local files cleanly during integrity checks.
 
 ## [0.1.0] - 2026-12-05
 

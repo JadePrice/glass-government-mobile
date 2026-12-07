@@ -244,4 +244,50 @@ describe("downloader", () => {
     expect(r2.ok).toBe(true);
     expect(maxActive).toBe(1);
   });
+
+  it("prefers download_url, cleans up orphaned files on error, and handles unreadable files during verify", async () => {
+    const flock = await seedRecord(db, {
+      ...(catalogGolden.documents[0] as unknown as MobileCatalogDocument),
+      pages_url: null,
+    });
+    let requestedUrl = "";
+    const okRes = await downloadAndVerifyRecord(db, flock, {
+      downloadFile: async (url, dest) => {
+        requestedUrl = url;
+        return dest;
+      },
+      hashFile: async () => flock.file!.sha256,
+      deleteFile: async () => undefined,
+    });
+    expect(okRes.ok).toBe(true);
+    expect(requestedUrl).toBe(flock.file!.download_url);
+
+    // Hasher error during download should clean up any temp file written at localPath
+    const cleaned: string[] = [];
+    const errRes = await downloadAndVerifyRecord(db, flock, {
+      downloadFile: async (_url, dest) => dest,
+      hashFile: async () => {
+        throw new Error("disk full");
+      },
+      deleteFile: async (uri) => {
+        cleaned.push(uri);
+      },
+    });
+    expect(errRes.ok).toBe(false);
+    expect(cleaned).toHaveLength(1);
+
+    // Re-seed verified file and test verifyLocalRecordIntegrity when hasher throws
+    await db.runAsync(
+      "UPDATE records SET download_state = 'verified', local_pdf_path = ?, local_pdf_sha256 = ?, verified_at = ? WHERE slug = ?",
+      ["/tmp/missing.pdf", "a".repeat(64), "2026-12-06T00:00:00Z", flock.slug],
+    );
+    const verifyErr = await verifyLocalRecordIntegrity(db, flock.slug, async () => {
+      throw new Error("ENOENT");
+    });
+    expect(verifyErr.ok).toBe(false);
+    expect(verifyErr.reason).toBe("Could not read local file on this device");
+    const stored = await getRecord(db, flock.slug);
+    expect(stored?.download_state).toBe("failed");
+    expect(stored?.verified_at).toBeNull();
+  });
 });

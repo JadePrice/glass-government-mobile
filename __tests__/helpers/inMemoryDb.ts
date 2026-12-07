@@ -102,13 +102,94 @@ function tokensContainPhrase(haystackTokens: string[], phraseTokens: string[]): 
   return false;
 }
 
-function parseFtsClauses(matchExpr: string): string[][] {
-  const orParts = matchExpr.split(/\s+OR\s+/i);
-  const clauses: string[][] = [];
+interface FtsClause {
+  columns?: string[];
+  terms: string[];
+  nearDistance?: number;
+}
+
+function stripOuterParens(input: string): string {
+  let s = input.trim();
+  while (s.startsWith("(") && s.endsWith(")")) {
+    let depth = 0;
+    let inQuote = false;
+    let wrapsWhole = true;
+    for (let i = 0; i < s.length; i++) {
+      const ch = s[i];
+      if (ch === '"' && s[i - 1] !== "\\") {
+        inQuote = !inQuote;
+      } else if (!inQuote) {
+        if (ch === "(") depth++;
+        else if (ch === ")") {
+          depth--;
+          if (depth === 0 && i < s.length - 1) {
+            wrapsWhole = false;
+            break;
+          }
+        }
+      }
+    }
+    if (!wrapsWhole || depth !== 0) break;
+    s = s.slice(1, -1).trim();
+  }
+  return s;
+}
+
+function splitTopLevelOr(matchExpr: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let inQuote = false;
+  let start = 0;
+  for (let i = 0; i < matchExpr.length; i++) {
+    const ch = matchExpr[i];
+    if (ch === '"' && matchExpr[i - 1] !== "\\") {
+      inQuote = !inQuote;
+    } else if (!inQuote) {
+      if (ch === "(") depth++;
+      else if (ch === ")") depth--;
+      else if (depth === 0 && /^\s+OR\s+/i.test(matchExpr.slice(i))) {
+        const m = matchExpr.slice(i).match(/^\s+OR\s+/i)!;
+        parts.push(matchExpr.slice(start, i).trim());
+        i += m[0].length - 1;
+        start = i + 1;
+      }
+    }
+  }
+  const tail = matchExpr.slice(start).trim();
+  if (tail) parts.push(tail);
+  return parts;
+}
+
+function parseFtsClauses(matchExpr: string): FtsClause[] {
+  const orParts = splitTopLevelOr(matchExpr);
+  const clauses: FtsClause[] = [];
   for (const part of orParts) {
-    const cleaned = part.replace(/^\(+|\)+$/g, "").trim();
-    if (!cleaned) continue;
-    const andParts = cleaned.split(/\s+AND\s+/i);
+    let body = stripOuterParens(part);
+    if (!body) continue;
+
+    let columns: string[] | undefined;
+    const multiColMatch = body.match(/^\{([^}]+)\}\s*:\s*(.+)$/);
+    const singleColMatch = !multiColMatch ? body.match(/^([a-z_][a-z0-9_]*)\s*:\s*(.+)$/i) : null;
+    if (multiColMatch) {
+      columns = multiColMatch[1].trim().split(/\s+/).filter(Boolean);
+      body = stripOuterParens(multiColMatch[2]);
+    } else if (singleColMatch) {
+      columns = [singleColMatch[1].trim()];
+      body = stripOuterParens(singleColMatch[2]);
+    }
+
+    const nearMatch = body.match(/^NEAR\((.+),\s*(\d+)\)$/i);
+    if (nearMatch) {
+      const nearTerms = (nearMatch[1].match(/"[^"]+"|\S+/g) ?? [])
+        .map((t) => t.replace(/^["']+|["']+$/g, "").trim().toLowerCase())
+        .filter(Boolean);
+      if (nearTerms.length > 0) {
+        clauses.push({ columns, terms: nearTerms, nearDistance: Number(nearMatch[2]) });
+      }
+      continue;
+    }
+
+    const andParts = body.split(/\s+AND\s+/i);
     const terms: string[] = [];
     for (const term of andParts) {
       const unquoted = term.trim().replace(/^["']+|["']+$/g, "").trim();
@@ -117,10 +198,50 @@ function parseFtsClauses(matchExpr: string): string[][] {
       }
     }
     if (terms.length > 0) {
-      clauses.push(terms);
+      clauses.push({ columns, terms });
     }
   }
   return clauses;
+}
+
+function tokensContainNear(
+  haystackTokens: string[],
+  terms: string[],
+  maxGap: number,
+): boolean {
+  if (terms.length === 0) return false;
+  if (terms.length === 1) {
+    return tokensContainPhrase(haystackTokens, tokenizeText(terms[0]));
+  }
+  const positionsPerTerm: number[][] = terms.map((term) => {
+    const stem = simpleStem(tokenizeText(term)[0] ?? "");
+    const pos: number[] = [];
+    if (!stem) return pos;
+    for (let i = 0; i < haystackTokens.length; i++) {
+      if (haystackTokens[i] === term || simpleStem(haystackTokens[i]) === stem) {
+        pos.push(i);
+      }
+    }
+    return pos;
+  });
+  if (positionsPerTerm.some((ps) => ps.length === 0)) return false;
+
+  // For multi-term NEAR, check if any combination has span <= maxGap + terms.length - 1
+  const maxSpan = maxGap + terms.length - 1;
+  const check = (idx: number, minP: number, maxP: number): boolean => {
+    if (idx === positionsPerTerm.length) {
+      return maxP - minP <= maxSpan;
+    }
+    for (const p of positionsPerTerm[idx]) {
+      const nextMin = idx === 0 ? p : Math.min(minP, p);
+      const nextMax = idx === 0 ? p : Math.max(maxP, p);
+      if (nextMax - nextMin <= maxSpan && check(idx + 1, nextMin, nextMax)) {
+        return true;
+      }
+    }
+    return false;
+  };
+  return check(0, 0, 0);
 }
 
 function buildSnippet(text: string, matchedTerms: string[]): string {
@@ -564,6 +685,13 @@ export class InMemorySqliteAdapter implements SqliteAdapter {
         continue;
       }
 
+      const isNullMatch = cond.match(/^(?:\w+\.)?(\w+)\s+IS\s+NULL$/i);
+      if (isNullMatch) {
+        const col = isNullMatch[1];
+        predicates.push((r) => r[col] === null || r[col] === undefined);
+        continue;
+      }
+
       throw new Error(
         `InMemorySqliteAdapter unsupported WHERE condition: ${cond}`,
       );
@@ -618,7 +746,7 @@ export class InMemorySqliteAdapter implements SqliteAdapter {
   private scoreFtsRow(
     row: Row,
     schema: TableSchema,
-    clauses: string[][],
+    clauses: FtsClause[],
     weights: number[],
   ): { score: number; snippet: string } | null {
     const indexedCols = schema.columns;
@@ -627,7 +755,6 @@ export class InMemorySqliteAdapter implements SqliteAdapter {
         ? []
         : tokenizeText(String(row[col] ?? "")),
     );
-    const allTokens = colTokens.flat();
 
     let totalScore = 0;
     let bestColIdx = -1;
@@ -635,19 +762,46 @@ export class InMemorySqliteAdapter implements SqliteAdapter {
     const matchedTerms: string[] = [];
 
     for (const clause of clauses) {
-      const allTermsPresent = clause.every((term) => {
+      const allowedIndices: number[] = [];
+      for (let c = 0; c < indexedCols.length; c++) {
+        if (schema.unindexedColumns.has(indexedCols[c])) continue;
+        if (clause.columns && !clause.columns.includes(indexedCols[c])) continue;
+        allowedIndices.push(c);
+      }
+      if (allowedIndices.length === 0) continue;
+
+      if (clause.nearDistance !== undefined) {
+        let nearMatched = false;
+        for (const c of allowedIndices) {
+          if (tokensContainNear(colTokens[c], clause.terms, clause.nearDistance)) {
+            nearMatched = true;
+            const w = weights[c] ?? 1.0;
+            totalScore += w * clause.terms.length;
+            if (w > bestColScore) {
+              bestColScore = w;
+              bestColIdx = c;
+            }
+          }
+        }
+        if (nearMatched) {
+          matchedTerms.push(...clause.terms);
+        }
+        continue;
+      }
+
+      const allowedTokens = allowedIndices.flatMap((c) => colTokens[c]);
+      const allTermsPresent = clause.terms.every((term) => {
         const phraseTokens = tokenizeText(term);
-        return tokensContainPhrase(allTokens, phraseTokens);
+        return tokensContainPhrase(allowedTokens, phraseTokens);
       });
       if (!allTermsPresent) {
         continue;
       }
 
-      for (const term of clause) {
+      for (const term of clause.terms) {
         matchedTerms.push(term);
         const phraseTokens = tokenizeText(term);
-        for (let c = 0; c < indexedCols.length; c++) {
-          if (schema.unindexedColumns.has(indexedCols[c])) continue;
+        for (const c of allowedIndices) {
           if (tokensContainPhrase(colTokens[c], phraseTokens)) {
             const w = weights[c] ?? 1.0;
             totalScore += w;

@@ -62,6 +62,8 @@ jobs:
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
       - name: Run flows in order
+        env:
+          MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
         run: |
           maestro --version
           mkdir -p qa/shots qa/logs

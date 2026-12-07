@@ -83,14 +83,15 @@ export function shouldShowRecentlyAdded(opts: {
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 /**
- * The record screen's line about the saved copy's check on this phone. Separate
+ * The record screen's line about the saved copy's check on this device. Separate
  * from the catalog's own "File check" line (the website's check of the file).
- * Null when there is no verified saved copy to talk about; a failed check keeps
- * its own failure message.
+ * Null when the local check failed (a failure message already stands alone);
+ * otherwise states when the saved copy was checked or that it has not been checked yet.
  */
 export function savedCopyCheckLine(record: { download_state: string; verified_at: string | null }): string | null {
-  if (record.download_state !== "verified") return null;
+  if (record.download_state === "failed") return null;
+  if (record.download_state !== "verified") return "Saved copy: not checked on this device yet.";
   const when = record.verified_at ? new Date(record.verified_at) : null;
-  if (!when || Number.isNaN(when.getTime())) return "Saved copy: not checked on this phone yet.";
-  return `Saved copy: matches the file we received (SHA-256). Checked on this phone ${MONTHS[when.getMonth()]} ${when.getDate()}, ${when.getFullYear()}.`;
+  if (!when || Number.isNaN(when.getTime())) return "Saved copy: not checked on this device yet.";
+  return `Saved copy: matches the file we received (SHA-256). Checked on this device ${MONTHS[when.getMonth()]} ${when.getDate()}, ${when.getFullYear()}.`;
 }

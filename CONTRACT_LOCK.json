@@ -4,9 +4,9 @@
     "reading-room-reader/contract/mobile-vectors.json": "fbf7d4c3f4b60b1e2644df567d8dab7aae4576ea42d0690cfc4c36839b725814",
     "scripts/legiskit/export.py": "78fd84f11e40a21e75a32694228bdee22137fe8fe60fff5e24231fff23ca8833",
     "scripts/legiskit/jurisdictions.py": "ce4857363b0094c5cf9b986926a703a60fa198ce3a746cab1cbe594afb872df3",
-    "scripts/roomkit/mobile-parity-matrix.yaml": "bc5192440cb30b370477d69163834b8cc47bc301927daeba9ad1590c330c5148",
+    "scripts/roomkit/mobile-parity-matrix.yaml": "ea173fbd890d46fcaa2481d65dd4664bd650435ff20f7a57e4183c08b8d524a5",
     "scripts/roomkit/mobile_feed.py": "1c6286b64e5c1072e5b5b0a682e8649bf7354bc1a03ab155e02cac7145f0e7da",
-    "scripts/roomkit/sites/packs/glassgovernment/pack.json": "a852e9906d42e6a98d4d767615202b2fdcdfcd748e89aeeb524207627fae158b"
+    "scripts/roomkit/sites/packs/glassgovernment/pack.json": "5c263df0272b2593e3c62a38818e8a810dc6463c49d89ff5caee54ac9fe3aa96"
   },
   "schema_version": 1,
   "site": "glassgovernment",

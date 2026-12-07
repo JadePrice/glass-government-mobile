@@ -1,5 +1,6 @@
 import {
   matchesLibraryQuery,
+  savedCopyCheckLine,
   shouldShowRecentlyAdded,
   summaryPreview,
   thumbnailUri,
@@ -103,5 +104,17 @@ describe("shouldShowRecentlyAdded", () => {
     expect(
       shouldShowRecentlyAdded({ count: 0, offlineFilter: "all", selectedAgency: "ALL", query: "" }),
     ).toBe(false);
+  });
+});
+
+describe("savedCopyCheckLine", () => {
+  it("covers unsaved, downloading, failed, missing date, and verified dates cleanly", () => {
+    expect(savedCopyCheckLine({ download_state: "none", verified_at: null })).toBe("Saved copy: not checked on this device yet.");
+    expect(savedCopyCheckLine({ download_state: "downloading", verified_at: null })).toBe("Saved copy: not checked on this device yet.");
+    expect(savedCopyCheckLine({ download_state: "failed", verified_at: null })).toBeNull();
+    expect(savedCopyCheckLine({ download_state: "verified", verified_at: null })).toBe("Saved copy: not checked on this device yet.");
+    expect(savedCopyCheckLine({ download_state: "verified", verified_at: new Date(2026, 11, 6, 12).toISOString() })).toBe(
+      "Saved copy: matches the file we received (SHA-256). Checked on this device December 6, 2026.",
+    );
   });
 });

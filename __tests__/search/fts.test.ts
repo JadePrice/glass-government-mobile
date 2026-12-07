@@ -16,6 +16,8 @@ import {
   syncReadingRoom,
 } from "../../src/data/roomSync";
 import {
+  buildFtsMatchQuery,
+  buildTightFtsMatchQuery,
   expandCivicQuery,
   maskSensitive,
   searchAll,
@@ -147,5 +149,102 @@ describe("search/fts", () => {
     expect(hits[0].score).toBeGreaterThan(hits[1].score);
     expect(hits[1].key).toBe("federal-benefits-rule-12");
     expect(hits[1].page_n).toBe(2);
+  });
+
+  it("builds tight metadata/NEAR FTS5 queries for multi-word searches and keeps single-word queries unchanged", () => {
+    expect(buildTightFtsMatchQuery("axon body", [])).toBe(
+      '({title summary citation notes agency group_name} : ("axon" AND "body")) OR (body_text : NEAR("axon" "body", 15))',
+    );
+    expect(buildTightFtsMatchQuery("axon", [])).toBe(buildFtsMatchQuery("axon", []));
+  });
+
+  it("splits multi-word record hits into tight (metadata or nearby body) before loose (far apart)", async () => {
+    await db.runAsync(
+      `INSERT INTO records (slug, title, citation, agency, date, summary, notes, verified, archive_url, group_name)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        "axon-tight-meta",
+        "Axon Body Camera Policy",
+        "MPD (2026).",
+        "Madison Police Department",
+        "2026-01-10",
+        "Department body camera policy.",
+        "",
+        "2026-01-11",
+        "https://glassgovernment.org/library/axon-tight-meta/",
+        "Policing",
+      ],
+    );
+    await db.runAsync(
+      `INSERT INTO records_fts (slug, title, summary, citation, notes, agency, group_name, body_text)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        "axon-tight-meta",
+        "Axon Body Camera Policy",
+        "Department body camera policy.",
+        "MPD (2026).",
+        "",
+        "Madison Police Department",
+        "Policing",
+        "",
+      ],
+    );
+
+    // Near hit in body_text (within 15 tokens)
+    await fetchRecordPages(
+      db,
+      "madison-surveillance-report-2026",
+      "/library/madison-surveillance-report-2026/pages.json",
+      async () =>
+        makeResponse({
+          schema_version: 1,
+          slug: "madison-surveillance-report-2026",
+          total: 2,
+          pages: [
+            { n: 1, provenance: "ocr", text: "Overview of annual purchases." },
+            {
+              n: 2,
+              provenance: "ocr",
+              text: "Officers received Axon body worn hardware in April.",
+            },
+          ],
+        }),
+    );
+
+    // Far-apart hit: "axon" on page 1 and "body" 40 words later on page 2
+    const filler = Array.from({ length: 40 }, () => "unrelated").join(" ");
+    await fetchRecordPages(
+      db,
+      "federal-benefits-rule-12",
+      "/library/federal-benefits-rule-12/pages.ef9ec20ad309.json",
+      async () =>
+        makeResponse({
+          schema_version: 1,
+          slug: "federal-benefits-rule-12",
+          total: 2,
+          pages: [
+            { n: 1, provenance: "ocr", text: `Page one mentions axon once. ${filler}` },
+            { n: 2, provenance: "ocr", text: `${filler} Every person in the body agreed.` },
+          ],
+        }),
+    );
+
+    const hits = await searchAll(db, {
+      query: "axon body",
+      scope: "library",
+    });
+
+    const tight = hits.filter((h) => !h.loose);
+    const loose = hits.filter((h) => h.loose);
+    expect(tight.map((h) => h.key)).toEqual([
+      "axon-tight-meta",
+      "madison-surveillance-report-2026",
+    ]);
+    expect(loose.map((h) => h.key)).toEqual(["federal-benefits-rule-12"]);
+    expect(hits.map((h) => h.key)).toEqual([
+      "axon-tight-meta",
+      "madison-surveillance-report-2026",
+      "federal-benefits-rule-12",
+    ]);
   });
 });

@@ -584,13 +584,15 @@ export default function RecordDetailScreen() {
 
   const isDownloaded = record.download_state === "verified";
   const hasOcrText = pages.length > 0;
-  const savedCopyLine = record.file !== null ? savedCopyCheckLine(record) : null;
+  const savedCopyLine =
+    record.file !== null && !record.file.snapshot ? savedCopyCheckLine(record) : null;
   const cleanSummary = tidyRecordSummary(record.summary);
 
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
       <ScrollView contentContainerStyle={styles.content}>
         <ProvenanceHeader
+          slug={record.slug}
           title={record.title}
           agency={record.agency}
           date={record.date}
@@ -658,7 +660,7 @@ export default function RecordDetailScreen() {
           ]}
         >
           <View style={styles.actionRow}>
-            {record.file !== null ? (
+            {record.file !== null && !record.file.snapshot ? (
               !isDownloaded ? (
                 <Pressable
                   accessibilityRole="button"
@@ -944,6 +946,12 @@ export default function RecordDetailScreen() {
                       style={styles.pdfView}
                     />
                   </View>
+                ) : record.file.snapshot ? (
+                  <GapBanner
+                    kind="unavailable"
+                    subject="Archived web page"
+                    reason={`This record is an archived web page${record.file.snapshot.captured ? ` (captured ${record.file.snapshot.captured})` : ""}. The app does not replay web pages; use the browser link above to open it on Glass Government.`}
+                  />
                 ) : viewerSource.kind === "needs-save" ? (
                   <GapBanner
                     kind="unavailable"
