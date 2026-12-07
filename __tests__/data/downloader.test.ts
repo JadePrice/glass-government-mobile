@@ -246,10 +246,10 @@ describe("downloader", () => {
   });
 
   it("prefers download_url, cleans up orphaned files on error, and handles unreadable files during verify", async () => {
-    const flock = await seedRecord(
-      db,
-      catalogGolden.documents[0] as unknown as MobileCatalogDocument,
-    );
+    const flock = await seedRecord(db, {
+      ...(catalogGolden.documents[0] as unknown as MobileCatalogDocument),
+      pages_url: null,
+    });
     let requestedUrl = "";
     const okRes = await downloadAndVerifyRecord(db, flock, {
       downloadFile: async (url, dest) => {

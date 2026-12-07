@@ -71,7 +71,7 @@ describe("ReaderScreen non-OCR total pages and slug reset", () => {
     });
 
     await fireEvent.press(screen.getByRole("button", { name: "Search" }));
-    expect(screen.getByLabelText("Search this document")).toBeTruthy();
+    expect(screen.getByText("This document has no page text to search.")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("button", { name: "Cite this page" }));
     expect(screen.getByTestId("cite-page-line").props.children).toBe("Page 2 of 12");
@@ -80,7 +80,7 @@ describe("ReaderScreen non-OCR total pages and slug reset", () => {
     await screen.findByText("Second Record");
 
     expect(screen.queryByTestId("cite-panel")).toBeNull();
-    expect(screen.queryByLabelText("Search this document")).toBeNull();
+    expect(screen.queryByText("This document has no page text to search.")).toBeNull();
 
     await fireEvent.press(screen.getByRole("button", { name: "Cite this page" }));
     expect(screen.getByTestId("cite-page-line").props.children).toBe("Page 1");
