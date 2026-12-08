@@ -29,7 +29,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Save Offline no longer fails with "FileHasher.sha256File has been rejected" after a preview was loaded (it checked the saved copy before the copy had finished).
 - Wipe all local data now clears the preview cache even if another folder can't be removed.
 - In dark mode the iPhone and iPad status bar (time, battery) uses light ink, so it can be read again.
-- The Glass Government logo in dark mode no longer sits on a lighter box.
+- The Glass Government logo shows the name as real text, so it is readable at every text size and in dark mode (it was a small picture of the name, and sat on a lighter box in dark mode).
 - Record Summary joins the PDF's line wraps inside a paragraph, so sentences no longer break mid-line.
 - On iPhone the back button on Record and Settings says "Back" instead of "(tabs)".
 - The record's file check line no longer repeats its label ("Verified: File check: ...").

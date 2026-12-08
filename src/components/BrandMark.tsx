@@ -9,22 +9,22 @@ export interface BrandMarkProps {
 }
 
 const ASSETS = {
-  lightHorizontal: require("../../assets/brand/logo-horizontal-light.png"),
-  darkHorizontal: require("../../assets/brand/logo-horizontal-dark.png"),
   mark: require("../../assets/brand/icon-any-192.png"),
 } as const;
 
 /**
- * Understated Direction C Glass Government mark/lockup using the canonical
- * brand kit assets (`logo-horizontal-light@2x.png`, `logo-horizontal-dark@2x.png`,
- * and `icon-any-192.png`).
+ * Understated Direction C Glass Government mark/lockup. The horizontal
+ * lockup is the kit's mark (`icon-any-192.png`) beside the name set as live
+ * text, not the kit's PNG lockup: at app sizes the PNG's wordmark came out
+ * around 6 pt and ignored the app text size. Live text stays readable,
+ * follows the theme colors and scales with Settings > Text size.
  */
 export function BrandMark({
   variant = "horizontal",
   height = 24,
   decorative = true,
 }: BrandMarkProps) {
-  const { isDark, colors, fontFamilies } = useTheme();
+  const { colors, fontFamilies, textScale } = useTheme();
   const safeHeight = Math.max(20, Math.min(36, Math.round(height)));
 
   if (variant === "mark") {
@@ -40,30 +40,41 @@ export function BrandMark({
     );
   }
 
-  // Horizontal lockup asset aspect ratio is roughly 4.9:1 (`196x40` scaled)
-  const width = Math.round(safeHeight * 4.9);
-  const source = isDark ? ASSETS.darkHorizontal : ASSETS.lightHorizontal;
-
+  const wordSize = Math.round(17 * textScale);
   return (
     <View
       accessible={!decorative}
       accessibilityRole={decorative ? undefined : "image"}
       accessibilityLabel={decorative ? undefined : "Glass Government"}
+      importantForAccessibility={decorative ? "no-hide-descendants" : "yes"}
+      accessibilityElementsHidden={decorative}
       style={styles.wrap}
     >
       <Image
-        source={source}
+        source={ASSETS.mark}
         accessibilityIgnoresInvertColors
         accessible={false}
         resizeMode="contain"
-        style={{ width, height: safeHeight }}
+        style={{ width: safeHeight, height: safeHeight, borderRadius: 4 }}
       />
-      {/* Accessible fallback text kept visually minimal if image fails to decode in tests */}
-      {false ? (
-        <Text style={{ color: colors.ink, fontFamily: fontFamilies.display }}>
-          Glass Government
-        </Text>
-      ) : null}
+      <Text
+        accessible={false}
+        style={[
+          styles.word,
+          { color: colors.ink, fontFamily: fontFamilies.display, fontSize: wordSize },
+        ]}
+      >
+        <Text
+          style={
+            fontFamilies.display === "AtkinsonHyperlegible-Regular"
+              ? { fontFamily: "AtkinsonHyperlegible-Bold" }
+              : styles.glass
+          }
+        >
+          Glass
+        </Text>{" "}
+        Government
+      </Text>
     </View>
   );
 }
@@ -71,6 +82,16 @@ export function BrandMark({
 const styles = StyleSheet.create({
   wrap: {
     alignSelf: "flex-start",
-    justifyContent: "center",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 1,
+  },
+  word: {
+    flexShrink: 1,
+    fontWeight: "400",
+  },
+  glass: {
+    fontWeight: "700",
   },
 });
