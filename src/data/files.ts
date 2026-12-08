@@ -187,7 +187,9 @@ export const defaultFileStore: FileStore = {
     await recordsDirectory();
     const dest = new File(destUri);
     if (dest.exists) dest.delete();
-    new File(srcUri).copy(dest);
+    // copy() is asynchronous on the native side (SDK 58); without the await
+    // the caller hashes the destination before the copy has written it.
+    await new File(srcUri).copy(dest);
     return dest.uri;
   },
 
@@ -254,14 +256,28 @@ export const defaultFileStore: FileStore = {
   },
 
   async removeAll() {
+    let mod: FsModule;
     try {
-      const { Directory, File, Paths } = await fs();
-      const dir = new Directory(Paths.document, RECORDS_DIR_NAME);
+      mod = await fs();
+    } catch {
+      return; // Outside the Expo runtime (tests).
+    }
+    const { Directory, File, Paths } = mod;
+    // Each step stands alone: one failure must not leave the others behind.
+    const step = (what: string, fn: () => void | Promise<void>) =>
+      Promise.resolve()
+        .then(fn)
+        .catch((err: unknown) => {
+          if (typeof __DEV__ !== "undefined" && __DEV__) console.warn(`Wipe: could not clear ${what}`, err);
+        });
+    const dropDir = (base: InstanceType<FsModule["Directory"]>, name: string) => () => {
+      const dir = new Directory(base, name);
       if (dir.exists) dir.delete();
-      const preview = new Directory(Paths.cache, PREVIEW_DIR_NAME);
-      if (preview.exists) preview.delete();
-      const exportsDir = new Directory(Paths.cache, EXPORTS_DIR_NAME);
-      if (exportsDir.exists) exportsDir.delete();
+    };
+    await step(RECORDS_DIR_NAME, dropDir(Paths.document, RECORDS_DIR_NAME));
+    await step(PREVIEW_DIR_NAME, dropDir(Paths.cache, PREVIEW_DIR_NAME));
+    await step(EXPORTS_DIR_NAME, dropDir(Paths.cache, EXPORTS_DIR_NAME));
+    await step("viewer cache", async () => {
       const cache = Paths.cache;
       const cacheUri = cache.uri.endsWith("/") ? cache.uri : `${cache.uri}/`;
       await clearViewerCache({
@@ -277,9 +293,7 @@ export const defaultFileStore: FileStore = {
           if (f.exists) f.delete();
         },
       });
-    } catch {
-      // Outside the Expo runtime (tests).
-    }
+    });
   },
 };
 
