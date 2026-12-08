@@ -52,6 +52,28 @@ The AVD is a Pixel 7 screen (1080 x 2400), Android 15 (API 35, Google APIs, x86_
 
 Logs and pid files live in `$GG_EMU_STATE` (default `~/.cache/gg-emulator`): `emulator.log`, `metro.log`.
 
+## The emulators on mint
+
+All live in `$ANDROID_HOME/avd` on the SSD (`ANDROID_AVD_HOME`). Pick one with `GG_AVD`.
+
+| AVD | Shape | Image | Used for |
+|---|---|---|---|
+| `gg-pixel` (default) | Pixel 7, 1080 x 2400 | Google APIs | Runner passes |
+| `gg-tablet` | 2560 x 1600 tablet | Google APIs | Runner passes, portrait and landscape |
+| `gg-fold` | 7.6" foldable, 1768 x 2208 open, fold region defined | Google APIs | Foldable layout checks |
+| `gg-small` | Small phone, 720 x 1280 at 320 dpi (360 x 640 dp) | Google APIs | Worst case for 48-point targets and large text |
+| `gg-play` | Pixel 7, hardware keyboard on | **Google Play** (Play Store, Play Services) | Hands-on testing by a person; installing apps from the Play Store |
+
+The test AVDs boot their saved `default_boot` snapshot every time, so each run starts the same way. To use one by hand, show it in a window on mint's desktop and keep what you change:
+
+```bash
+GG_AVD=gg-play GG_WINDOW=1 GG_KEEP_STATE=1 tools/android-emulator.sh up
+```
+
+Then open mint's desktop over RustDesk; the window is titled "Android Emulator - gg-play:5554". Click inside it before typing. `up` also starts Metro and launches the app, and stops with "app not installed" on an AVD without it; the emulator keeps running. Stop it with `GG_AVD=gg-play tools/android-emulator.sh down`. Only one emulator runs at a time, and the runner refuses to start while mint is busy, so stop a hand-run emulator before a runner pass.
+
+`gg-play` cannot stand in for a physical phone where Google requires one (Play Console device verification asks for a non-rooted physical device).
+
 ## Testing as an agent
 
 Drive the app by **accessibility labels**, not screen coordinates. Every button in the app has one (see `accessibilityLabel` in the code), so `labels` shows what you can press and `tap` presses it. If an expected label is missing, that is often a real accessibility bug: report it.

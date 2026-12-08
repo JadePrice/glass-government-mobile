@@ -26,6 +26,10 @@
 #   GG_AVD             AVD name (default: gg-pixel)
 #   GG_AVD_IMAGE       system image (default: system-images;android-35;google_apis;x86_64)
 #   GG_EMU_STATE       logs and pid files (default: $HOME/.cache/gg-emulator)
+#   GG_WINDOW=1        show the emulator in a window on the host's desktop (DISPLAY, default :0)
+#                      for hands-on testing over remote desktop; the default is headless
+#   GG_KEEP_STATE=1    save the emulator's state on exit (sign-ins, settings); the default
+#                      always boots the saved default_boot snapshot, for repeatable test runs
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -55,8 +59,14 @@ booted() { [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" 
 start_emulator() {
   if ! running emulator; then
     [ -r /dev/kvm ] && [ -w /dev/kvm ] || echo "warning: no read/write access to /dev/kvm; the emulator will be very slow or refuse to start" >&2
-    setsid nohup emulator -avd "$AVD" -no-window -no-audio -no-boot-anim \
-      -gpu swiftshader_indirect -no-snapshot-save >"$STATE/emulator.log" 2>&1 &
+    local opts=(-avd "$AVD" -no-audio -no-boot-anim -gpu swiftshader_indirect)
+    if [ "${GG_WINDOW:-0}" = 1 ]; then
+      export DISPLAY="${DISPLAY:-:0}" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+    else
+      opts+=(-no-window)
+    fi
+    [ "${GG_KEEP_STATE:-0}" = 1 ] || opts+=(-no-snapshot-save)
+    setsid nohup emulator "${opts[@]}" >"$STATE/emulator.log" 2>&1 &
     echo $! >"$STATE/emulator.pid"
   fi
   adb wait-for-device
