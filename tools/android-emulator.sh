@@ -144,6 +144,33 @@ tap() {
   adb shell input tap $xy
 }
 
+# Vertical swipe through the middle of the screen as it is now (rotation
+# included), so it lands on phones and tablets alike: down = see lower content.
+swipe() {
+  local wh w h x top bottom
+  wh="$(adb shell dumpsys window displays 2>/dev/null | grep -o 'cur=[0-9]*x[0-9]*' | head -1 | cut -d= -f2)"
+  w="${wh%x*}"; h="${wh#*x}"
+  if [ -z "$wh" ] || [ -z "$w" ] || [ -z "$h" ]; then w=1080; h=2400; fi
+  x=$((w / 2)); top=$((h * 30 / 100)); bottom=$((h * 75 / 100))
+  if [ "${1:-down}" = up ]; then
+    adb shell input swipe "$x" "$top" "$x" "$bottom" "${2:-300}"
+  else
+    adb shell input swipe "$x" "$bottom" "$x" "$top" "${2:-300}"
+  fi
+}
+
+# tap, scrolling down first (up to 6 times) when the label is below the fold.
+tap_scroll() {
+  local i
+  for i in 0 1 2 3 4 5 6; do
+    nodes | awk -F'\t' -v w="$1" '$2 == w || $3 == w { f = 1 } END { exit !f }' && { tap "$1"; return; }
+    swipe down
+    sleep 1
+  done
+  echo "not on screen: $1" >&2
+  return 1
+}
+
 case "${1:-status}" in
   setup)
     : "${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
@@ -188,8 +215,8 @@ case "${1:-status}" in
     adb shell input text "$(printf '%s' "${2:?usage: type \"<text>\"}" | sed 's/ /%s/g')" ;;
   scroll)
     case "${2:-down}" in
-      down) adb shell input swipe 540 1800 540 600 300 ;;
-      up) adb shell input swipe 540 600 540 1800 300 ;;
+      down) swipe down ;;
+      up) swipe up ;;
       *) echo "usage: scroll down|up" >&2; exit 2 ;;
     esac ;;
   adb)
@@ -198,17 +225,17 @@ case "${1:-status}" in
     dismiss_anr
     tap "Settings" || true
     sleep 3
-    tap "Run the self-test"   # Settings: opens the screen
+    tap_scroll "Run the self-test"   # Settings: opens the screen (below the fold at large text)
     sleep 3
     tap "Run the self-test"   # Self-test screen: runs it
     i=0
     until nodes | grep -q "passed, .* to check, .* failed"; do
       i=$((i + 1)); [ "$i" -gt 60 ] && { echo "self-test did not finish in 2 minutes" >&2; exit 1; }
-      adb shell input swipe 540 1800 540 600 200
+      swipe down 200
       sleep 2
     done
     # Results are announced as "<check>: Pass|Check|Fail. <detail>"; scroll to collect all.
-    { nodes; adb shell input swipe 540 600 540 2000 200; sleep 1; nodes; } \
+    { nodes; swipe up 200; sleep 1; nodes; } \
       | cut -f2,3 | tr '\t' '\n' | grep -E ': (Pass|Check|Fail)\. |passed, .* failed' | awk '!seen[$0]++' ;;
   logs)
     adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime: FATAL|E AndroidRuntime" | tail -40 ;;
