@@ -19,7 +19,8 @@
         "UIBackgroundModes": [
           "audio"
         ],
-        "NSCalendarsUsageDescription": "Add local public meetings to your calendar with official links."
+        "NSCalendarsUsageDescription": "Add local public meetings to your calendar with official links.",
+        "UIViewControllerBasedStatusBarAppearance": true
       }
     },
     "android": {

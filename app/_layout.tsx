@@ -92,6 +92,9 @@ function RootNavigator() {
             fontWeight: "700",
           },
           contentStyle: { backgroundColor: colors["page-bg"] },
+          // iOS: the native stack owns the status bar (view-controller based),
+          // so the app theme, not the system appearance, picks its ink.
+          statusBarStyle: isDark ? "light" : "dark",
           headerShadowVisible: false,
           animation: reduceMotion ? "none" : "default",
         }}
