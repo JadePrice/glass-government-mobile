@@ -127,6 +127,13 @@ CREATE TABLE IF NOT EXISTS starred_bodies (
   PRIMARY KEY (jurisdiction, body_name)
 );
 
+CREATE TABLE IF NOT EXISTS power_maps (
+  slug TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  body_json TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS favorite_records (
   slug TEXT PRIMARY KEY,
   created_at TEXT NOT NULL
