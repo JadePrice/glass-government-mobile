@@ -6,6 +6,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+- Power Maps: Library shows the power maps published on glassgovernment.org. Each map lists its parties and connections; tap a connection to read the quoted records behind it and open a cited record in the app. A map the site takes down leaves the app at the next sync.
+
 ### Added
 - Favorites: tap Favorite on a record to keep it. Library has a Favorites filter next to All and Downloaded, favorited rows show a star, and Dossiers lists your favorites with Open and Remove. Favorites stay on this device; Wipe all local data clears them.
 - Library opens on a hub: search, Recently Added, and Collections with record counts. Tap a collection, search, or choose a filter to see the records; "Browse all records" lists everything.
