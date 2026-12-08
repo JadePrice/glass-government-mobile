@@ -3,6 +3,10 @@ name: "05 Self-test"
 ---
 - runFlow: _wait-library.yaml
 - tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Run the self-test"
+    direction: DOWN
+    timeout: 30000
 - tapOn: "Run the self-test"
 - tapOn: "Run the self-test"
 - extendedWaitUntil:

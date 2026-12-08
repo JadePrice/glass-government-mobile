@@ -3,6 +3,8 @@
 appId: org.glassgovernment.mobile
 ---
 - launchApp
+# Recently Added sits above the fold at any text size; the collection list
+# can fall below it at the 115% default, so it is not the ready signal.
 - extendedWaitUntil:
-    visible: "Open collection .*"
+    visible: "Open recently added record .*|Open collection .*"
     timeout: 180000

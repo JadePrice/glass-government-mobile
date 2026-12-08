@@ -16,8 +16,9 @@ appId: org.glassgovernment.mobile
 - tapOn:
     text: "Save document offline|Save Offline.*"
     optional: true
-- extendedWaitUntil:
-    visible: "Remove offline.*"
+- scrollUntilVisible:
+    element: "Remove offline.*"
+    direction: DOWN
     timeout: 120000
 - scrollUntilVisible:
     element: "Open the full-screen reader"
