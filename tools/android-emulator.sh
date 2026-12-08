@@ -6,7 +6,7 @@
 #   tools/android-emulator.sh up               boot emulator + Metro, launch the app
 #   tools/android-emulator.sh down             stop both
 #   tools/android-emulator.sh status           devices, processes, Metro
-#   tools/android-emulator.sh install <apk>    install a debug APK (CI artifact)
+#   tools/android-emulator.sh install <apk>    install a debug APK (CI artifact) and keep it in the boot snapshot
 #   tools/android-emulator.sh restart-metro    pick up new commits (Metro does not watch files here)
 #   tools/android-emulator.sh shot [file.png]  screenshot
 #   tools/android-emulator.sh labels           list on-screen text and accessibility labels
@@ -26,6 +26,12 @@
 #   GG_AVD             AVD name (default: gg-pixel)
 #   GG_AVD_IMAGE       system image (default: system-images;android-35;google_apis;x86_64)
 #   GG_EMU_STATE       logs and pid files (default: $HOME/.cache/gg-emulator)
+#   GG_WINDOW=1        show the emulator in a window on the host's desktop (DISPLAY, default :0)
+#                      for hands-on testing over remote desktop; the default is headless
+#   GG_GPU             emulator -gpu mode (default: host whenever the host has a desktop on
+#                      DISPLAY, headless runs included; swiftshader_indirect without one)
+#   GG_KEEP_STATE=1    save the emulator's state on exit (sign-ins, settings); the default
+#                      always boots the saved default_boot snapshot, for repeatable test runs
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -55,8 +61,23 @@ booted() { [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" 
 start_emulator() {
   if ! running emulator; then
     [ -r /dev/kvm ] && [ -w /dev/kvm ] || echo "warning: no read/write access to /dev/kvm; the emulator will be very slow or refuse to start" >&2
-    setsid nohup emulator -avd "$AVD" -no-window -no-audio -no-boot-anim \
-      -gpu swiftshader_indirect -no-snapshot-save >"$STATE/emulator.log" 2>&1 &
+    local opts=(-avd "$AVD" -no-audio -no-boot-anim)
+    # The host GPU is much faster than software rendering, headless too. On
+    # mint (Intel Iris Plus 655) a headless run with -gpu host dumped the
+    # accessibility tree 40% faster and drew a third as many janky frames.
+    # It needs the desktop's X server; without one, fall back to software.
+    local gpu=swiftshader_indirect
+    if [ -S "/tmp/.X11-unix/X0" ]; then
+      export DISPLAY="${DISPLAY:-:0}" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+      gpu=host
+    fi
+    if [ "${GG_WINDOW:-0}" = 1 ]; then
+      opts+=(-gpu "${GG_GPU:-$gpu}")
+    else
+      opts+=(-no-window -gpu "${GG_GPU:-$gpu}")
+    fi
+    [ "${GG_KEEP_STATE:-0}" = 1 ] || opts+=(-no-snapshot-save)
+    setsid nohup emulator "${opts[@]}" >"$STATE/emulator.log" 2>&1 &
     echo $! >"$STATE/emulator.pid"
   fi
   adb wait-for-device
@@ -194,7 +215,14 @@ case "${1:-status}" in
     running emulator && echo "emulator: running" || echo "emulator: stopped"
     running metro && echo "metro: $(curl -s "localhost:$PORT/status" || echo starting)" || echo "metro: stopped" ;;
   install)
-    adb install -r "${2:?usage: install <apk>}" ;;
+    # The emulator boots from the default_boot snapshot and runs with
+    # -no-snapshot-save, so an install is lost at the next boot unless the
+    # snapshot is saved again here.
+    apk="${2:?usage: install <apk>}"
+    start_emulator
+    adb install -r "$apk"
+    adb emu avd snapshot save default_boot >/dev/null
+    echo "installed and saved to the default_boot snapshot: $(adb shell dumpsys package "$APP_ID" | grep -m1 versionName | tr -d ' \r')" ;;
   restart-metro)
     stop metro; start_metro
     adb shell am force-stop "$APP_ID"; launch

@@ -293,6 +293,19 @@ describe("GapBanner", () => {
     expect(emptyText).toContain("Zero sponsors listed on this ordinance.");
     expect(emptyText).not.toContain("Unavailable");
   });
+
+  it("renders None listed as one quiet sentence, with no badge", async () => {
+    let tree!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      tree = TestRenderer.create(
+        <ThemeProvider>
+          <GapBanner kind="none_listed" subject="Favorites" reason="No favorites yet." />
+        </ThemeProvider>,
+      );
+    });
+    expect(tree.root.findAllByType(Text)).toHaveLength(1);
+    expect(collectText(tree.root)).toBe("Favorites: None listed. No favorites yet.");
+  });
 });
 
 describe("ZipFinderModal", () => {
@@ -385,6 +398,37 @@ describe("ProvenanceHeader", () => {
     ext: "pdf",
     mime: "application/pdf",
   };
+
+  it("splits into a top part (title, facts) and a details part (source, file check, cite)", async () => {
+    const render = async (part: "top" | "details") => {
+      let r!: TestRenderer.ReactTestRenderer;
+      await act(async () => {
+        r = TestRenderer.create(
+          <ThemeProvider initialMode="light">
+            <ProvenanceHeader
+              part={part}
+              title="ALPR Contract"
+              agency="Madison Police Department"
+              citation="MPD ALPR Contract (2026)."
+              archiveUrl="https://glassgovernment.org/library/alpr-contract/"
+              file={fileSpec}
+            />
+          </ThemeProvider>,
+        );
+      });
+      return collectText(r.root);
+    };
+    const top = await render("top");
+    expect(top).toContain("ALPR Contract");
+    expect(top).toContain("Agency: Madison Police Department");
+    expect(top).not.toContain("Official source");
+    expect(top).not.toContain("Cite");
+    const details = await render("details");
+    expect(details).not.toContain("Agency: Madison Police Department");
+    expect(details).toContain("Official source");
+    expect(details).toContain("File check, SHA-256:");
+    expect(details).toContain("Cite");
+  });
 
   it("shows derivative view_sha256 badge and reveals both 64-char hashes on tap", async () => {
     let renderer!: TestRenderer.ReactTestRenderer;

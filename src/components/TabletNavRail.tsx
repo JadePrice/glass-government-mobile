@@ -45,8 +45,9 @@ export const TAB_NAV_ITEMS: readonly TabNavItem[] = [
     key: "dossiers",
     screenName: "dossiers/index",
     route: "/dossiers",
-    title: "Dossiers",
-    accessibilityLabel: "Dossiers tab",
+    // Holds dossiers, Favorites, starred bodies and offline files (owner, 2026-12-08).
+    title: "Saved",
+    accessibilityLabel: "Saved tab",
     icon: "folder-outline",
   },
 ] as const;

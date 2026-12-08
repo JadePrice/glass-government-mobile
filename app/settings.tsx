@@ -4,6 +4,7 @@ import { appVersionLabel } from "../src/appInfo";
 import { BrandMark } from "../src/components/BrandMark";
 import { FeedsAndExportsSheet } from "../src/components/FeedsAndExportsSheet";
 import { WebsiteLink } from "../src/components/WebsiteLink";
+import { WipeLocalDataSection } from "../src/components/WipeLocalDataSection";
 import { getAppDb } from "../src/data/db";
 import { openRoute } from "../src/reader/nav";
 import {
@@ -325,6 +326,8 @@ export default function SettingsScreen() {
           {`Version ${appVersionLabel() ?? "unknown"}`}
         </Text>
       </View>
+
+      <WipeLocalDataSection />
 
       <FeedsAndExportsSheet visible={feedsOpen} onClose={() => setFeedsOpen(false)} />
     </ScrollView>

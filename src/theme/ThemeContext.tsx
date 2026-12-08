@@ -80,7 +80,8 @@ export interface ThemeContextValue {
   activeButtonStyle: ActiveButtonStyle;
 }
 
-export const TOUCH_TARGET_MIN = 44;
+// 48: Android's minimum (48 dp), used on both platforms (owner, 2026-12-08).
+export const TOUCH_TARGET_MIN = 48;
 
 export const minTouchTargetStyle = {
   minHeight: TOUCH_TARGET_MIN,

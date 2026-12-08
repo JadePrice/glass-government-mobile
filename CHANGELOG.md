@@ -6,7 +6,23 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Added
 - Power Maps: Library shows the power maps published on glassgovernment.org. Each map lists its parties and connections; tap a connection to read the quoted records behind it and open a cited record in the app. A map the site takes down leaves the app at the next sync.
+
+### Changed
+- The Dossiers tab is now called Saved. It holds dossiers, Favorites, starred bodies and offline files.
+- Wipe all local data moved from the Saved tab to the bottom of Settings, with the same confirmation.
+- Every button and filter is at least 48 points tall and wide (was 44), the Android minimum, on both platforms.
+- Library: Feeds / Export and Sync catalog are in a Menu button at the top. Pull down still syncs. The agency filter shows only after you search, pick a filter or open a collection.
+- Library: a record that lists several agencies now gives each one its own filter chip, and long agency names stay on one line.
+- Library on iPad and other wide screens: the logo shows once, in the side rail, and section headings are a little larger.
+- Record: Read, Save Offline and Favorite come right after the title and summary. Official source, Share, the file check (SHA-256) and Cite follow them.
+- Record: the summary shows three lines with More and Less.
+- Official source and Open archived page are plain buttons, no underline.
+- Empty sections ("None listed") are one plain sentence instead of a badge, a heading and a sentence.
+- Self-test: a feed the site has not published yet shows as a Note, not as something to check.
+
+## [0.2.0] - 2026-12-07
 
 ### Added
 - Favorites: tap Favorite on a record to keep it. Library has a Favorites filter next to All and Downloaded, favorited rows show a star, and Dossiers lists your favorites with Open and Remove. Favorites stay on this device; Wipe all local data clears them.
