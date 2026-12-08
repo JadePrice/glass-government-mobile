@@ -27,6 +27,8 @@ tools/android-emulator.sh setup        # emulator, platform-tools, Android 15 im
 tools/android-emulator.sh install path/to/app-debug.apk
 ```
 
+`install` boots the emulator if it is down, installs, and saves the `default_boot` snapshot. The emulator always starts from that snapshot and never saves on exit (`-no-snapshot-save`), so an APK installed any other way (`adb install` by hand) is gone at the next boot.
+
 The AVD is a Pixel 7 screen (1080 x 2400), Android 15 (API 35, Google APIs, x86_64), 3 GB of memory. Override with `GG_AVD` and `GG_AVD_IMAGE` if needed.
 
 ## Everyday commands

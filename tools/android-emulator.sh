@@ -6,7 +6,7 @@
 #   tools/android-emulator.sh up               boot emulator + Metro, launch the app
 #   tools/android-emulator.sh down             stop both
 #   tools/android-emulator.sh status           devices, processes, Metro
-#   tools/android-emulator.sh install <apk>    install a debug APK (CI artifact)
+#   tools/android-emulator.sh install <apk>    install a debug APK (CI artifact) and keep it in the boot snapshot
 #   tools/android-emulator.sh restart-metro    pick up new commits (Metro does not watch files here)
 #   tools/android-emulator.sh shot [file.png]  screenshot
 #   tools/android-emulator.sh labels           list on-screen text and accessibility labels
@@ -194,7 +194,14 @@ case "${1:-status}" in
     running emulator && echo "emulator: running" || echo "emulator: stopped"
     running metro && echo "metro: $(curl -s "localhost:$PORT/status" || echo starting)" || echo "metro: stopped" ;;
   install)
-    adb install -r "${2:?usage: install <apk>}" ;;
+    # The emulator boots from the default_boot snapshot and runs with
+    # -no-snapshot-save, so an install is lost at the next boot unless the
+    # snapshot is saved again here.
+    apk="${2:?usage: install <apk>}"
+    start_emulator
+    adb install -r "$apk"
+    adb emu avd snapshot save default_boot >/dev/null
+    echo "installed and saved to the default_boot snapshot: $(adb shell dumpsys package "$APP_ID" | grep -m1 versionName | tr -d ' \r')" ;;
   restart-metro)
     stop metro; start_metro
     adb shell am force-stop "$APP_ID"; launch
