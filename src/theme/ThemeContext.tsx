@@ -15,9 +15,12 @@ export type DefaultRecordViewPref = "document" | "text";
  */
 export const TEXT_SCALE_STEPS = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2] as const;
 
+/** Text size until someone picks one in Settings (owner request 2026-12-07: a bit bigger). */
+export const DEFAULT_TEXT_SCALE = 1.15;
+
 export function clampTextScale(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n)) return 1;
+  if (!Number.isFinite(n)) return DEFAULT_TEXT_SCALE;
   let best: number = TEXT_SCALE_STEPS[0];
   for (const s of TEXT_SCALE_STEPS) if (Math.abs(s - n) < Math.abs(best - n)) best = s;
   return best;
@@ -92,7 +95,9 @@ function parsePx(raw: string, fallback: number): number {
 export function getPlatformFontFamilies(): FontFamilies {
   // Use reliable platform families as clean fallbacks until bundled TTF assets finish loading.
   return {
-    body: Platform.select({ ios: "Georgia", android: "serif", default: "serif" }) ?? "serif",
+    body:
+      Platform.select({ ios: "System", android: "sans-serif", default: "sans-serif" }) ??
+      "sans-serif",
     display:
       Platform.select({ ios: "System", android: "sans-serif", default: "sans-serif" }) ??
       "sans-serif",
@@ -103,7 +108,10 @@ export function getPlatformFontFamilies(): FontFamilies {
 
 export function getBundledFontFamilies(): FontFamilies {
   return {
-    body: "Spectral-Regular",
+    // Body text is Atkinson Hyperlegible too (owner request 2026-12-07):
+    // it was designed for legibility, which matters more here than an
+    // editorial serif.
+    body: "AtkinsonHyperlegible-Regular",
     display: "AtkinsonHyperlegible-Regular",
     mono: "AtkinsonHyperlegibleMono-Regular",
   };
@@ -145,7 +153,7 @@ const DEFAULT_CONTEXT: ThemeContextValue = {
   resolvedScheme: "light",
   isDark: false,
   setMode: () => {},
-  textScale: 1,
+  textScale: DEFAULT_TEXT_SCALE,
   setTextScale: () => {},
   layoutMode: "auto",
   setLayoutMode: () => {},
@@ -185,7 +193,7 @@ export function ThemeProvider({
 }: ThemeProviderProps) {
   const systemScheme = useColorScheme();
   const [mode, setModeState] = useState<ThemeMode>(initialMode);
-  const [textScale, setTextScaleState] = useState<number>(1);
+  const [textScale, setTextScaleState] = useState<number>(DEFAULT_TEXT_SCALE);
   const [layoutMode, setLayoutModeState] = useState<LayoutModePref>("auto");
   const [coverSize, setCoverSizeState] = useState<CoverSizePref>("standard");
   const [defaultRecordView, setDefaultRecordViewState] = useState<DefaultRecordViewPref>("document");

@@ -1,7 +1,7 @@
 import type { JurisdictionSlug } from "../types/contracts";
 import type { SqliteAdapter } from "./db";
 import {
-  clampTextScale,
+  clampTextScale, DEFAULT_TEXT_SCALE,
   type CoverSizePref,
   type DefaultRecordViewPref,
   type LayoutModePref,
@@ -27,7 +27,7 @@ const RECORD_VIEWS: readonly DefaultRecordViewPref[] = ["document", "text"];
 
 export const DEFAULT_PREFS: Required<ThemePrefs> = {
   mode: "system",
-  textScale: 1,
+  textScale: DEFAULT_TEXT_SCALE,
   layoutMode: "auto",
   coverSize: "standard",
   defaultRecordView: "document",

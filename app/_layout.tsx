@@ -22,12 +22,6 @@ async function loadBundledFontsAsync(): Promise<boolean> {
       "AtkinsonHyperlegible-Italic": require("../assets/fonts/AtkinsonHyperlegible-Italic.ttf"),
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       "AtkinsonHyperlegibleMono-Regular": require("../assets/fonts/AtkinsonHyperlegibleMono-Regular.ttf"),
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      "Spectral-Regular": require("../assets/fonts/Spectral-Regular.ttf"),
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      "Spectral-SemiBold": require("../assets/fonts/Spectral-SemiBold.ttf"),
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      "Spectral-Italic": require("../assets/fonts/Spectral-Italic.ttf"),
     });
     return true;
   } catch {

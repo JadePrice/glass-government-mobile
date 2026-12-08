@@ -10,7 +10,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Favorites: tap Favorite on a record to keep it. Library has a Favorites filter next to All and Downloaded, favorited rows show a star, and Dossiers lists your favorites with Open and Remove. Favorites stay on this device; Wipe all local data clears them.
 - Library opens on a hub: search, Recently Added, and Collections with record counts. Tap a collection, search, or choose a filter to see the records; "Browse all records" lists everything.
 - A small Glass Government logo on the Library hub and in Settings, and a link to the full website.
-- The app uses the website's typefaces (Spectral and Atkinson Hyperlegible).
+- All text uses Atkinson Hyperlegible, a typeface designed to be easy to read. Record counts, page numbers and file sizes use it too instead of the narrow code font (hashes and links still use the code font).
 - Meetings refreshes when you come back to the tab, and lists more Legistar jurisdictions, with Madison and Dane County first.
 - Meetings calendar view, and exports: add a meeting to your calendar (.ics), or export meetings and records as CSV, JSON or Markdown from Feeds / Export.
 - Records open faster: small files load a checked preview before you save them. Save Offline reuses that preview instead of downloading again.
@@ -22,6 +22,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Record headers include a Share button for the canonical Glass Government link and an "Open in browser" handoff for archived web page snapshots.
 
 ### Changed
+- Text starts a step bigger (115%) on a new install. If you already picked a size in Settings, it stays.
 - Removed the duplicate Appearance switcher from Dossiers (theme settings remain in Settings under the header gear).
 - Aligned the Record offline delete button label (`Remove offline copy`) and singular `1 file` wording across Dossiers and Self-test.
 

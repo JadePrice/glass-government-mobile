@@ -946,7 +946,7 @@ export default function DossiersScreen() {
                   <Text
                     style={[
                       styles.starredJur,
-                      { color: colors["ink-soft"], fontFamily: fontFamilies.mono },
+                      { color: colors["ink-soft"], fontFamily: fontFamilies.display },
                     ]}
                   >
                     {formatBytes(rec.file?.bytes ?? 0)} • SHA-256 verified

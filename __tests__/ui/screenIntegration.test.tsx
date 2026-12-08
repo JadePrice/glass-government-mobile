@@ -175,7 +175,7 @@ describe("Native routing & screen integration regressions", () => {
     expect(fallbackFonts).toEqual(getPlatformFontFamilies());
     expect(bundledFonts).toEqual(getBundledFontFamilies());
     expect(bundledFonts).toEqual({
-      body: "Spectral-Regular",
+      body: "AtkinsonHyperlegible-Regular",
       display: "AtkinsonHyperlegible-Regular",
       mono: "AtkinsonHyperlegibleMono-Regular",
     });

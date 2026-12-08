@@ -1056,7 +1056,7 @@ export default function RecordDetailScreen() {
                 <Text
                   style={[
                     styles.pageBanner,
-                    { color: colors["ink-soft"], fontFamily: fontFamilies.mono },
+                    { color: colors["ink-soft"], fontFamily: fontFamilies.display },
                   ]}
                 >
                   Page {currentPage}
@@ -1330,7 +1330,7 @@ export default function RecordDetailScreen() {
                     <Text
                       style={[
                         styles.pageBanner,
-                        { color: colors["ink-soft"], fontFamily: fontFamilies.mono },
+                        { color: colors["ink-soft"], fontFamily: fontFamilies.display },
                       ]}
                     >
                       Page {currentPage} of {pages.length}

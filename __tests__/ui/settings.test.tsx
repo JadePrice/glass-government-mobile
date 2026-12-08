@@ -29,7 +29,7 @@ describe("display preferences", () => {
     const db = fakeDb();
     expect(await loadPrefs(db as never)).toEqual({
       mode: "system",
-      textScale: 1,
+      textScale: 1.15,
       layoutMode: "auto",
       coverSize: "standard",
       defaultRecordView: "document",
@@ -69,7 +69,7 @@ describe("display preferences", () => {
 
   it("snaps a stored scale to the nearest step", () => {
     expect(clampTextScale(1.2)).toBe(1.15);
-    expect(clampTextScale("abc")).toBe(1);
+    expect(clampTextScale("abc")).toBe(1.15);
   });
 
   it("scales font size and line height only", () => {
@@ -91,17 +91,17 @@ describe("SettingsScreen", () => {
     expect(screen.getByRole("link", { name: "Visit glassgovernment.org" })).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: "Dark" }));
     expect(screen.getByRole("radio", { name: "Dark" }).props.accessibilityState).toMatchObject({ selected: true });
-    await fireEvent.press(screen.getByRole("button", { name: "Larger text, now 100 percent" }));
-    expect(screen.getByText("115%")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Larger text, now 115 percent" }));
+    expect(screen.getByText("130%")).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: "Single column" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Large" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Text" }));
     expect(saved).toEqual([
-      { mode: "dark", textScale: 1, layoutMode: "auto", coverSize: "standard", defaultRecordView: "document" },
       { mode: "dark", textScale: 1.15, layoutMode: "auto", coverSize: "standard", defaultRecordView: "document" },
-      { mode: "dark", textScale: 1.15, layoutMode: "single", coverSize: "standard", defaultRecordView: "document" },
-      { mode: "dark", textScale: 1.15, layoutMode: "single", coverSize: "large", defaultRecordView: "document" },
-      { mode: "dark", textScale: 1.15, layoutMode: "single", coverSize: "large", defaultRecordView: "text" },
+      { mode: "dark", textScale: 1.3, layoutMode: "auto", coverSize: "standard", defaultRecordView: "document" },
+      { mode: "dark", textScale: 1.3, layoutMode: "single", coverSize: "standard", defaultRecordView: "document" },
+      { mode: "dark", textScale: 1.3, layoutMode: "single", coverSize: "large", defaultRecordView: "document" },
+      { mode: "dark", textScale: 1.3, layoutMode: "single", coverSize: "large", defaultRecordView: "text" },
     ]);
   });
 });

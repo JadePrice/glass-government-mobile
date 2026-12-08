@@ -273,7 +273,7 @@ export default function LibraryScreen() {
           <Text
             style={[
               styles.collectionCount,
-              { color: colors["ink-soft"], fontFamily: fontFamilies.mono },
+              { color: colors["ink-soft"], fontFamily: fontFamilies.display },
             ]}
           >
             {item.count} {item.count === 1 ? "record" : "records"}
@@ -504,7 +504,7 @@ export default function LibraryScreen() {
           <Text style={[styles.recordTitle, { color: colors.ink, fontFamily: fontFamilies.body }]}>
             {item.title}
           </Text>
-          <Text style={[styles.recordMeta, { color: colors["ink-soft"], fontFamily: fontFamilies.mono }]}>
+          <Text style={[styles.recordMeta, { color: colors["ink-soft"], fontFamily: fontFamilies.display }]}>
             {item.count} {item.count === 1 ? "record" : "records"}
             {item.agencies.length > 0 ? ` • ${item.agencies[0]}` : ""}
           </Text>
