@@ -107,6 +107,10 @@ function RootNavigator() {
           options={{ title: "Record" }}
         />
         <Stack.Screen
+          name="power-map/[slug]"
+          options={{ title: "Power Map" }}
+        />
+        <Stack.Screen
           name="read/[slug]"
           options={{ headerShown: false, presentation: "fullScreenModal" }}
         />

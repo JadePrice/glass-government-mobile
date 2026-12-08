@@ -37,6 +37,8 @@ import {
   syncReadingRoom,
 } from "../../../src/data/roomSync";
 import { useFocusEffectSafe } from "../../../src/reader/nav";
+import { listPowerMaps } from "../../../src/data/powerMaps";
+import type { PowerMap } from "../../../src/types/contracts";
 import { listFavoriteSlugs } from "../../../src/data/favorites";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
@@ -50,6 +52,18 @@ interface CollectionSectionItem {
   group?: string;
   count?: number;
   record?: StoredRecord;
+}
+
+function navigateToPowerMap(slug: string) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { router } = require("expo-router") as {
+      router?: { push: (path: string) => void };
+    };
+    router?.push(`/power-map/${encodeURIComponent(slug)}`);
+  } catch {
+    // No-op outside router runtime
+  }
 }
 
 function navigateToRecord(slug: string) {
@@ -70,6 +84,7 @@ export default function LibraryScreen() {
   const layout = useLayout();
   const [records, setRecords] = useState<StoredRecord[]>([]);
   const [favoriteSlugs, setFavoriteSlugs] = useState<Set<string>>(new Set());
+  const [powerMaps, setPowerMaps] = useState<PowerMap[]>([]);
   const [upstreamCollections, setUpstreamCollections] = useState<ReadingRoomCollectionMeta[]>([]);
   const [offlineFilter, setOfflineFilter] = useState<OfflineFilter>("all");
   const [selectedAgency, setSelectedAgency] = useState<string>("ALL");
@@ -83,13 +98,15 @@ export default function LibraryScreen() {
 
   const loadLocal = useCallback(async () => {
     const db = await getAppDb();
-    const [rows, cols, favs] = await Promise.all([
+    const [rows, cols, favs, maps] = await Promise.all([
       listRecords(db),
       getStoredCollections(db),
       listFavoriteSlugs(db).catch(() => new Set<string>()),
+      listPowerMaps(db).catch(() => [] as PowerMap[]),
     ]);
     setRecords(Array.isArray(rows) ? rows : []);
     setFavoriteSlugs(favs);
+    setPowerMaps(Array.isArray(maps) ? maps : []);
     setUpstreamCollections(Array.isArray(cols) ? cols : []);
   }, []);
 
@@ -844,6 +861,55 @@ export default function LibraryScreen() {
                       );
                     })}
                   </ScrollView>
+                </View>
+              ) : null}
+
+              {shouldShowRecentlyAdded({
+                count: powerMaps.length,
+                offlineFilter,
+                selectedAgency,
+                query,
+              }) ? (
+                <View style={[styles.recentSection, { borderBottomColor: colors.rule }]}>
+                  <Text
+                    accessibilityRole="header"
+                    style={[styles.recentHeading, { color: colors.ink, fontFamily: fontFamilies.display }]}
+                  >
+                    Power Maps
+                  </Text>
+                  <Text style={[styles.recentMeta, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+                    Who is connected to whom, with a quoted record for every connection.
+                  </Text>
+                  {powerMaps.map((pm) => (
+                    <Pressable
+                      key={pm.slug}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open power map ${pm.title}, ${pm.actors.length} parties, ${pm.edges.length} connections`}
+                      onPress={() => navigateToPowerMap(pm.slug)}
+                      style={[
+                        styles.recentCard,
+                        minTouchTargetStyle,
+                        {
+                          backgroundColor: colors.surface,
+                          borderColor: colors.rule,
+                          borderRadius: radii.radius,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.recentTitle, { color: colors.ink, fontFamily: fontFamilies.body }]}>
+                        {pm.title}
+                      </Text>
+                      <Text
+                        numberOfLines={2}
+                        style={[styles.recentMeta, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
+                      >
+                        {pm.description}
+                      </Text>
+                      <Text style={[styles.recentMeta, { color: colors["ink-soft"], fontFamily: fontFamilies.display }]}>
+                        {pm.actors.length} parties, {pm.edges.length} connections
+                      </Text>
+                    </Pressable>
+                  ))}
                 </View>
               ) : null}
 
