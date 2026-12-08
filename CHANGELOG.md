@@ -7,6 +7,14 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 ## [Unreleased]
 
 ### Added
+- Favorites: tap Favorite on a record to keep it. Library has a Favorites filter next to All and Downloaded, favorited rows show a star, and Dossiers lists your favorites with Open and Remove. Favorites stay on this device; Wipe all local data clears them.
+- Library opens on a hub: search, Recently Added, and Collections with record counts. Tap a collection, search, or choose a filter to see the records; "Browse all records" lists everything.
+- A small Glass Government logo on the Library hub and in Settings, and a link to the full website.
+- The app uses the website's typefaces (Spectral and Atkinson Hyperlegible).
+- Meetings refreshes when you come back to the tab, and lists more Legistar jurisdictions, with Madison and Dane County first.
+- Meetings calendar view, and exports: add a meeting to your calendar (.ics), or export meetings and records as CSV, JSON or Markdown from Feeds / Export.
+- Records open faster: small files load a checked preview before you save them. Save Offline reuses that preview instead of downloading again.
+- Tablets, iPad and Mac: a side navigation rail, larger type and covers, and two-pane record and reader screens on wide windows. Phone layouts are unchanged by this.
 - Citations now match the website: Cite shows MLA 9th, Chicago 17th and APA 7th tabs (the ones the record has), a Copy citation button, and the page on its own line, such as "Page 2 of 6". Copy opens the share sheet, where you choose Copy.
 - The record screen has a Cite button that opens the same panel without opening the reader. It replaces the old "Copy / Share citation" box.
 - A saved copy now says how it was checked on this device: "Saved copy: matches the file we received (SHA-256). Checked on this device December 4, 2026." or "Saved copy: not checked on this device yet." (shown for unsaved records too). Verify integrity now updates the date.
@@ -18,6 +26,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Aligned the Record offline delete button label (`Remove offline copy`) and singular `1 file` wording across Dossiers and Self-test.
 
 ### Fixed
+- Save Offline no longer fails with "FileHasher.sha256File has been rejected" after a preview was loaded (it checked the saved copy before the copy had finished).
+- Wipe all local data now clears the preview cache even if another folder can't be removed.
 - Record Summary joins the PDF's line wraps inside a paragraph, so sentences no longer break mid-line.
 - On iPhone the back button on Record and Settings says "Back" instead of "(tabs)".
 - The record's file check line no longer repeats its label ("Verified: File check: ...").
