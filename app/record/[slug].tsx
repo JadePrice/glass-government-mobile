@@ -29,6 +29,7 @@ import { openReader, useFocusEffectSafe } from "../../src/reader/nav";
 import { resolveViewerSource } from "../../src/reader/viewerSource";
 import { savedCopyCheckLine, tidyRecordSummary } from "../../src/data/libraryView";
 import { getAppDb } from "../../src/data/db";
+import { isFavorite, toggleFavorite } from "../../src/data/favorites";
 import {
   addToDossier,
   createDossier,
@@ -194,6 +195,7 @@ export default function RecordDetailScreen() {
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
+  const [favorite, setFavorite] = useState(false);
   const [dossierModalOpen, setDossierModalOpen] = useState(false);
   const [dossiers, setDossiers] = useState<Dossier[]>([]);
   const [newDossierName, setNewDossierName] = useState("");
@@ -458,6 +460,31 @@ export default function RecordDetailScreen() {
     const refreshed = await getRecord(db, record.slug);
     if (refreshed) setRecord(refreshed);
     setStatusMessage("Offline copy removed from device.");
+  };
+
+  useEffect(() => {
+    let active = true;
+    if (!slug) return;
+    void (async () => {
+      try {
+        const db = await getAppDb();
+        const fav = await isFavorite(db, slug);
+        if (active) setFavorite(fav);
+      } catch {
+        // Non-fatal: the toggle starts off.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+
+  const handleToggleFavorite = async () => {
+    if (!record) return;
+    const db = await getAppDb();
+    const next = await toggleFavorite(db, record.slug);
+    setFavorite(next);
+    setStatusMessage(next ? "Added to Favorites." : "Removed from Favorites.");
   };
 
   const handleBookmarkPage = async () => {
@@ -834,6 +861,36 @@ export default function RecordDetailScreen() {
                 </>
               )
             ) : null}
+
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityLabel="Favorite"
+              accessibilityHint={
+                favorite ? "Removes this record from Favorites" : "Adds this record to Favorites"
+              }
+              accessibilityState={{ checked: favorite }}
+              onPress={() => {
+                void handleToggleFavorite();
+              }}
+              style={[
+                styles.actionBtn,
+                minTouchTargetStyle,
+                favorite
+                  ? activeButtonStyle.container
+                  : { borderColor: colors.rule, backgroundColor: colors["surface-sunk"] },
+                { borderRadius: radii.radius },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.actionBtnText,
+                  favorite ? activeButtonStyle.text : { color: colors.ink },
+                  { fontFamily: fontFamilies.display },
+                ]}
+              >
+                {favorite ? "\u2605 Favorited" : "\u2606 Favorite"}
+              </Text>
+            </Pressable>
 
             <Pressable
               accessibilityRole="button"

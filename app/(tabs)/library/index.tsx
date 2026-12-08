@@ -37,11 +37,12 @@ import {
   syncReadingRoom,
 } from "../../../src/data/roomSync";
 import { useFocusEffectSafe } from "../../../src/reader/nav";
+import { listFavoriteSlugs } from "../../../src/data/favorites";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
 import type { ReadingRoomCollectionMeta, StoredRecord } from "../../../src/types/contracts";
 
-type OfflineFilter = "all" | "downloaded";
+type OfflineFilter = "all" | "downloaded" | "favorites";
 
 interface CollectionSectionItem {
   type: "header" | "record";
@@ -68,6 +69,7 @@ export default function LibraryScreen() {
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
   const layout = useLayout();
   const [records, setRecords] = useState<StoredRecord[]>([]);
+  const [favoriteSlugs, setFavoriteSlugs] = useState<Set<string>>(new Set());
   const [upstreamCollections, setUpstreamCollections] = useState<ReadingRoomCollectionMeta[]>([]);
   const [offlineFilter, setOfflineFilter] = useState<OfflineFilter>("all");
   const [selectedAgency, setSelectedAgency] = useState<string>("ALL");
@@ -81,8 +83,13 @@ export default function LibraryScreen() {
 
   const loadLocal = useCallback(async () => {
     const db = await getAppDb();
-    const [rows, cols] = await Promise.all([listRecords(db), getStoredCollections(db)]);
+    const [rows, cols, favs] = await Promise.all([
+      listRecords(db),
+      getStoredCollections(db),
+      listFavoriteSlugs(db).catch(() => new Set<string>()),
+    ]);
     setRecords(Array.isArray(rows) ? rows : []);
+    setFavoriteSlugs(favs);
     setUpstreamCollections(Array.isArray(cols) ? cols : []);
   }, []);
 
@@ -118,9 +125,13 @@ export default function LibraryScreen() {
       }
       void (async () => {
         const db = await getAppDb();
-        const rows = await listRecords(db);
+        const [rows, favs] = await Promise.all([
+          listRecords(db),
+          listFavoriteSlugs(db).catch(() => new Set<string>()),
+        ]);
         const list = Array.isArray(rows) ? rows : [];
         setRecords(list);
+        setFavoriteSlugs(favs);
         if (list.length === 0) void handleSync();
       })();
     }, [handleSync]),
@@ -148,6 +159,9 @@ export default function LibraryScreen() {
       if (offlineFilter === "downloaded" && r.download_state !== "verified") {
         return false;
       }
+      if (offlineFilter === "favorites" && !favoriteSlugs.has(r.slug)) {
+        return false;
+      }
       if (selectedAgency !== "ALL" && r.agency.trim() !== selectedAgency) {
         return false;
       }
@@ -157,7 +171,7 @@ export default function LibraryScreen() {
       }
       return matchesLibraryQuery(r, query);
     });
-  }, [records, offlineFilter, selectedAgency, selectedCollection, query]);
+  }, [records, favoriteSlugs, offlineFilter, selectedAgency, selectedCollection, query]);
 
   const collectionSummaries = useMemo<CollectionSummary[]>(
     () => buildCollectionSummaries(records, upstreamCollections),
@@ -270,13 +284,14 @@ export default function LibraryScreen() {
 
     const rec = item.record!;
     const isDownloaded = rec.download_state === "verified";
+    const isFav = favoriteSlugs.has(rec.slug);
     const isTextOnly = rec.file === null;
     const thumb = thumbnailUri(rec.thumb_url);
 
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Open record ${rec.title}, ${rec.agency || "archive record"}`}
+        accessibilityLabel={`Open record ${rec.title}, ${rec.agency || "archive record"}${isFav ? ", favorite" : ""}`}
         onPress={() => navigateToRecord(rec.slug)}
         style={[
           styles.catalogRow,
@@ -397,6 +412,25 @@ export default function LibraryScreen() {
                 ]}
               >
                 Text-only record
+              </Text>
+            </View>
+          ) : null}
+
+          {isFav ? (
+            <View
+              style={[
+                styles.pill,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radiusPill,
+                },
+              ]}
+            >
+              <Text
+                style={[styles.pillText, { color: colors.ink, fontFamily: fontFamilies.display }]}
+              >
+                {"\u2605 Favorite"}
               </Text>
             </View>
           ) : null}
@@ -582,6 +616,7 @@ export default function LibraryScreen() {
               [
                 { key: "all" as const, label: "All" },
                 { key: "downloaded" as const, label: "Downloaded" },
+                { key: "favorites" as const, label: "Favorites" },
               ] as const
             ).map((chip) => {
               const active = offlineFilter === chip.key;
@@ -860,6 +895,7 @@ export default function LibraryScreen() {
           data={catalogRows}
           keyExtractor={(item) => item.key}
           renderItem={renderCatalogItem}
+          extraData={favoriteSlugs}
           refreshing={refreshing}
           onRefresh={() => {
             void handleSync();
@@ -877,7 +913,9 @@ export default function LibraryScreen() {
                 reason={
                   offlineFilter === "downloaded"
                     ? "No records have been downloaded for offline viewing yet."
-                    : "No records match the selected filters."
+                    : offlineFilter === "favorites"
+                      ? "No favorites yet. Open a record and tap Favorite to keep it here."
+                      : "No records match the selected filters."
                 }
               />
             </View>

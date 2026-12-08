@@ -16,6 +16,7 @@ import type {
 import { assertAllowedFetchUrl } from "./allowlist";
 import type { SqliteAdapter } from "./db";
 import { removePreviewForSlug } from "./downloader";
+import { migrateFavorite, removeFavorite } from "./favorites";
 import { defaultFileStore } from "./files";
 import { sha256Text } from "./textHash";
 
@@ -196,6 +197,7 @@ async function purgeSlugInTx(
     "UPDATE dossier_items SET tombstone = ? WHERE kind = 'record' AND target_key = ?",
     [RETRACTION_TOMBSTONE, slug],
   );
+  await removeFavorite(db, slug);
 }
 
 async function upsertRecordFts(
@@ -348,6 +350,7 @@ export async function syncReadingRoom(
     const localSlugs = new Set(existingMap.keys());
 
     for (const { from, to } of redirects) {
+      await migrateFavorite(db, from, to);
       const matchingItems = await db.getAllAsync<{
         id: string;
         dossier_id: string;

@@ -127,6 +127,11 @@ CREATE TABLE IF NOT EXISTS starred_bodies (
   PRIMARY KEY (jurisdiction, body_name)
 );
 
+CREATE TABLE IF NOT EXISTS favorite_records (
+  slug TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS scheduled_reminders (
   id TEXT PRIMARY KEY,
   jurisdiction TEXT NOT NULL,
