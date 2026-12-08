@@ -6,6 +6,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-07
+
 ### Added
 - Favorites: tap Favorite on a record to keep it. Library has a Favorites filter next to All and Downloaded, favorited rows show a star, and Dossiers lists your favorites with Open and Remove. Favorites stay on this device; Wipe all local data clears them.
 - Library opens on a hub: search, Recently Added, and Collections with record counts. Tap a collection, search, or choose a filter to see the records; "Browse all records" lists everything.
