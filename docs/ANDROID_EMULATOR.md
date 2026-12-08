@@ -70,7 +70,7 @@ The test AVDs boot their saved `default_boot` snapshot every time, so each run s
 GG_AVD=gg-play GG_WINDOW=1 GG_KEEP_STATE=1 tools/android-emulator.sh up
 ```
 
-A windowed emulator draws with mint's GPU (`-gpu host`), which is much faster than the software rendering headless runs use; set `GG_GPU=swiftshader_indirect` if the window shows graphics glitches. Then open mint's desktop over RustDesk; the window is titled "Android Emulator - gg-play:5554". Click inside it before typing. `up` also starts Metro and launches the app, and stops with "app not installed" on an AVD without it; the emulator keeps running. Stop it with `GG_AVD=gg-play tools/android-emulator.sh down`. Only one emulator runs at a time, and the runner refuses to start while mint is busy, so stop a hand-run emulator before a runner pass.
+Emulators draw with mint's GPU (`-gpu host`) whenever mint's desktop is running, headless runs included; that is much faster than software rendering. Set `GG_GPU=swiftshader_indirect` if you see graphics glitches. Then open mint's desktop over RustDesk; the window is titled "Android Emulator - gg-play:5554". Click inside it before typing. `up` also starts Metro and launches the app, and stops with "app not installed" on an AVD without it; the emulator keeps running. Stop it with `GG_AVD=gg-play tools/android-emulator.sh down`. Only one emulator runs at a time, and the runner refuses to start while mint is busy, so stop a hand-run emulator before a runner pass.
 
 `gg-play` cannot stand in for a physical phone where Google requires one (Play Console device verification asks for a non-rooted physical device).
 
