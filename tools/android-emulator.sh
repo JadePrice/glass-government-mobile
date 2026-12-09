@@ -66,11 +66,21 @@ start_emulator() {
     # mint (Intel Iris Plus 655) a headless run with -gpu host dumped the
     # accessibility tree 40% faster and drew a third as many janky frames.
     # It needs the desktop's X server; without one, fall back to software.
+    # The socket alone is not enough: over SSH the desktop can refuse the
+    # connection (a stale ~/.Xauthority cookie), and -gpu host then crashes at
+    # boot. Use the host GPU only when the X server answers.
     local gpu=swiftshader_indirect
     if [ -S "/tmp/.X11-unix/X0" ]; then
       export DISPLAY="${DISPLAY:-:0}" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
-      gpu=host
+      if command -v xset >/dev/null 2>&1 && xset q >/dev/null 2>&1; then
+        gpu=host
+      else
+        echo "note: the desktop's X server refused the connection; using software rendering" >&2
+      fi
     fi
+    # A crashed emulator leaves its lock behind and the next boot refuses to start.
+    local lock="$ANDROID_AVD_HOME/$AVD.avd/multiinstance.lock"
+    [ -e "$lock" ] && ! pgrep -f "[q]emu-system.*$AVD" >/dev/null && rm -f "$lock"
     if [ "${GG_WINDOW:-0}" = 1 ]; then
       opts+=(-gpu "${GG_GPU:-$gpu}")
     else
