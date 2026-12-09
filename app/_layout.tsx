@@ -22,12 +22,6 @@ async function loadBundledFontsAsync(): Promise<boolean> {
       "AtkinsonHyperlegible-Italic": require("../assets/fonts/AtkinsonHyperlegible-Italic.ttf"),
       // eslint-disable-next-line @typescript-eslint/no-require-imports
       "AtkinsonHyperlegibleMono-Regular": require("../assets/fonts/AtkinsonHyperlegibleMono-Regular.ttf"),
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      "Spectral-Regular": require("../assets/fonts/Spectral-Regular.ttf"),
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      "Spectral-SemiBold": require("../assets/fonts/Spectral-SemiBold.ttf"),
-      // eslint-disable-next-line @typescript-eslint/no-require-imports
-      "Spectral-Italic": require("../assets/fonts/Spectral-Italic.ttf"),
     });
     return true;
   } catch {
@@ -92,6 +86,9 @@ function RootNavigator() {
             fontWeight: "700",
           },
           contentStyle: { backgroundColor: colors["page-bg"] },
+          // iOS: the native stack owns the status bar (view-controller based),
+          // so the app theme, not the system appearance, picks its ink.
+          statusBarStyle: isDark ? "light" : "dark",
           headerShadowVisible: false,
           animation: reduceMotion ? "none" : "default",
         }}
@@ -108,6 +105,10 @@ function RootNavigator() {
         <Stack.Screen
           name="record/[slug]"
           options={{ title: "Record" }}
+        />
+        <Stack.Screen
+          name="power-map/[slug]"
+          options={{ title: "Power Map" }}
         />
         <Stack.Screen
           name="read/[slug]"

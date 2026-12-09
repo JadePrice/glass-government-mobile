@@ -11,6 +11,11 @@ import {
 } from "react-native";
 import { isAllowedExternalUrl } from "../../src/data/allowlist";
 import { getAppDb } from "../../src/data/db";
+import {
+  fetchVerifiedPreview,
+  getExistingVerifiedPreview,
+  shouldWarnCellular,
+} from "../../src/data/downloader";
 import { getRecord, getRecordPages, setLastReadPage } from "../../src/data/roomSync";
 import { CitePanel } from "../../src/reader/CitePanel";
 import { citePage, type PageCite } from "../../src/reader/contracts/cite";
@@ -26,6 +31,7 @@ import { TextReader } from "../../src/reader/TextReader";
 import { articleFor, describeFileType, pickRenderer, type RendererKind } from "../../src/reader/registry";
 import { resolveLocalFile, resolveViewerSource } from "../../src/reader/viewerSource";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../src/theme/ThemeContext";
+import { useLayout } from "../../src/theme/useLayout";
 import type { PageTextEntry, PagesDocument, StoredRecord } from "../../src/types/contracts";
 
 /**
@@ -59,6 +65,7 @@ export interface ReaderScreenProps {
   page?: number | null;
   insets?: { top: number; bottom: number };
   loadRecord?: (slug: string) => Promise<{ record: StoredRecord | null; pages: PageTextEntry[] }>;
+  loadPreview?: (record: StoredRecord) => Promise<string | null>;
 }
 
 function useSafeInsetsSafe(): { top: number; bottom: number } {
@@ -105,6 +112,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const slug = props.slug ?? params.slug ?? "";
   const startPage = props.page !== undefined ? props.page : parsePageTarget(params.page);
   const { colors, radii, fontFamilies, reduceMotion, textScale } = useTheme();
+  const layout = useLayout();
   const safeInsets = useSafeInsetsSafe();
   const insets = props.insets ?? safeInsets;
   const load = props.loadRecord ?? defaultLoad;
@@ -112,6 +120,8 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const [loading, setLoading] = useState(true);
   const [record, setRecord] = useState<StoredRecord | null>(null);
   const [pages, setPages] = useState<PageTextEntry[]>([]);
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pdfFailed, setPdfFailed] = useState(false);
   const [pdfTotalPages, setPdfTotalPages] = useState<number | null>(null);
@@ -126,6 +136,8 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     let active = true;
     setLoading(true);
     setLoadError(null);
+    setPreviewPath(null);
+    setPreviewBusy(false);
     setPdfFailed(false);
     setPdfTotalPages(null);
     setCurrentPage(startPage ?? 1);
@@ -134,10 +146,43 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     setJumpTo(null);
     setCite(null);
     load(slug)
-      .then((r) => {
+      .then(async (r) => {
         if (!active) return;
         setRecord(r.record);
         setPages(r.pages);
+        const rec = r.record;
+        if (
+          rec &&
+          rec.file &&
+          !rec.file.snapshot &&
+          rec.download_state !== "verified" &&
+          rec.file.sha256 &&
+          (rec.file.download_url || rec.file.url)
+        ) {
+          if (props.loadPreview) {
+            setPreviewBusy(true);
+            const path = await props.loadPreview(rec).catch(() => null);
+            if (active && path) setPreviewPath(path);
+            if (active) setPreviewBusy(false);
+          } else if (!props.loadRecord) {
+            try {
+              const db = await getAppDb();
+              const cached = await getExistingVerifiedPreview(db, rec);
+              if (active && cached) {
+                setPreviewPath(cached);
+              } else if (!shouldWarnCellular(rec.file.bytes)) {
+                if (active) setPreviewBusy(true);
+                const fetched = await fetchVerifiedPreview(db, rec);
+                if (active && fetched.ok && fetched.path) {
+                  setPreviewPath(fetched.path);
+                }
+                if (active) setPreviewBusy(false);
+              }
+            } catch {
+              if (active) setPreviewBusy(false);
+            }
+          }
+        }
       })
       .catch(() => {
         if (active) setLoadError("This record could not be loaded from the device.");
@@ -148,7 +193,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     return () => {
       active = false;
     };
-  }, [slug, load]);
+  }, [slug, load, props.loadPreview, props.loadRecord]);
 
   // Focus management: the title is the first thing a screen reader hears.
   useEffect(() => {
@@ -186,6 +231,38 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   );
 
   const pageEntry = useCallback((n: number) => pages.find((p) => p.n === n), [pages]);
+
+  // Non-intrusive hardware keyboard shortcuts (iPadOS / macOS / Chromebook).
+  // Every action still has a visible >= 44dp button equivalent.
+  const knownTotalPages = pages.length > 0 ? pages.length : pdfTotalPages;
+  useEffect(() => {
+    const win =
+      typeof globalThis !== "undefined"
+        ? (globalThis as {
+            addEventListener?: (type: string, fn: (e: unknown) => void) => void;
+            removeEventListener?: (type: string, fn: (e: unknown) => void) => void;
+          })
+        : null;
+    if (!win || typeof win.addEventListener !== "function") return;
+    const onKeyDown = (raw: unknown) => {
+      const event = raw as { key?: string; target?: { tagName?: string } } | null;
+      const tag = (event?.target?.tagName ?? "").toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (event?.key === "Escape") {
+        if (cite) setCite(null);
+        else if (searchOpen) setSearchOpen(false);
+        else goBack();
+      } else if (event?.key === "ArrowLeft" && currentPage > 1) {
+        setJumpTo((j) => ({ page: currentPage - 1, seq: (j?.seq ?? 0) + 1 }));
+      } else if (event?.key === "ArrowRight" && (!knownTotalPages || currentPage < knownTotalPages)) {
+        setJumpTo((j) => ({ page: currentPage + 1, seq: (j?.seq ?? 0) + 1 }));
+      }
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => {
+      win.removeEventListener?.("keydown", onKeyDown);
+    };
+  }, [cite, searchOpen, goBack, currentPage, knownTotalPages]);
 
   const header = (
     <View testID="reader-header" style={[styles.header, { borderColor: colors.rule, backgroundColor: colors.surface, paddingTop: 8 + insets.top }]}>
@@ -230,8 +307,8 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   }
 
   const kind = pickRenderer(record.file);
-  const source = resolveViewerSource(record);
-  const local = resolveLocalFile(record);
+  const source = resolveViewerSource(record, previewPath);
+  const local = resolveLocalFile(record, previewPath);
   const officialUrl = record.archive_url && isAllowedExternalUrl(record.archive_url) ? record.archive_url : null;
 
   const actions: FallbackAction[] = [];
@@ -324,6 +401,16 @@ export default function ReaderScreen(props: ReaderScreenProps) {
       });
     }
   }
+  if (previewBusy && !body && !loadError) {
+    body = (
+      <View style={{ padding: 20, alignItems: "center", gap: 8 }}>
+        <ActivityIndicator accessibilityLabel="Loading preview" />
+        <Text style={{ color: colors["ink-soft"], fontFamily: fontFamilies.display }}>
+          Loading and verifying preview…
+        </Text>
+      </View>
+    );
+  }
   if (!body) {
     body = <Fallback message={fallbackMessage(kind, record, reason)} actions={actions} />;
   }
@@ -355,10 +442,9 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     </View>
   ) : null;
 
-  return (
-    <View testID="reader-screen" style={[styles.screen, { backgroundColor: colors["page-bg"], paddingBottom: insets.bottom }]}>
-      {header}
-      {tools}
+  const hasDrawerPanels = Boolean((paged && searchOpen) || cite);
+  const drawerContent = (
+    <>
       {paged && searchOpen ? (
         <SearchPanel
           pages={pages}
@@ -368,7 +454,29 @@ export default function ReaderScreen(props: ReaderScreenProps) {
         />
       ) : null}
       {cite ? <CitePanel cite={cite} onClose={() => setCite(null)} /> : null}
-      {body}
+    </>
+  );
+
+  return (
+    <View testID="reader-screen" style={[styles.screen, { backgroundColor: colors["page-bg"], paddingBottom: insets.bottom }]}>
+      {header}
+      {tools}
+      {layout.allowSplit && hasDrawerPanels ? (
+        <View style={styles.wideBody}>
+          <View style={styles.wideViewer}>{body}</View>
+          <View
+            testID="reader-side-drawer"
+            style={[styles.sideDrawer, { borderLeftColor: colors.rule, backgroundColor: colors.surface }]}
+          >
+            {drawerContent}
+          </View>
+        </View>
+      ) : (
+        <>
+          {drawerContent}
+          {body}
+        </>
+      )}
     </View>
   );
 }
@@ -380,4 +488,7 @@ const baseStyles = StyleSheet.create({
   title: { flex: 1, fontSize: 18, fontWeight: "700" },
   tools: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 8, borderBottomWidth: 1 },
   tool: { borderWidth: 1, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },
+  wideBody: { flex: 1, flexDirection: "row" },
+  wideViewer: { flex: 1, minWidth: 0 },
+  sideDrawer: { width: 340, borderLeftWidth: 1 },
 });

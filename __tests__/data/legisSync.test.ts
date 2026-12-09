@@ -3,18 +3,25 @@ import meetingsGolden from "../../fixtures/mobile-meetings.golden.json";
 import { initDatabase } from "../../src/data/db";
 import { toggleStarredBody } from "../../src/data/dossiers";
 import {
+  extractUpcomingMeetings,
   fetchItemVotes,
+  fetchLiveJurisdictions,
   fetchLiveMatter,
   fetchLiveMeeting,
   fetchLiveUpcoming,
+  fetchLiveUpcomingRegistration,
   fetchLiveWithCache,
+  fetchUpstreamIcsMeetings,
   getStaticMeetingItems,
   LEGIS_API_BASE,
   listMeetings,
   lookupWiAddress,
+  parseUpstreamMeetingsIcs,
   STATIC_JURISDICTIONS_URL,
   STATIC_MEETINGS_URL,
   syncStaticLegistar,
+  UPSTREAM_MEETINGS_ICS_URL,
+  upsertLiveMeetings,
 } from "../../src/data/legisSync";
 import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
 
@@ -100,6 +107,14 @@ describe("legisSync", () => {
         registrationOpenOnly: true,
       }),
     ).toHaveLength(1);
+  });
+
+  it("filters registration-open meetings from the lazily fetched registration map", async () => {
+    await fetchLiveUpcomingRegistration(db, "madison", async () =>
+      makeResponse({ registration: { "28001": { state: "open" } } }),
+    );
+    const open = await listMeetings(db, { jurisdiction: "madison", registrationOpenOnly: true });
+    expect(open.every((m) => m.event_id === "28001")).toBe(true);
   });
 
   it("uses api_cache within TTL, retries 429 with backoff, and falls back to stale cache when offline", async () => {
@@ -232,5 +247,201 @@ describe("legisSync", () => {
       ["https://legis.glassgovernment.org/legiskit/wi-lookup"],
     );
     expect(cachedLookup).toBeNull();
+  });
+
+  it("normalizes and upserts live upcoming meetings and live jurisdictions into SQLite", async () => {
+    const jurRes = await fetchLiveJurisdictions(db, async () =>
+      makeResponse({
+        jurisdictions: [
+          {
+            slug: "madison",
+            name: "City of Madison",
+            short_name: "Madison",
+            primary_body_id: 1,
+            primary_body_name: "Common Council",
+            web_host: "madison.legistar.com",
+            api_base: "https://webapi.legistar.com/v1/madison",
+            watch_url: "https://www.cityofmadison.com/watchmeetings",
+            attend_url: null,
+            written_inbox: null,
+            zip_codes: ["53703"],
+          },
+        ],
+      }),
+    );
+    expect(jurRes.data?.jurisdictions[0].slug).toBe("madison");
+
+    const livePayload = {
+      meetings: [
+        {
+          id: 28492,
+          body_name: "COMMON COUNCIL",
+          date: "2026-12-08",
+          time: "6:30 PM",
+          agenda_status: "Approved",
+          official_url: "https://madison.legistar.com/MeetingDetail.aspx?LEGID=28492",
+        },
+      ],
+      scheduled: [
+        {
+          id: 28510,
+          body_name: "FINANCE COMMITTEE",
+          date: "2026-12-15",
+          time: "4:30 PM",
+        },
+      ],
+      source: { mode: "live", retrieved_at: "2026-12-07T16:00:00Z" },
+    };
+    const extracted = extractUpcomingMeetings("madison", livePayload);
+    expect(extracted).toHaveLength(2);
+    expect(extracted[1].scheduled_only).toBe(true);
+
+    await upsertLiveMeetings(db, "madison", livePayload);
+    const saved = await listMeetings(db, { jurisdiction: "madison" });
+    expect(saved.map((m) => m.event_id)).toEqual(["28492", "28510"]);
+  });
+
+  it("parses and persists folded upstream madison-dane-meetings.ics events by jurisdiction", async () => {
+    const sampleIcs = [
+      "BEGIN:VCALENDAR",
+      "VERSION:2.0",
+      "BEGIN:VEVENT",
+      "UID:gg-meet-dane-11643@legiskit",
+      "DTSTAMP:20261206T182207Z",
+      "DTSTART;TZID=America/Chicago:20261207T173000",
+      "SUMMARY:Dane County: Personnel & Finance Committee",
+      "DESCRIPTION:Agenda: Final\\nhttps://legistar2.granicus.com/dane/meetings/202",
+      " 6/12/11643.pdf",
+      "URL:https://dane.legistar.com/MeetingDetail.aspx?LEGID=11643",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:gg-meet-madison-28492@legiskit",
+      "DTSTAMP:20261206T182207Z",
+      "DTSTART;TZID=America/Chicago:20261208T183000",
+      "SUMMARY:Madison: COMMON COUNCIL",
+      "DESCRIPTION:Agenda: Approved\\nBody-worn cameras: 95313",
+      "URL:https://madison.legistar.com/MeetingDetail.aspx?LEGID=28492",
+      "END:VEVENT",
+      "BEGIN:VEVENT",
+      "UID:gg-meet-maple-bluff-village-11333@legiskit",
+      "DTSTART;TZID=America/Chicago:20261208T193000",
+      "SUMMARY:Village of Maple Bluff: Village Board Meeting",
+      "URL:https://villageofmaplebluff.com/event/1/",
+      "END:VEVENT",
+      "END:VCALENDAR",
+    ].join("\r\n");
+
+    const madisonOnly = parseUpstreamMeetingsIcs(sampleIcs, "madison");
+    expect(madisonOnly).toHaveLength(1);
+    expect(madisonOnly[0]).toMatchObject({
+      jurisdiction: "madison",
+      event_id: "28492",
+      body: "COMMON COUNCIL",
+      date: "2026-12-08",
+      time: "6:30 PM",
+      agenda_status: "Approved",
+      source_url: "https://madison.legistar.com/MeetingDetail.aspx?LEGID=28492",
+    });
+
+    const daneRows = await fetchUpstreamIcsMeetings(db, "dane", async (url) => {
+      expect(url).toBe(UPSTREAM_MEETINGS_ICS_URL);
+      return new Response(sampleIcs, { status: 200 });
+    });
+    expect(daneRows).toHaveLength(1);
+    expect(daneRows[0]).toMatchObject({
+      jurisdiction: "dane",
+      event_id: "11643",
+      body: "Personnel & Finance Committee",
+      time: "5:30 PM",
+      agenda_status: "Final",
+    });
+    const storedDane = await listMeetings(db, { jurisdiction: "dane" });
+    expect(storedDane.map((m) => m.event_id)).toEqual(["11643"]);
+  });
+
+  describe("static feed and live rows share the cache", () => {
+    const staticFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === STATIC_MEETINGS_URL) return makeResponse(meetingsGolden);
+      if (url === STATIC_JURISDICTIONS_URL) return makeResponse(jurisdictionsGolden);
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+    const livePayload = {
+      meetings: [
+        {
+          id: 28001,
+          body_name: "COMMON COUNCIL",
+          date: "2026-12-08",
+          time: "6:30 PM",
+          agenda_status: "Amended",
+          official_url: "https://madison.legistar.com/MeetingDetail.aspx?LEGID=28001",
+        },
+        {
+          id: 28492,
+          body_name: "FINANCE COMMITTEE",
+          date: "2026-12-10",
+          time: "4:30 PM",
+          agenda_status: "Approved",
+        },
+      ],
+      source: { mode: "live", retrieved_at: "2026-12-07T16:00:00Z" },
+    };
+    const ftsTitles = async (jur: string, eventId: string) =>
+      db
+        .rowsOf("meetings_fts")
+        .filter((r) => r.jurisdiction === jur && r.event_id === eventId)
+        .map((r) => r.item_title);
+
+    it("keeps live-only rows and newer live fields when the static sync lands after the live upsert", async () => {
+      await upsertLiveMeetings(db, "madison", livePayload);
+      await syncStaticLegistar(db, staticFetch);
+
+      const madison = await listMeetings(db, { jurisdiction: "madison" });
+      expect(madison.map((m) => m.event_id).sort()).toEqual(["28001", "28492"]);
+      // The live row (2026-12-07) is newer than the feed (2026-12-04): keep it.
+      expect(madison.find((m) => m.event_id === "28001")?.agenda_status).toBe("Amended");
+      expect(await listMeetings(db, { jurisdiction: "dane" })).toHaveLength(1);
+
+      expect(await getStaticMeetingItems(db, "madison", "28001")).toHaveLength(1);
+      expect(await ftsTitles("madison", "28001")).toEqual([
+        "Resolution authorizing ALPR audit policy",
+      ]);
+      expect(await ftsTitles("madison", "28492")).toEqual([""]);
+    });
+
+    it("keeps agenda-item search when the live upsert lands after the static sync", async () => {
+      await syncStaticLegistar(db, staticFetch);
+      await upsertLiveMeetings(db, "madison", livePayload);
+
+      expect(await ftsTitles("madison", "28001")).toEqual([
+        "Resolution authorizing ALPR audit policy",
+      ]);
+      expect(await ftsTitles("madison", "28492")).toEqual([""]);
+    });
+
+    it("lets a newer feed update an older cached row and drops items the feed no longer lists", async () => {
+      await upsertLiveMeetings(db, "madison", livePayload);
+      await syncStaticLegistar(db, staticFetch);
+
+      const newer = JSON.parse(JSON.stringify(meetingsGolden));
+      newer.as_of = "2026-12-09T12:00:00+00:00";
+      for (const ev of newer.events) ev.as_of = newer.as_of;
+      newer.events[0].agenda_status = "Final Amended";
+      newer.items = newer.items.filter(
+        (it: { jurisdiction: string }) => it.jurisdiction !== "madison",
+      );
+      await syncStaticLegistar(db, async (input) => {
+        const url = String(input);
+        if (url === STATIC_MEETINGS_URL) return makeResponse(newer);
+        return makeResponse(jurisdictionsGolden);
+      });
+
+      const madison = await listMeetings(db, { jurisdiction: "madison" });
+      expect(madison.find((m) => m.event_id === "28001")?.agenda_status).toBe("Final Amended");
+      expect(madison.map((m) => m.event_id).sort()).toEqual(["28001", "28492"]);
+      expect(await getStaticMeetingItems(db, "madison", "28001")).toEqual([]);
+      expect(await ftsTitles("madison", "28001")).toEqual([""]);
+      expect(await getStaticMeetingItems(db, "dane", "5001")).toHaveLength(1);
+    });
   });
 });

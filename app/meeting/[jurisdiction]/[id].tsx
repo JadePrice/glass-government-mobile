@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from "react-native";
+import { FeedsAndExportsSheet } from "../../../src/components/FeedsAndExportsSheet";
 import { FreshnessLine } from "../../../src/components/FreshnessLine";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { isAllowedExternalUrl } from "../../../src/data/allowlist";
@@ -19,6 +20,7 @@ import {
   createDossier,
   listDossiers,
 } from "../../../src/data/dossiers";
+import { shareMeetingsIcs } from "../../../src/data/icsExport";
 import {
   fetchItemVotes,
   fetchLiveMeeting,
@@ -133,6 +135,7 @@ export default function MeetingDetailScreen() {
   const [votesErrorByItem, setVotesErrorByItem] = useState<Record<string, string>>({});
 
   const [dossierModalOpen, setDossierModalOpen] = useState(false);
+  const [feedsModalOpen, setFeedsModalOpen] = useState(false);
   const [dossiers, setDossiers] = useState<Dossier[]>([]);
   const [newDossierName, setNewDossierName] = useState("");
 
@@ -384,6 +387,70 @@ export default function MeetingDetailScreen() {
           ) : null}
 
           <View style={styles.actionGrid}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Export meeting as ICS calendar file"
+              onPress={() => {
+                const ev: StaticMeetingEvent = {
+                  jurisdiction,
+                  event_id: id,
+                  body: bodyName,
+                  date: dateText,
+                  time: timeText || "",
+                  agenda_status: liveDetail?.agenda_status || staticEvent?.agenda_status || "",
+                  minutes_status: liveDetail?.minutes_status || staticEvent?.minutes_status || "",
+                  agenda_url: liveDetail?.agenda_url || staticEvent?.agenda_url || "",
+                  minutes_url: liveDetail?.minutes_url || staticEvent?.minutes_url || "",
+                  source_url: officialUrl || "",
+                  as_of: timestamp || "",
+                  scheduled_only: false,
+                };
+                void shareMeetingsIcs([ev], `meeting-${jurisdiction}-${id}.ics`, bodyName);
+              }}
+              style={[
+                styles.actionBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.actionBtnText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Export .ics
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open meeting Atom feeds and exports"
+              onPress={() => setFeedsModalOpen(true)}
+              style={[
+                styles.actionBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.actionBtnText,
+                  { color: colors.link, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Feeds / Export
+              </Text>
+            </Pressable>
+
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Add meeting to calendar"
@@ -940,6 +1007,37 @@ export default function MeetingDetailScreen() {
           ) : null}
         </View>
       </ScrollView>
+
+      <FeedsAndExportsSheet
+        visible={feedsModalOpen}
+        onClose={() => setFeedsModalOpen(false)}
+        jurisdiction={jurisdiction}
+        bodyName={bodyName}
+        exportActions={[
+          {
+            id: "meeting-ics",
+            label: "Export this meeting (.ics)",
+            accessibilityLabel: "Export this meeting as an ICS calendar file",
+            onPress: async () => {
+              const ev: StaticMeetingEvent = {
+                jurisdiction,
+                event_id: id,
+                body: bodyName,
+                date: dateText,
+                time: timeText || "",
+                agenda_status: liveDetail?.agenda_status || staticEvent?.agenda_status || "",
+                minutes_status: liveDetail?.minutes_status || staticEvent?.minutes_status || "",
+                agenda_url: liveDetail?.agenda_url || staticEvent?.agenda_url || "",
+                minutes_url: liveDetail?.minutes_url || staticEvent?.minutes_url || "",
+                source_url: officialUrl || "",
+                as_of: timestamp || "",
+                scheduled_only: false,
+              };
+              await shareMeetingsIcs([ev], `meeting-${jurisdiction}-${id}.ics`, bodyName);
+            },
+          },
+        ]}
+      />
 
       <Modal
         visible={dossierModalOpen}

@@ -4,17 +4,23 @@ import { TOKENS } from "./tokens";
 
 export type ThemeMode = "system" | "light" | "dark";
 export type ResolvedColorScheme = "light" | "dark";
+export type LayoutModePref = "auto" | "single" | "split";
+export type CoverSizePref = "standard" | "large";
+export type DefaultRecordViewPref = "document" | "text";
 
 /**
- * App-wide text size, on top of the phone's own Larger Text setting (which
+ * App-wide text size, on top of the device's own Larger Text setting (which
  * React Native already applies). One step list so the Settings control and the
  * stored value can't disagree.
  */
-export const TEXT_SCALE_STEPS = [0.85, 1, 1.15, 1.3, 1.5] as const;
+export const TEXT_SCALE_STEPS = [0.85, 1, 1.15, 1.3, 1.5, 1.75, 2] as const;
+
+/** Text size until someone picks one in Settings (owner request 2026-12-07: a bit bigger). */
+export const DEFAULT_TEXT_SCALE = 1.15;
 
 export function clampTextScale(value: unknown): number {
   const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n)) return 1;
+  if (!Number.isFinite(n)) return DEFAULT_TEXT_SCALE;
   let best: number = TEXT_SCALE_STEPS[0];
   for (const s of TEXT_SCALE_STEPS) if (Math.abs(s - n) < Math.abs(best - n)) best = s;
   return best;
@@ -23,6 +29,9 @@ export function clampTextScale(value: unknown): number {
 export interface ThemePrefs {
   mode: ThemeMode;
   textScale: number;
+  layoutMode?: LayoutModePref;
+  coverSize?: CoverSizePref;
+  defaultRecordView?: DefaultRecordViewPref;
 }
 
 export type ThemeColors = {
@@ -54,6 +63,12 @@ export interface ThemeContextValue {
   setMode: (mode: ThemeMode) => void;
   textScale: number;
   setTextScale: (scale: number) => void;
+  layoutMode: LayoutModePref;
+  setLayoutMode: (layoutMode: LayoutModePref) => void;
+  coverSize: CoverSizePref;
+  setCoverSize: (coverSize: CoverSizePref) => void;
+  defaultRecordView: DefaultRecordViewPref;
+  setDefaultRecordView: (view: DefaultRecordViewPref) => void;
   colors: ThemeColors;
   status: StatusColors;
   radii: {
@@ -65,7 +80,8 @@ export interface ThemeContextValue {
   activeButtonStyle: ActiveButtonStyle;
 }
 
-export const TOUCH_TARGET_MIN = 44;
+// 48: Android's minimum (48 dp), used on both platforms (owner, 2026-12-08).
+export const TOUCH_TARGET_MIN = 48;
 
 export const minTouchTargetStyle = {
   minHeight: TOUCH_TARGET_MIN,
@@ -80,7 +96,9 @@ function parsePx(raw: string, fallback: number): number {
 export function getPlatformFontFamilies(): FontFamilies {
   // Use reliable platform families as clean fallbacks until bundled TTF assets finish loading.
   return {
-    body: Platform.select({ ios: "Georgia", android: "serif", default: "serif" }) ?? "serif",
+    body:
+      Platform.select({ ios: "System", android: "sans-serif", default: "sans-serif" }) ??
+      "sans-serif",
     display:
       Platform.select({ ios: "System", android: "sans-serif", default: "sans-serif" }) ??
       "sans-serif",
@@ -91,7 +109,10 @@ export function getPlatformFontFamilies(): FontFamilies {
 
 export function getBundledFontFamilies(): FontFamilies {
   return {
-    body: "Spectral-Regular",
+    // Body text is Atkinson Hyperlegible too (owner request 2026-12-07):
+    // it was designed for legibility, which matters more here than an
+    // editorial serif.
+    body: "AtkinsonHyperlegible-Regular",
     display: "AtkinsonHyperlegible-Regular",
     mono: "AtkinsonHyperlegibleMono-Regular",
   };
@@ -133,8 +154,14 @@ const DEFAULT_CONTEXT: ThemeContextValue = {
   resolvedScheme: "light",
   isDark: false,
   setMode: () => {},
-  textScale: 1,
+  textScale: DEFAULT_TEXT_SCALE,
   setTextScale: () => {},
+  layoutMode: "auto",
+  setLayoutMode: () => {},
+  coverSize: "standard",
+  setCoverSize: () => {},
+  defaultRecordView: "document",
+  setDefaultRecordView: () => {},
   colors: DEFAULT_PALETTE.colors,
   status: DEFAULT_PALETTE.status,
   radii: {
@@ -167,12 +194,18 @@ export function ThemeProvider({
 }: ThemeProviderProps) {
   const systemScheme = useColorScheme();
   const [mode, setModeState] = useState<ThemeMode>(initialMode);
-  const [textScale, setTextScaleState] = useState<number>(1);
+  const [textScale, setTextScaleState] = useState<number>(DEFAULT_TEXT_SCALE);
+  const [layoutMode, setLayoutModeState] = useState<LayoutModePref>("auto");
+  const [coverSize, setCoverSizeState] = useState<CoverSizePref>("standard");
+  const [defaultRecordView, setDefaultRecordViewState] = useState<DefaultRecordViewPref>("document");
 
   useEffect(() => {
     if (!loadedPrefs) return;
     setModeState(loadedPrefs.mode);
     setTextScaleState(clampTextScale(loadedPrefs.textScale));
+    if (loadedPrefs.layoutMode) setLayoutModeState(loadedPrefs.layoutMode);
+    if (loadedPrefs.coverSize) setCoverSizeState(loadedPrefs.coverSize);
+    if (loadedPrefs.defaultRecordView) setDefaultRecordViewState(loadedPrefs.defaultRecordView);
   }, [loadedPrefs]);
   const [reduceMotion, setReduceMotion] = useState<boolean>(false);
 
@@ -202,19 +235,44 @@ export function ThemeProvider({
 
   const value = useMemo<ThemeContextValue>(() => {
     const palette = resolveThemePalette(resolvedScheme);
+    const emitPrefs = (overrides: Partial<ThemePrefs>) => {
+      const next: ThemePrefs = {
+        mode: overrides.mode ?? mode,
+        textScale: overrides.textScale ?? textScale,
+        layoutMode: overrides.layoutMode ?? layoutMode,
+        coverSize: overrides.coverSize ?? coverSize,
+        defaultRecordView: overrides.defaultRecordView ?? defaultRecordView,
+      };
+      onPrefsChange?.(next);
+    };
     return {
       mode,
       resolvedScheme,
       isDark: resolvedScheme === "dark",
       setMode: (next: ThemeMode) => {
         setModeState(next);
-        onPrefsChange?.({ mode: next, textScale });
+        emitPrefs({ mode: next });
       },
       textScale,
       setTextScale: (next: number) => {
         const v = clampTextScale(next);
         setTextScaleState(v);
-        onPrefsChange?.({ mode, textScale: v });
+        emitPrefs({ textScale: v });
+      },
+      layoutMode,
+      setLayoutMode: (next: LayoutModePref) => {
+        setLayoutModeState(next);
+        emitPrefs({ layoutMode: next });
+      },
+      coverSize,
+      setCoverSize: (next: CoverSizePref) => {
+        setCoverSizeState(next);
+        emitPrefs({ coverSize: next });
+      },
+      defaultRecordView,
+      setDefaultRecordView: (next: DefaultRecordViewPref) => {
+        setDefaultRecordViewState(next);
+        emitPrefs({ defaultRecordView: next });
       },
       colors: palette.colors,
       status: palette.status,
@@ -226,7 +284,7 @@ export function ThemeProvider({
       reduceMotion,
       activeButtonStyle: palette.activeButtonStyle,
     };
-  }, [mode, resolvedScheme, reduceMotion, fontsLoaded, textScale, onPrefsChange]);
+  }, [mode, resolvedScheme, reduceMotion, fontsLoaded, textScale, layoutMode, coverSize, defaultRecordView, onPrefsChange]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }

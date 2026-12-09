@@ -4,7 +4,7 @@ name: "01 launch and Settings version"
 - launchApp:
     clearState: true
 - extendedWaitUntil:
-    visible: "Open record .*"
+    visible: "Open recently added record .*|Open collection .*"
     timeout: 180000
 - takeScreenshot: 00-launch-library
 - tapOn: "Settings"

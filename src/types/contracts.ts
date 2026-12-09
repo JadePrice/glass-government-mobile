@@ -64,6 +64,13 @@ export interface MobileCatalogDocument {
   thumb_url: string | null;
 }
 
+export interface ReadingRoomCollectionMeta {
+  slug: string;
+  title: string;
+  blurb?: string;
+  count?: string;
+}
+
 export interface MobileCatalog {
   schema_version: 1;
   pack_hash: string;
@@ -74,7 +81,7 @@ export interface MobileCatalog {
     room_path: string;
     labels: Record<string, string>;
   };
-  collections: Array<Record<string, unknown>>;
+  collections: ReadingRoomCollectionMeta[];
   entities: Array<Record<string, unknown>>;
   facets: Array<{ name: string; label: string; multi?: boolean }>;
   documents: MobileCatalogDocument[];
@@ -89,6 +96,56 @@ export interface MobileManifest {
   search_weights: Record<string, number>;
   redirects: Array<{ from: string; to: string }>;
   excluded_slugs: string[];
+  /** Present only when the site publishes power maps (powermapkit mobile-feed). */
+  power_maps_url?: string;
+  power_maps_sha256?: string;
+}
+
+/** One quoted, verified record behind a power-map connection. */
+export interface PowerMapEvidence {
+  citation: string;
+  url: string;
+  locator: string;
+  quote: string;
+  claim: string;
+  verified_at: string;
+  /** Reading Room record this cites, when the room still serves it. */
+  room_slug?: string;
+}
+
+export interface PowerMapActor {
+  id: string;
+  name: string;
+  actor_type?: string;
+  role?: string;
+  description?: string;
+  room_entity?: string;
+}
+
+export interface PowerMapEdge {
+  from: string;
+  to: string;
+  relation: string;
+  label: string;
+  /** "active" | "inactive" | "disputed"; leads are never in the feed. */
+  status: string;
+  evidence: PowerMapEvidence[];
+}
+
+export interface PowerMap {
+  slug: string;
+  title: string;
+  description: string;
+  web_url: string;
+  actors: PowerMapActor[];
+  edges: PowerMapEdge[];
+  open_questions: Array<{ question: string; status: string }>;
+}
+
+export interface PowerMapsFeed {
+  schema_version: 1;
+  site: string;
+  maps: PowerMap[];
 }
 
 export interface SearchVocab {
@@ -123,7 +180,18 @@ export interface PagesDocument {
   lang?: string;
 }
 
-export type JurisdictionSlug = "madison" | "dane";
+export type JurisdictionSlug = string;
+
+export interface LegistarCatalogEntry {
+  slug: string;
+  name: string;
+  state: string;
+  beat: string;
+  listType: "tracked" | "calendar";
+  meetingCount: number | null;
+  portalUrl: string;
+  inAppSupported: boolean;
+}
 
 export interface JurisdictionMeta {
   slug: JurisdictionSlug | string;

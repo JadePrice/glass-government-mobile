@@ -17,8 +17,19 @@ permissions:
 
 jobs:
   ios-simulator-pass:
+    name: iOS Simulator Pass (${{ matrix.name }})
     runs-on: macos-26
     timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iphone
+            device_regex: "^iPhone [0-9]+$"
+            artifact: glass-government-mobile-ios-simulator-pass
+          - name: ipad
+            device_regex: "^iPad "
+            artifact: glass-government-mobile-ipad-simulator-pass
     steps:
       - uses: actions/checkout@v7
 
@@ -45,10 +56,12 @@ jobs:
             build
           test -f build/ios-sim/Build/Products/Release-iphonesimulator/GlassGovernment.app/main.jsbundle
 
-      - name: Boot an iPhone simulator and install
+      - name: Boot ${{ matrix.name }} simulator and install
+        env:
+          DEVICE_REGEX: ${{ matrix.device_regex }}
         run: |
           UDID=$(xcrun simctl list devices available -j \
-            | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+$"))] | last | .udid')
+            | jq -r --arg re "$DEVICE_REGEX" '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | test($re))] | last | .udid')
           test -n "$UDID" && test "$UDID" != null
           xcrun simctl list devices available | grep "$UDID"
           echo "UDID=$UDID" >> "$GITHUB_ENV"
@@ -61,37 +74,35 @@ jobs:
           curl -Ls "https://get.maestro.mobile.dev" | bash
           echo "$HOME/.maestro/bin" >> "$GITHUB_PATH"
 
-      - name: Run flows in order
+      - name: Run consolidated Maestro suite
         env:
           MAESTRO_DRIVER_STARTUP_TIMEOUT: "180000"
         run: |
           maestro --version
           mkdir -p qa/shots qa/logs
           cd qa/shots
-          fails=0
-          for f in ../../.maestro/ios-pass/0*.yaml; do
-            name=$(basename "$f" .yaml)
-            echo "::group::$name"
-            if maestro --device "$UDID" test "$f" > "../logs/$name.log" 2>&1; then
-              echo "$name: pass" | tee -a ../summary.txt
-            else
-              echo "$name: FAIL" | tee -a ../summary.txt
-              xcrun simctl io "$UDID" screenshot "fail-$name.png" || true
-              fails=$((fails + 1))
-            fi
-            tail -20 "../logs/$name.log"
-            echo "::endgroup::"
-          done
+          flows=(../../.maestro/ios-pass/0*.yaml)
+          echo "::group::maestro-suite-${{ matrix.name }}"
+          if maestro --device "$UDID" test "${flows[@]}" > "../logs/suite-${{ matrix.name }}.log" 2>&1; then
+            echo "${{ matrix.name }} suite: pass" | tee -a ../summary.txt
+            status=0
+          else
+            echo "${{ matrix.name }} suite: FAIL" | tee -a ../summary.txt
+            xcrun simctl io "$UDID" screenshot "fail-suite-${{ matrix.name }}.png" || true
+            status=1
+          fi
+          tail -40 "../logs/suite-${{ matrix.name }}.log"
+          echo "::endgroup::"
           cat ../summary.txt
           # Where Maestro writes takeScreenshot files depends on its version (next to
           # the flow, the working dir, or ~/.maestro/tests); collect the named ones.
           find ../../.maestro "$HOME/.maestro/tests" -name '[0-9]*.png' -exec cp {} . \; 2>/dev/null || true
           ls
-          test "$fails" -eq 0
+          test "$status" -eq 0
 
       - name: Upload screenshots and logs
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: glass-government-mobile-ios-simulator-pass
+          name: ${{ matrix.artifact }}
           path: qa/

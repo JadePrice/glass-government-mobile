@@ -127,6 +127,18 @@ CREATE TABLE IF NOT EXISTS starred_bodies (
   PRIMARY KEY (jurisdiction, body_name)
 );
 
+CREATE TABLE IF NOT EXISTS power_maps (
+  slug TEXT PRIMARY KEY,
+  title TEXT NOT NULL,
+  position INTEGER NOT NULL,
+  body_json TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS favorite_records (
+  slug TEXT PRIMARY KEY,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS scheduled_reminders (
   id TEXT PRIMARY KEY,
   jurisdiction TEXT NOT NULL,
@@ -187,6 +199,26 @@ export function setAppDbForTesting(adapter: SqliteAdapter | null): void {
 }
 
 /**
+ * Run transactions one at a time. expo-sqlite's `withTransactionAsync` is not
+ * exclusive: a second BEGIN on the same connection fails, and its statements
+ * would join (and roll back with) the first. Screens start syncs without
+ * waiting (Meetings runs the static feed, ICS and live upserts together), so
+ * every transaction goes through this queue. Never start a transaction inside
+ * another: it would wait on itself.
+ */
+export function createTransactionQueue(): <T>(run: () => Promise<T>) => Promise<T> {
+  let tail: Promise<unknown> = Promise.resolve();
+  return <T>(run: () => Promise<T>): Promise<T> => {
+    const next = tail.then(run, run);
+    tail = next.then(
+      () => undefined,
+      () => undefined,
+    );
+    return next;
+  };
+}
+
+/**
  * Lazily open and initialize the on-device Expo SQLite database.
  */
 export async function getAppDb(): Promise<SqliteAdapter> {
@@ -200,6 +232,7 @@ export async function getAppDb(): Promise<SqliteAdapter> {
   initPromise = (async () => {
     const SQLite = await import("expo-sqlite");
     const raw = await SQLite.openDatabaseAsync("glass-government.db");
+    const inQueue = createTransactionQueue();
     const adapter: SqliteAdapter = {
       execAsync: (sql) => raw.execAsync(sql),
       runAsync: (sql, params) =>
@@ -208,13 +241,14 @@ export async function getAppDb(): Promise<SqliteAdapter> {
         params ? raw.getAllAsync<T>(sql, params as never) : raw.getAllAsync<T>(sql),
       getFirstAsync: <T>(sql: string, params?: unknown[]) =>
         params ? raw.getFirstAsync<T>(sql, params as never) : raw.getFirstAsync<T>(sql),
-      withTransactionAsync: async <T>(fn: () => Promise<T>): Promise<T> => {
-        let result!: T;
-        await raw.withTransactionAsync(async () => {
-          result = await fn();
-        });
-        return result;
-      },
+      withTransactionAsync: <T>(fn: () => Promise<T>): Promise<T> =>
+        inQueue(async () => {
+          let result!: T;
+          await raw.withTransactionAsync(async () => {
+            result = await fn();
+          });
+          return result;
+        }),
     };
     await initDatabase(adapter);
     try {

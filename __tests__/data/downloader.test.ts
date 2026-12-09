@@ -3,8 +3,12 @@ import { initDatabase } from "../../src/data/db";
 import {
   deleteOfflineRecord,
   downloadAndVerifyRecord,
+  evictPreviewLru,
+  fetchVerifiedPreview,
+  getExistingVerifiedPreview,
   getStorageSummary,
   LARGE_FILE_BYTES,
+  removePreviewForSlug,
   shouldWarnCellular,
   verifyLocalRecordIntegrity,
 } from "../../src/data/downloader";
@@ -289,5 +293,98 @@ describe("downloader", () => {
     const stored = await getRecord(db, flock.slug);
     expect(stored?.download_state).toBe("failed");
     expect(stored?.verified_at).toBeNull();
+  });
+
+  it("fetches SHA-256-verified previews into gg-preview, enforces LRU, and promotes to Save Offline without re-downloading", async () => {
+    const flock = await seedRecord(db, {
+      ...(catalogGolden.documents[0] as unknown as MobileCatalogDocument),
+      pages_url: null,
+    });
+    const rec2 = await seedRecord(db, {
+      ...(catalogGolden.documents[1] as unknown as MobileCatalogDocument),
+      pages_url: null,
+    });
+
+    const deleted: string[] = [];
+    const badRes = await fetchVerifiedPreview(db, flock, {
+      downloadFile: async (_u, dest) => dest,
+      hashFile: async () => "bad".padEnd(64, "0"),
+      deleteFile: async (uri) => {
+        deleted.push(uri);
+      },
+      previewDir: async () => "file:///cache/gg-preview/",
+    });
+    expect(badRes.ok).toBe(false);
+    expect(deleted).toEqual(["file:///cache/gg-preview/flock-safety-contract.pdf"]);
+
+    const previewRes = await fetchVerifiedPreview(db, flock, {
+      downloadFile: async (_u, dest) => dest,
+      hashFile: async () => flock.file!.sha256,
+      deleteFile: async (uri) => {
+        deleted.push(uri);
+      },
+      previewDir: async () => "file:///cache/gg-preview/",
+      exists: async () => true,
+      fileSize: async () => 1024,
+    });
+    expect(previewRes.ok).toBe(true);
+    expect(previewRes.path).toBe("file:///cache/gg-preview/flock-safety-contract.pdf");
+    expect(
+      await getExistingVerifiedPreview(db, flock, {
+        hashFile: async () => flock.file!.sha256,
+        exists: async () => true,
+      }),
+    ).toBe("file:///cache/gg-preview/flock-safety-contract.pdf");
+
+    await fetchVerifiedPreview(db, rec2, {
+      downloadFile: async (_u, dest) => dest,
+      hashFile: async () => rec2.file!.sha256,
+      deleteFile: async () => {},
+      previewDir: async () => "file:///cache/gg-preview/",
+      exists: async () => true,
+      fileSize: async () => 512,
+    });
+    const evicted = await evictPreviewLru(db, {
+      maxFiles: 1,
+      protectSlug: rec2.slug,
+      deleteFile: async (uri) => {
+        deleted.push(uri);
+      },
+    });
+    expect(evicted).toEqual([flock.slug]);
+    await removePreviewForSlug(db, rec2.slug, async (uri) => {
+      deleted.push(uri);
+    });
+
+    await fetchVerifiedPreview(db, flock, {
+      downloadFile: async (_u, dest) => dest,
+      hashFile: async () => flock.file!.sha256,
+      deleteFile: async () => {},
+      previewDir: async () => "file:///cache/gg-preview/",
+      exists: async () => true,
+      fileSize: async () => 1024,
+    });
+    const netDownloads: string[] = [];
+    const promotedCopies: Array<{ src: string; dest: string }> = [];
+    const promotedRes = await downloadAndVerifyRecord(db, flock, {
+      downloadFile: async (u, dest) => {
+        netDownloads.push(u);
+        return dest;
+      },
+      copyFile: async (src, dest) => {
+        promotedCopies.push({ src, dest });
+        return dest;
+      },
+      exists: async () => true,
+      hashFile: async () => flock.file!.sha256,
+      deleteFile: async (uri) => {
+        deleted.push(uri);
+      },
+    });
+    expect(promotedRes.ok).toBe(true);
+    expect(promotedRes.promotedFromPreview).toBe(true);
+    expect(netDownloads).toHaveLength(0);
+    expect(promotedCopies).toHaveLength(1);
+    expect(promotedCopies[0].src).toBe("file:///cache/gg-preview/flock-safety-contract.pdf");
   });
 });

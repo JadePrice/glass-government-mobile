@@ -6,7 +6,7 @@
 #   tools/android-emulator.sh up               boot emulator + Metro, launch the app
 #   tools/android-emulator.sh down             stop both
 #   tools/android-emulator.sh status           devices, processes, Metro
-#   tools/android-emulator.sh install <apk>    install a debug APK (CI artifact)
+#   tools/android-emulator.sh install <apk>    install a debug APK (CI artifact) and keep it in the boot snapshot
 #   tools/android-emulator.sh restart-metro    pick up new commits (Metro does not watch files here)
 #   tools/android-emulator.sh shot [file.png]  screenshot
 #   tools/android-emulator.sh labels           list on-screen text and accessibility labels
@@ -26,6 +26,12 @@
 #   GG_AVD             AVD name (default: gg-pixel)
 #   GG_AVD_IMAGE       system image (default: system-images;android-35;google_apis;x86_64)
 #   GG_EMU_STATE       logs and pid files (default: $HOME/.cache/gg-emulator)
+#   GG_WINDOW=1        show the emulator in a window on the host's desktop (DISPLAY, default :0)
+#                      for hands-on testing over remote desktop; the default is headless
+#   GG_GPU             emulator -gpu mode (default: host whenever the host has a desktop on
+#                      DISPLAY, headless runs included; swiftshader_indirect without one)
+#   GG_KEEP_STATE=1    save the emulator's state on exit (sign-ins, settings); the default
+#                      always boots the saved default_boot snapshot, for repeatable test runs
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -55,8 +61,23 @@ booted() { [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" 
 start_emulator() {
   if ! running emulator; then
     [ -r /dev/kvm ] && [ -w /dev/kvm ] || echo "warning: no read/write access to /dev/kvm; the emulator will be very slow or refuse to start" >&2
-    setsid nohup emulator -avd "$AVD" -no-window -no-audio -no-boot-anim \
-      -gpu swiftshader_indirect -no-snapshot-save >"$STATE/emulator.log" 2>&1 &
+    local opts=(-avd "$AVD" -no-audio -no-boot-anim)
+    # The host GPU is much faster than software rendering, headless too. On
+    # mint (Intel Iris Plus 655) a headless run with -gpu host dumped the
+    # accessibility tree 40% faster and drew a third as many janky frames.
+    # It needs the desktop's X server; without one, fall back to software.
+    local gpu=swiftshader_indirect
+    if [ -S "/tmp/.X11-unix/X0" ]; then
+      export DISPLAY="${DISPLAY:-:0}" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
+      gpu=host
+    fi
+    if [ "${GG_WINDOW:-0}" = 1 ]; then
+      opts+=(-gpu "${GG_GPU:-$gpu}")
+    else
+      opts+=(-no-window -gpu "${GG_GPU:-$gpu}")
+    fi
+    [ "${GG_KEEP_STATE:-0}" = 1 ] || opts+=(-no-snapshot-save)
+    setsid nohup emulator "${opts[@]}" >"$STATE/emulator.log" 2>&1 &
     echo $! >"$STATE/emulator.pid"
   fi
   adb wait-for-device
@@ -144,6 +165,33 @@ tap() {
   adb shell input tap $xy
 }
 
+# Vertical swipe through the middle of the screen as it is now (rotation
+# included), so it lands on phones and tablets alike: down = see lower content.
+swipe() {
+  local wh w h x top bottom
+  wh="$(adb shell dumpsys window displays 2>/dev/null | grep -o 'cur=[0-9]*x[0-9]*' | head -1 | cut -d= -f2)"
+  w="${wh%x*}"; h="${wh#*x}"
+  if [ -z "$wh" ] || [ -z "$w" ] || [ -z "$h" ]; then w=1080; h=2400; fi
+  x=$((w / 2)); top=$((h * 30 / 100)); bottom=$((h * 75 / 100))
+  if [ "${1:-down}" = up ]; then
+    adb shell input swipe "$x" "$top" "$x" "$bottom" "${2:-300}"
+  else
+    adb shell input swipe "$x" "$bottom" "$x" "$top" "${2:-300}"
+  fi
+}
+
+# tap, scrolling down first (up to 6 times) when the label is below the fold.
+tap_scroll() {
+  local i
+  for i in 0 1 2 3 4 5 6; do
+    nodes | awk -F'\t' -v w="$1" '$2 == w || $3 == w { f = 1 } END { exit !f }' && { tap "$1"; return; }
+    swipe down
+    sleep 1
+  done
+  echo "not on screen: $1" >&2
+  return 1
+}
+
 case "${1:-status}" in
   setup)
     : "${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
@@ -167,7 +215,14 @@ case "${1:-status}" in
     running emulator && echo "emulator: running" || echo "emulator: stopped"
     running metro && echo "metro: $(curl -s "localhost:$PORT/status" || echo starting)" || echo "metro: stopped" ;;
   install)
-    adb install -r "${2:?usage: install <apk>}" ;;
+    # The emulator boots from the default_boot snapshot and runs with
+    # -no-snapshot-save, so an install is lost at the next boot unless the
+    # snapshot is saved again here.
+    apk="${2:?usage: install <apk>}"
+    start_emulator
+    adb install -r "$apk"
+    adb emu avd snapshot save default_boot >/dev/null
+    echo "installed and saved to the default_boot snapshot: $(adb shell dumpsys package "$APP_ID" | grep -m1 versionName | tr -d ' \r')" ;;
   restart-metro)
     stop metro; start_metro
     adb shell am force-stop "$APP_ID"; launch
@@ -188,8 +243,8 @@ case "${1:-status}" in
     adb shell input text "$(printf '%s' "${2:?usage: type \"<text>\"}" | sed 's/ /%s/g')" ;;
   scroll)
     case "${2:-down}" in
-      down) adb shell input swipe 540 1800 540 600 300 ;;
-      up) adb shell input swipe 540 600 540 1800 300 ;;
+      down) swipe down ;;
+      up) swipe up ;;
       *) echo "usage: scroll down|up" >&2; exit 2 ;;
     esac ;;
   adb)
@@ -198,17 +253,17 @@ case "${1:-status}" in
     dismiss_anr
     tap "Settings" || true
     sleep 3
-    tap "Run the self-test"   # Settings: opens the screen
+    tap_scroll "Run the self-test"   # Settings: opens the screen (below the fold at large text)
     sleep 3
     tap "Run the self-test"   # Self-test screen: runs it
     i=0
     until nodes | grep -q "passed, .* to check, .* failed"; do
       i=$((i + 1)); [ "$i" -gt 60 ] && { echo "self-test did not finish in 2 minutes" >&2; exit 1; }
-      adb shell input swipe 540 1800 540 600 200
+      swipe down 200
       sleep 2
     done
     # Results are announced as "<check>: Pass|Check|Fail. <detail>"; scroll to collect all.
-    { nodes; adb shell input swipe 540 600 540 2000 200; sleep 1; nodes; } \
+    { nodes; swipe up 200; sleep 1; nodes; } \
       | cut -f2,3 | tr '\t' '\n' | grep -E ': (Pass|Check|Fail)\. |passed, .* failed' | awk '!seen[$0]++' ;;
   logs)
     adb logcat -d | grep -E "ReactNativeJS|AndroidRuntime: FATAL|E AndroidRuntime" | tail -40 ;;

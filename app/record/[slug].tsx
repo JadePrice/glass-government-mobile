@@ -29,6 +29,7 @@ import { openReader, useFocusEffectSafe } from "../../src/reader/nav";
 import { resolveViewerSource } from "../../src/reader/viewerSource";
 import { savedCopyCheckLine, tidyRecordSummary } from "../../src/data/libraryView";
 import { getAppDb } from "../../src/data/db";
+import { isFavorite, toggleFavorite } from "../../src/data/favorites";
 import {
   addToDossier,
   createDossier,
@@ -37,6 +38,8 @@ import {
 import {
   deleteOfflineRecord,
   downloadAndVerifyRecord,
+  fetchVerifiedPreview,
+  getExistingVerifiedPreview,
   shouldWarnCellular,
   verifyLocalRecordIntegrity,
 } from "../../src/data/downloader";
@@ -47,6 +50,7 @@ import {
   setLastReadPage,
 } from "../../src/data/roomSync";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../src/theme/ThemeContext";
+import { useLayout } from "../../src/theme/useLayout";
 import type {
   Dossier,
   PagesDocument,
@@ -147,8 +151,9 @@ function RecordPdfPreview({
 export default function RecordDetailScreen() {
   const styles = useScaledStyles(baseStyles);
   const { height: windowHeight } = useWindowDimensions();
+  const layout = useLayout();
   const { slug, initialPage, initialMode } = readRouteParams();
-  const { colors, status, radii, fontFamilies, activeButtonStyle, textScale } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, textScale, defaultRecordView } = useTheme();
 
   const [loading, setLoading] = useState(true);
   // Focus management: when the full-screen reader closes, a screen reader's
@@ -172,7 +177,8 @@ export default function RecordDetailScreen() {
   const [pagesUnavailableReason, setPagesUnavailableReason] = useState<string | null>(
     null,
   );
-  const [mode, setMode] = useState<ReaderMode>("document");
+  const [mode, setMode] = useState<ReaderMode>(initialMode ?? defaultRecordView);
+  const [summaryExpanded, setSummaryExpanded] = useState(false);
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pdfPageCount, setPdfPageCount] = useState<number>(0);
   const [pdfLoadError, setPdfLoadError] = useState<boolean>(false);
@@ -182,10 +188,14 @@ export default function RecordDetailScreen() {
   const [lineHeightScale, setLineHeightScale] = useState<number>(1.55);
 
   const [downloadBusy, setDownloadBusy] = useState(false);
+  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  const [previewBusy, setPreviewBusy] = useState(false);
+  const [previewError, setPreviewError] = useState<string | null>(null);
   const [largeFileModalOpen, setLargeFileModalOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
 
+  const [favorite, setFavorite] = useState(false);
   const [dossierModalOpen, setDossierModalOpen] = useState(false);
   const [dossiers, setDossiers] = useState<Dossier[]>([]);
   const [newDossierName, setNewDossierName] = useState("");
@@ -347,6 +357,8 @@ export default function RecordDetailScreen() {
       const refreshed = await getRecord(db, record.slug);
       if (refreshed) setRecord(refreshed);
       if (res.ok) {
+        setPreviewPath(null);
+        setPreviewError(null);
         setStatusMessage("Downloaded and verified against published SHA-256.");
       } else {
         setStatusError(res.error || "Download or SHA-256 verification failed.");
@@ -359,6 +371,55 @@ export default function RecordDetailScreen() {
       setDownloadBusy(false);
     }
   };
+
+  const loadPreviewNow = useCallback(async (target: StoredRecord) => {
+    if (!target.file || target.file.snapshot || target.download_state === "verified") return;
+    if (!target.file.sha256 || !(target.file.download_url || target.file.url)) return;
+    setPreviewBusy(true);
+    setPreviewError(null);
+    try {
+      const db = await getAppDb();
+      const res = await fetchVerifiedPreview(db, target);
+      if (res.ok && res.path) {
+        setPreviewPath(res.path);
+      } else {
+        setPreviewError(res.error || "Could not load document preview.");
+      }
+    } catch {
+      setPreviewError("Could not load document preview.");
+    } finally {
+      setPreviewBusy(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    setPreviewPath(null);
+    setPreviewError(null);
+    if (!record || !record.file || record.file.snapshot || record.download_state === "verified") {
+      return;
+    }
+    const target = record;
+    void (async () => {
+      try {
+        const db = await getAppDb();
+        const cached = await getExistingVerifiedPreview(db, target);
+        if (!active) return;
+        if (cached) {
+          setPreviewPath(cached);
+          return;
+        }
+        if (!shouldWarnCellular(target.file!.bytes)) {
+          await loadPreviewNow(target);
+        }
+      } catch {
+        // Non-fatal: user can still tap Save Offline or Load preview.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [record, loadPreviewNow]);
 
   const handleSaveOfflinePress = () => {
     if (!record || !record.file) return;
@@ -399,6 +460,31 @@ export default function RecordDetailScreen() {
     const refreshed = await getRecord(db, record.slug);
     if (refreshed) setRecord(refreshed);
     setStatusMessage("Offline copy removed from device.");
+  };
+
+  useEffect(() => {
+    let active = true;
+    if (!slug) return;
+    void (async () => {
+      try {
+        const db = await getAppDb();
+        const fav = await isFavorite(db, slug);
+        if (active) setFavorite(fav);
+      } catch {
+        // Non-fatal: the toggle starts off.
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [slug]);
+
+  const handleToggleFavorite = async () => {
+    if (!record) return;
+    const db = await getAppDb();
+    const next = await toggleFavorite(db, record.slug);
+    setFavorite(next);
+    setStatusMessage(next ? "Added to Favorites." : "Removed from Favorites.");
   };
 
   const handleBookmarkPage = async () => {
@@ -579,76 +665,35 @@ export default function RecordDetailScreen() {
   }
 
   const PdfComponent = getSafePdfComponent();
-  // Only a verified local file reaches the viewer (see src/reader/viewerSource.ts).
-  const viewerSource = resolveViewerSource(record);
+  // Only a verified saved file or verified gg-preview copy reaches the viewer.
+  const viewerSource = resolveViewerSource(record, previewPath);
 
   const isDownloaded = record.download_state === "verified";
   const hasOcrText = pages.length > 0;
   const savedCopyLine =
     record.file !== null && !record.file.snapshot ? savedCopyCheckLine(record) : null;
   const cleanSummary = tidyRecordSummary(record.summary);
+  const summaryLinesCollapsed = 3;
+  const canToggleSummary = cleanSummary.length > (layout.isCompact ? 140 : 200);
 
-  return (
-    <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
-      <ScrollView contentContainerStyle={styles.content}>
-        <ProvenanceHeader
-          slug={record.slug}
-          title={record.title}
-          agency={record.agency}
-          date={record.date}
-          collection={record.group}
-          verified={record.verified}
-          badge={record.badge}
-          citation={record.citation}
-          citations={record.citations}
-          archiveUrl={record.archive_url}
-          file={record.file}
-        />
+  const metaColumn = (
+    <>
+      <ProvenanceHeader
+        part="top"
+        slug={record.slug}
+        title={record.title}
+        agency={record.agency}
+        date={record.date}
+        collection={record.group}
+        verified={record.verified}
+        badge={record.badge}
+        citation={record.citation}
+        citations={record.citations}
+        archiveUrl={record.archive_url}
+        file={record.file}
+      />
 
-        {cleanSummary || record.display.notes || record.notes ? (
-          <View
-            style={[
-              styles.card,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.rule,
-                borderRadius: radii.radius,
-              },
-            ]}
-          >
-            {cleanSummary ? (
-              <Text
-                style={[
-                  styles.summaryText,
-                  { color: colors.ink, fontFamily: fontFamilies.body },
-                ]}
-              >
-                {cleanSummary}
-              </Text>
-            ) : null}
-            {record.display.notes || record.notes ? (
-              <Text
-                style={[
-                  styles.notesText,
-                  { color: colors["ink-soft"], fontFamily: fontFamilies.body },
-                ]}
-              >
-                {record.display.notes || record.notes}
-              </Text>
-            ) : null}
-          </View>
-        ) : null}
-
-        {savedCopyLine ? (
-          <Text
-            testID="saved-copy-check"
-            style={[styles.notesText, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
-          >
-            {savedCopyLine}
-          </Text>
-        ) : null}
-
-        {/* Action Bar */}
+      {cleanSummary || record.display.notes || record.notes ? (
         <View
           style={[
             styles.card,
@@ -659,7 +704,82 @@ export default function RecordDetailScreen() {
             },
           ]}
         >
-          <View style={styles.actionRow}>
+          {cleanSummary ? (
+            <>
+              <Text
+                testID="record-summary-text"
+                numberOfLines={canToggleSummary && !summaryExpanded ? summaryLinesCollapsed : undefined}
+                style={[
+                  styles.summaryText,
+                  { color: colors.ink, fontFamily: fontFamilies.body },
+                ]}
+              >
+                {cleanSummary}
+              </Text>
+              {canToggleSummary ? (
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={summaryExpanded ? "Show less of the summary" : "Show more of the summary"}
+                  accessibilityState={{ expanded: summaryExpanded }}
+                  onPress={() => setSummaryExpanded((prev) => !prev)}
+                  style={[styles.summaryToggleBtn, minTouchTargetStyle]}
+                >
+                  <Text
+                    style={[
+                      styles.summaryToggleText,
+                      { color: colors.link, fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {summaryExpanded ? "Less" : "More"}
+                  </Text>
+                </Pressable>
+              ) : null}
+            </>
+          ) : null}
+          {record.display.notes || record.notes ? (
+            <View style={styles.archiveNotesBox}>
+              <Text
+                style={[
+                  styles.archiveNotesHeading,
+                  { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                ]}
+              >
+                Archive notes
+              </Text>
+              <Text
+                style={[
+                  styles.notesText,
+                  { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+                ]}
+              >
+                {record.display.notes || record.notes}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      ) : null}
+
+      {savedCopyLine ? (
+        <Text
+          testID="saved-copy-check"
+          style={[styles.notesText, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
+        >
+          {savedCopyLine}
+        </Text>
+      ) : null}
+
+      {/* Action Bar */}
+      <View
+        style={[
+          styles.card,
+          {
+            backgroundColor: colors.surface,
+            borderColor: colors.rule,
+            borderRadius: radii.radius,
+          },
+        ]}
+      >
+        <View style={styles.actionRow}>
             {record.file !== null && !record.file.snapshot ? (
               !isDownloaded ? (
                 <Pressable
@@ -744,6 +864,36 @@ export default function RecordDetailScreen() {
             ) : null}
 
             <Pressable
+              accessibilityRole="switch"
+              accessibilityLabel="Favorite"
+              accessibilityHint={
+                favorite ? "Removes this record from Favorites" : "Adds this record to Favorites"
+              }
+              accessibilityState={{ checked: favorite }}
+              onPress={() => {
+                void handleToggleFavorite();
+              }}
+              style={[
+                styles.actionBtn,
+                minTouchTargetStyle,
+                favorite
+                  ? activeButtonStyle.container
+                  : { borderColor: colors.rule, backgroundColor: colors["surface-sunk"] },
+                { borderRadius: radii.radius },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.actionBtnText,
+                  favorite ? activeButtonStyle.text : { color: colors.ink },
+                  { fontFamily: fontFamilies.display },
+                ]}
+              >
+                {favorite ? "\u2605 Favorited" : "\u2606 Favorite"}
+              </Text>
+            </Pressable>
+
+            <Pressable
               accessibilityRole="button"
               accessibilityLabel="Save record to dossier"
               onPress={() => {
@@ -820,7 +970,27 @@ export default function RecordDetailScreen() {
           ) : null}
         </View>
 
-        <ContentGate gate={record.display.gate} notice={record.display.notice}>
+      {/* Source, share, file check and cite sit under the actions, so Read
+          and Save stay on the first screen. */}
+      <ProvenanceHeader
+        part="details"
+        slug={record.slug}
+        title={record.title}
+        agency={record.agency}
+        date={record.date}
+        collection={record.group}
+        verified={record.verified}
+        badge={record.badge}
+        citation={record.citation}
+        citations={record.citations}
+        archiveUrl={record.archive_url}
+        file={record.file}
+      />
+      </>
+  );
+
+  const viewerColumn = (
+    <ContentGate gate={record.display.gate} notice={record.display.notice}>
           {/* 3-mode switcher */}
           <View
             style={styles.modeRow}
@@ -904,7 +1074,7 @@ export default function RecordDetailScreen() {
                 <Text
                   style={[
                     styles.pageBanner,
-                    { color: colors["ink-soft"], fontFamily: fontFamilies.mono },
+                    { color: colors["ink-soft"], fontFamily: fontFamilies.display },
                   ]}
                 >
                   Page {currentPage}
@@ -932,32 +1102,80 @@ export default function RecordDetailScreen() {
                 </Pressable>
 
                 {viewerSource.kind === "pdf" && PdfComponent && !pdfLoadError ? (
-                  <View style={[styles.pdfFrame, { height: Math.max(360, Math.round(windowHeight * 0.62)) }]}>
-                    <RecordPdfPreview
-                      key={viewerSource.uri}
-                      Pdf={PdfComponent}
-                      uri={viewerSource.uri}
-                      startPage={currentPage}
-                      onLoadComplete={(numPages: number) => setPdfPageCount(numPages)}
-                      onPageChanged={(pageNum: number) => {
-                        void updatePage(pageNum);
-                      }}
-                      onError={() => setPdfLoadError(true)}
-                      style={styles.pdfView}
-                    />
-                  </View>
+                  <>
+                    {viewerSource.isPreview ? (
+                      <Text
+                        accessibilityLiveRegion="polite"
+                        style={[
+                          styles.feedback,
+                          { color: status["ok-ink"], fontFamily: fontFamilies.display },
+                        ]}
+                      >
+                        Temporary preview: matches published SHA-256. Save Offline to keep it on this device.
+                      </Text>
+                    ) : null}
+                    <View style={[styles.pdfFrame, { height: Math.max(360, Math.round(windowHeight * 0.62)) }]}>
+                      <RecordPdfPreview
+                        key={viewerSource.uri}
+                        Pdf={PdfComponent}
+                        uri={viewerSource.uri}
+                        startPage={currentPage}
+                        onLoadComplete={(numPages: number) => setPdfPageCount(numPages)}
+                        onPageChanged={(pageNum: number) => {
+                          void updatePage(pageNum);
+                        }}
+                        onError={() => setPdfLoadError(true)}
+                        style={styles.pdfView}
+                      />
+                    </View>
+                  </>
                 ) : record.file.snapshot ? (
                   <GapBanner
                     kind="unavailable"
                     subject="Archived web page"
                     reason={`This record is an archived web page${record.file.snapshot.captured ? ` (captured ${record.file.snapshot.captured})` : ""}. The app does not replay web pages; use the browser link above to open it on Glass Government.`}
                   />
+                ) : previewBusy ? (
+                  <View style={styles.previewLoadingBox}>
+                    <ActivityIndicator color={colors.ink} />
+                    <Text style={[styles.notesText, { color: colors["ink-soft"], fontFamily: fontFamilies.display }]}>
+                      Loading and verifying preview…
+                    </Text>
+                  </View>
                 ) : viewerSource.kind === "needs-save" ? (
-                  <GapBanner
-                    kind="unavailable"
-                    subject="Document"
-                    reason="Save this document offline to read it here. The app checks the saved file against its published SHA-256 before opening it. Text mode works without saving."
-                  />
+                  <View style={styles.previewPromptWrap}>
+                    <GapBanner
+                      kind="unavailable"
+                      subject="Document"
+                      reason={
+                        previewError
+                          ? `${previewError} Save Offline or try Text mode while offline.`
+                          : shouldWarnCellular(record.file.bytes)
+                            ? `This file is ${formatMb(record.file.bytes)}. Tap Load preview or Save Offline to verify and open it, or use Text mode.`
+                            : "Save this document offline or retry preview to verify its published SHA-256 before opening."
+                      }
+                    />
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Load preview (${formatMb(record.file.bytes)})`}
+                      onPress={() => {
+                        void loadPreviewNow(record);
+                      }}
+                      style={[
+                        styles.actionBtn,
+                        minTouchTargetStyle,
+                        {
+                          borderColor: colors.rule,
+                          backgroundColor: colors["surface-sunk"],
+                          borderRadius: radii.radius,
+                        },
+                      ]}
+                    >
+                      <Text style={[styles.actionBtnText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                        {`Load preview (${formatMb(record.file.bytes)})`}
+                      </Text>
+                    </Pressable>
+                  </View>
                 ) : viewerSource.kind === "unsupported" ? (
                   <GapBanner
                     kind="unavailable"
@@ -1130,7 +1348,7 @@ export default function RecordDetailScreen() {
                     <Text
                       style={[
                         styles.pageBanner,
-                        { color: colors["ink-soft"], fontFamily: fontFamilies.mono },
+                        { color: colors["ink-soft"], fontFamily: fontFamilies.display },
                       ]}
                     >
                       Page {currentPage} of {pages.length}
@@ -1263,7 +1481,37 @@ export default function RecordDetailScreen() {
             />
           ) : null}
         </ContentGate>
-      </ScrollView>
+  );
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+      {layout.allowSplit ? (
+        <View testID="record-split-layout" style={styles.splitRow}>
+          <ScrollView
+            style={[styles.splitLeft, { borderRightColor: colors.rule }]}
+            contentContainerStyle={styles.content}
+          >
+            {metaColumn}
+          </ScrollView>
+          <ScrollView style={styles.splitRight} contentContainerStyle={styles.content}>
+            {viewerColumn}
+          </ScrollView>
+        </View>
+      ) : (
+        <ScrollView
+          contentContainerStyle={[
+            styles.content,
+            {
+              maxWidth: layout.contentMaxWidth,
+              width: "100%",
+              alignSelf: "center",
+            },
+          ]}
+        >
+          {metaColumn}
+          {viewerColumn}
+        </ScrollView>
+      )}
 
       {/* Large File (>25MB) Confirmation Modal */}
       <Modal
@@ -1622,6 +1870,15 @@ const baseStyles = StyleSheet.create({
     justifyContent: "center",
     padding: 20,
   },
+  previewLoadingBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingVertical: 14,
+  },
+  previewPromptWrap: {
+    gap: 10,
+  },
   modalCard: {
     borderWidth: 1,
     padding: 16,
@@ -1657,5 +1914,39 @@ const baseStyles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 8,
     fontSize: 14,
+  },
+  splitRow: {
+    flex: 1,
+    flexDirection: "row",
+  },
+  splitLeft: {
+    width: 380,
+    flexGrow: 0,
+    flexShrink: 0,
+    borderRightWidth: 1,
+  },
+  splitRight: {
+    flex: 1,
+    minWidth: 0,
+  },
+  summaryToggleBtn: {
+    alignSelf: "flex-start",
+    justifyContent: "center",
+    paddingVertical: 4,
+  },
+  summaryToggleText: {
+    fontSize: 14,
+    fontWeight: "700",
+    textDecorationLine: "underline",
+  },
+  archiveNotesBox: {
+    marginTop: 6,
+    gap: 2,
+  },
+  archiveNotesHeading: {
+    fontSize: 12,
+    fontWeight: "700",
+    letterSpacing: 0.6,
+    textTransform: "uppercase",
   },
 });

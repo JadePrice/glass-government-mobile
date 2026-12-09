@@ -7,6 +7,40 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 ## [Unreleased]
 
 ### Added
+- Power Maps: Library shows the power maps published on glassgovernment.org. Each map lists its parties and connections; tap a connection to read the quoted records behind it and open a cited record in the app. A map the site takes down leaves the app at the next sync.
+
+### Changed
+- The Dossiers tab is now called Saved. It holds dossiers, Favorites, starred bodies and offline files.
+- Wipe all local data moved from the Saved tab to the bottom of Settings, with the same confirmation.
+- Every button and filter is at least 48 points tall and wide (was 44), the Android minimum, on both platforms.
+- Library: Feeds / Export and Sync catalog are in a Menu button at the top. Pull down still syncs. The agency filter shows only after you search, pick a filter or open a collection.
+- Library: a record that lists several agencies now gives each one its own filter chip, and long agency names stay on one line.
+- Library on iPad and other wide screens: the logo shows once, in the side rail, and section headings are a little larger.
+- Record: Read, Save Offline and Favorite come right after the title and summary. Official source, Share, the file check (SHA-256) and Cite follow them.
+- Record: the summary shows three lines with More and Less.
+- Official source and Open archived page are plain buttons, no underline.
+- Empty sections ("None listed") are one plain sentence instead of a badge, a heading and a sentence.
+- Self-test: a feed the site has not published yet shows as a Note, not as something to check.
+
+### Fixed
+- Meetings no longer disappear when the daily offline meetings file and the live list refresh at the same time. Meetings from the live list stay, newer live details are not replaced by the older daily file, and searching agenda items still works after a live refresh.
+- Wipe all local data now cancels meeting reminders too. Before, reminders you had set still went off after a wipe.
+- Syncs that run at the same time (for example the meetings file, the calendar feed and the live list) no longer cancel each other's saved rows.
+- Power maps: "Verified" dates show the right day. A date such as November 26 showed as November 25 in US time zones.
+- Meetings: the "updated" time from the calendar feed shows as a date and time instead of a code like 20261204T120000Z.
+- Self-test: when the daily meetings file is not published yet, the Note now says agenda items are not available offline (the Meetings list itself still works).
+
+## [0.2.0] - 2026-12-07
+
+### Added
+- Favorites: tap Favorite on a record to keep it. Library has a Favorites filter next to All and Downloaded, favorited rows show a star, and Dossiers lists your favorites with Open and Remove. Favorites stay on this device; Wipe all local data clears them.
+- Library opens on a hub: search, Recently Added, and Collections with record counts. Tap a collection, search, or choose a filter to see the records; "Browse all records" lists everything.
+- A small Glass Government logo on the Library hub and in Settings, and a link to the full website.
+- All text uses Atkinson Hyperlegible, a typeface designed to be easy to read. Record counts, page numbers and file sizes use it too instead of the narrow code font (hashes and links still use the code font).
+- Meetings refreshes when you come back to the tab, and lists more Legistar jurisdictions, with Madison and Dane County first.
+- Meetings calendar view, and exports: add a meeting to your calendar (.ics), or export meetings and records as CSV, JSON or Markdown from Feeds / Export.
+- Records open faster: small files load a checked preview before you save them. Save Offline reuses that preview instead of downloading again.
+- Tablets, iPad and Mac: a side navigation rail, larger type and covers, and two-pane record and reader screens on wide windows. Phone layouts are unchanged by this.
 - Citations now match the website: Cite shows MLA 9th, Chicago 17th and APA 7th tabs (the ones the record has), a Copy citation button, and the page on its own line, such as "Page 2 of 6". Copy opens the share sheet, where you choose Copy.
 - The record screen has a Cite button that opens the same panel without opening the reader. It replaces the old "Copy / Share citation" box.
 - A saved copy now says how it was checked on this device: "Saved copy: matches the file we received (SHA-256). Checked on this device December 4, 2026." or "Saved copy: not checked on this device yet." (shown for unsaved records too). Verify integrity now updates the date.
@@ -14,10 +48,15 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Record headers include a Share button for the canonical Glass Government link and an "Open in browser" handoff for archived web page snapshots.
 
 ### Changed
+- Text starts a step bigger (115%) on a new install. If you already picked a size in Settings, it stays.
 - Removed the duplicate Appearance switcher from Dossiers (theme settings remain in Settings under the header gear).
 - Aligned the Record offline delete button label (`Remove offline copy`) and singular `1 file` wording across Dossiers and Self-test.
 
 ### Fixed
+- Save Offline no longer fails with "FileHasher.sha256File has been rejected" after a preview was loaded (it checked the saved copy before the copy had finished).
+- Wipe all local data now clears the preview cache even if another folder can't be removed.
+- In dark mode the iPhone and iPad status bar (time, battery) uses light ink, so it can be read again.
+- The Glass Government logo shows the name as real text, so it is readable at every text size and in dark mode (it was a small picture of the name, and sat on a lighter box in dark mode).
 - Record Summary joins the PDF's line wraps inside a paragraph, so sentences no longer break mid-line.
 - On iPhone the back button on Record and Settings says "Back" instead of "(tabs)".
 - The record's file check line no longer repeats its label ("Verified: File check: ...").

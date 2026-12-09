@@ -7,6 +7,7 @@ import type {
   MobileManifest,
   PagesDocument,
   PageTextEntry,
+  ReadingRoomCollectionMeta,
   RecordDisplay,
   SearchVocab,
   RecordCitations,
@@ -14,6 +15,9 @@ import type {
 } from "../types/contracts";
 import { assertAllowedFetchUrl } from "./allowlist";
 import type { SqliteAdapter } from "./db";
+import { removePreviewForSlug } from "./downloader";
+import { migrateFavorite, removeFavorite } from "./favorites";
+import { syncPowerMaps } from "./powerMaps";
 import { defaultFileStore } from "./files";
 import { sha256Text } from "./textHash";
 
@@ -185,6 +189,7 @@ async function purgeSlugInTx(
   if (existing?.local_pdf_path) {
     await safeDeleteFile(existing.local_pdf_path, deleteFile);
   }
+  await removePreviewForSlug(db, slug, deleteFile).catch(() => undefined);
 
   await db.runAsync("DELETE FROM record_pages WHERE slug = ?", [slug]);
   await db.runAsync("DELETE FROM records_fts WHERE slug = ?", [slug]);
@@ -193,6 +198,7 @@ async function purgeSlugInTx(
     "UPDATE dossier_items SET tombstone = ? WHERE kind = 'record' AND target_key = ?",
     [RETRACTION_TOMBSTONE, slug],
   );
+  await removeFavorite(db, slug);
 }
 
 async function upsertRecordFts(
@@ -248,6 +254,19 @@ export async function syncReadingRoom(
   const manifest = (await manifestRes.json()) as MobileManifest;
   if (manifest.schema_version !== 1 || !manifest.catalog_url) {
     throw new Error("Invalid Reading Room manifest payload.");
+  }
+
+  // Power maps ride on the same manifest but never block the records: a map
+  // feed that fails to fetch or verify leaves the last good copy in place.
+  try {
+    await syncPowerMaps(db, manifest, {
+      fetchImpl: fetcher,
+      verifySha256: opts?.verifySha256,
+    });
+  } catch (err) {
+    if (typeof __DEV__ !== "undefined" && __DEV__) {
+      console.warn("Power maps sync failed", err);
+    }
   }
 
   const storedSha = await db.getFirstAsync<{ value: string }>(
@@ -345,6 +364,7 @@ export async function syncReadingRoom(
     const localSlugs = new Set(existingMap.keys());
 
     for (const { from, to } of redirects) {
+      await migrateFavorite(db, from, to);
       const matchingItems = await db.getAllAsync<{
         id: string;
         dossier_id: string;
@@ -677,6 +697,20 @@ export async function fetchRecordPages(
   });
 
   return pagesDoc;
+}
+
+export async function getStoredCollections(
+  db: SqliteAdapter,
+): Promise<ReadingRoomCollectionMeta[]> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM sync_meta WHERE key = ?",
+    ["room_collections_json"],
+  );
+  if (!row?.value) return [];
+  const parsed = parseJsonOr<ReadingRoomCollectionMeta[]>(row.value, []);
+  return Array.isArray(parsed)
+    ? parsed.filter((c) => Boolean(c && (c.slug || c.title)))
+    : [];
 }
 
 export async function listRecords(

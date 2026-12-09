@@ -392,6 +392,36 @@ export async function cancelMeetingReminder(
   return true;
 }
 
+/**
+ * Cancel every scheduled meeting reminder this app knows about. Run before
+ * "Wipe all local data": once `scheduled_reminders` is cleared, the app has
+ * no notification ids left to cancel and the reminders would still fire.
+ */
+export async function cancelAllMeetingReminders(
+  db: SqliteAdapter,
+  deps?: ReminderDeps
+): Promise<number> {
+  // initDatabase creates scheduled_reminders; a missing table means nothing to cancel.
+  const rows = await db
+    .getAllAsync<{ notification_id: string | null }>(
+      "SELECT notification_id FROM scheduled_reminders"
+    )
+    .catch(() => [] as { notification_id: string | null }[]);
+  const ids = rows.map((r) => r.notification_id).filter((id): id is string => !!id);
+  if (ids.length === 0) return 0;
+  const notifications = getNotificationsAdapter(deps);
+  let cancelled = 0;
+  for (const id of ids) {
+    try {
+      await notifications.cancelScheduledNotificationAsync(id);
+      cancelled++;
+    } catch {
+      // Already fired or dismissed by the OS.
+    }
+  }
+  return cancelled;
+}
+
 export async function scheduleMeetingReminder(
   db: SqliteAdapter,
   opts: ScheduleMeetingReminderOpts,

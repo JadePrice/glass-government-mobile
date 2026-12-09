@@ -50,7 +50,7 @@ function deps(over: Partial<SelfTestDeps> = {}): SelfTestDeps & { downloads: str
 }
 
 describe("runSelfTest", () => {
-  it("passes a healthy setup, warns on the unpublished meetings feed, and cleans up the sample", async () => {
+  it("passes a healthy setup, notes the unpublished meetings feed, and cleans up the sample", async () => {
     const d = deps();
     const seen: string[] = [];
     const results = await runSelfTest(d, (r) => seen.push(r.id));
@@ -58,7 +58,7 @@ describe("runSelfTest", () => {
     expect(seen).toEqual(["manifest", "catalog", "meetings", "jurisdictions", "local", "saved", "download", "pdf", "voices"]);
     expect(by.manifest.status).toBe("pass");
     expect(by.catalog.status).toBe("pass");
-    expect(by.meetings.status).toBe("warn");
+    expect(by.meetings.status).toBe("info");
     expect(by.jurisdictions.status).toBe("pass");
     expect(by.local.status).toBe("pass");
     expect(by.saved.status).toBe("pass");
@@ -122,7 +122,7 @@ describe("formatReport", () => {
       { appVersion: "1.0.0", when: new Date("2026-12-05T00:00:00Z") },
     );
     expect(text).toBe(
-      "Glass Government self-test\nApp 1.0.0\n2026-12-05T00:00:00.000Z\n1 pass, 1 warn, 0 fail\n\nPASS  Records feed: ok\nWARN  Meetings feed: not yet",
+      "Glass Government self-test\nApp 1.0.0\n2026-12-05T00:00:00.000Z\n1 pass, 0 info, 1 warn, 0 fail\n\nPASS  Records feed: ok\nWARN  Meetings feed: not yet",
     );
   });
 });

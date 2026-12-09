@@ -490,6 +490,11 @@ export class InMemorySqliteAdapter implements SqliteAdapter {
     return all[0] ?? null;
   }
 
+  /** Test-only: copy of a table's raw rows (FTS tables included, no MATCH needed). */
+  rowsOf(name: string): Row[] {
+    return this.getTableRows(name).map((r) => ({ ...r }));
+  }
+
   private getTableRows(name: string): Row[] {
     const rows = this.tables.get(name);
     if (!rows) {

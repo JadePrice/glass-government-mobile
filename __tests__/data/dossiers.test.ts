@@ -14,6 +14,7 @@ import {
   toggleStarredBody,
   wipeAllLocalData,
 } from "../../src/data/dossiers";
+import { cancelAllMeetingReminders, type NotificationsAdapter } from "../../src/reminders/localReminders";
 import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
 
 describe("dossiers", () => {
@@ -146,5 +147,36 @@ describe("dossiers", () => {
     expect(wipedFiles).toBe(true);
     expect(await listDossiers(db)).toEqual([]);
     expect(await listStarredBodies(db)).toEqual([]);
+  });
+
+  it("cancels scheduled reminder notifications before wiping their ids", async () => {
+    for (const [eventId, notif] of [["28001", "notif-1"], ["28002", null]] as const) {
+      await db.runAsync(
+        `INSERT INTO scheduled_reminders (
+          id, jurisdiction, event_id, body, event_date, event_time, notification_id, fire_at, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [`madison:${eventId}`, "madison", eventId, "COMMON COUNCIL", "2026-12-20", "6:30 PM", notif, "2026-12-20T23:00:00Z", "2026-12-08T00:00:00Z"],
+      );
+    }
+    const cancelled: string[] = [];
+    const notifications = {
+      cancelScheduledNotificationAsync: async (id: string) => {
+        cancelled.push(id);
+      },
+    } as unknown as NotificationsAdapter;
+
+    let rowsSeenByCanceller = -1;
+    await wipeAllLocalData(
+      db,
+      async () => undefined,
+      async (d) => {
+        rowsSeenByCanceller = (await d.getAllAsync("SELECT id FROM scheduled_reminders")).length;
+        return cancelAllMeetingReminders(d, { notifications });
+      },
+    );
+
+    expect(rowsSeenByCanceller).toBe(2);
+    expect(cancelled).toEqual(["notif-1"]);
+    expect(await db.getAllAsync("SELECT id FROM scheduled_reminders")).toEqual([]);
   });
 });

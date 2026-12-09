@@ -10,7 +10,7 @@
  */
 
 export type ViewerSource =
-  | { kind: "pdf"; uri: string }
+  | { kind: "pdf"; uri: string; isPreview?: boolean }
   | { kind: "needs-save" }
   | { kind: "unsupported"; ext: string }
   | { kind: "no-file" };
@@ -21,14 +21,25 @@ export interface ViewerRecord {
   local_pdf_path: string | null;
 }
 
-export function resolveViewerSource(record: ViewerRecord): ViewerSource {
+export function resolveViewerSource(
+  record: ViewerRecord,
+  verifiedPreviewPath?: string | null,
+): ViewerSource {
   if (!record.file) return { kind: "no-file" };
   const ext = (record.file.ext || "").toLowerCase().replace(/^\./, "");
   const isPdf = ext === "pdf" || record.file.mime.split(";")[0].trim().toLowerCase() === "application/pdf";
   if (!isPdf) return { kind: "unsupported", ext: ext || "unknown" };
-  if (record.download_state !== "verified" || !record.local_pdf_path) return { kind: "needs-save" };
-  if (!record.local_pdf_path.startsWith("file://")) return { kind: "needs-save" };
-  return { kind: "pdf", uri: record.local_pdf_path };
+  if (
+    record.download_state === "verified" &&
+    record.local_pdf_path &&
+    record.local_pdf_path.startsWith("file://")
+  ) {
+    return { kind: "pdf", uri: record.local_pdf_path };
+  }
+  if (verifiedPreviewPath && verifiedPreviewPath.startsWith("file://")) {
+    return { kind: "pdf", uri: verifiedPreviewPath, isPreview: true };
+  }
+  return { kind: "needs-save" };
 }
 
 /** react-native-pdf's cache file name: 40 hex chars (SHA-1 of the URL) + ".pdf". */
@@ -68,12 +79,23 @@ export async function clearViewerCache(fs: CacheDirFs): Promise<number> {
  * download-only previews). Same rule as the PDF viewer: only a file the app
  * saved and checked against its SHA-256, read in place, never a remote URL.
  */
-export type LocalFile = { kind: "local"; uri: string; ext: string } | { kind: "needs-save" } | { kind: "no-file" };
+export type LocalFile =
+  | { kind: "local"; uri: string; ext: string; isPreview?: boolean }
+  | { kind: "needs-save" }
+  | { kind: "no-file" };
 
-export function resolveLocalFile(record: ViewerRecord): LocalFile {
+export function resolveLocalFile(
+  record: ViewerRecord,
+  verifiedPreviewPath?: string | null,
+): LocalFile {
   if (!record.file) return { kind: "no-file" };
   const ext = (record.file.ext || "").toLowerCase().replace(/^\./, "");
   const path = record.local_pdf_path;
-  if (record.download_state !== "verified" || !path || !path.startsWith("file://")) return { kind: "needs-save" };
-  return { kind: "local", uri: path, ext };
+  if (record.download_state === "verified" && path && path.startsWith("file://")) {
+    return { kind: "local", uri: path, ext };
+  }
+  if (verifiedPreviewPath && verifiedPreviewPath.startsWith("file://")) {
+    return { kind: "local", uri: verifiedPreviewPath, ext, isPreview: true };
+  }
+  return { kind: "needs-save" };
 }

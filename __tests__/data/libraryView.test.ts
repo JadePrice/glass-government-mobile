@@ -1,4 +1,6 @@
 import {
+  agencyParts,
+  buildCollectionSummaries,
   matchesLibraryQuery,
   savedCopyCheckLine,
   shouldShowRecentlyAdded,
@@ -6,6 +8,7 @@ import {
   thumbnailUri,
   tidyRecordSummary,
 } from "../../src/data/libraryView";
+import type { StoredRecord } from "../../src/types/contracts";
 
 describe("thumbnailUri", () => {
   it("resolves the catalog's site-relative thumbnail on the allowed origin", () => {
@@ -116,5 +119,86 @@ describe("savedCopyCheckLine", () => {
     expect(savedCopyCheckLine({ download_state: "verified", verified_at: new Date(2026, 11, 6, 12).toISOString() })).toBe(
       "Saved copy: matches the file we received (SHA-256). Checked on this device December 6, 2026.",
     );
+  });
+});
+
+describe("buildCollectionSummaries", () => {
+  it("groups records and merges upstream collection blurbs cleanly", () => {
+    const base = {
+      citation: "",
+      date: "2026-01-01",
+      summary: "",
+      notes: "",
+      verified: "",
+      archive_url: "",
+      facets: {},
+      browse: {},
+      badge: "",
+      badge_kind: "",
+      sort_title: "",
+      display: {},
+      file: null,
+      pages_url: null,
+      download_state: "none" as const,
+      local_pdf_path: null,
+      local_pdf_sha256: null,
+      verified_at: null,
+      last_read_page: 1,
+    };
+    const records: StoredRecord[] = [
+      {
+        ...base,
+        slug: "c1",
+        title: "Doc 1",
+        agency: "FBI",
+        group: "FBI COINTELPRO",
+        added: "2026-11-01",
+        thumb_url: "/library/assets/thumbs/c1.webp",
+      },
+      {
+        ...base,
+        slug: "c2",
+        title: "Doc 2",
+        agency: "FBI",
+        group: "FBI COINTELPRO",
+        added: "2026-11-05",
+        thumb_url: null,
+      },
+      {
+        ...base,
+        slug: "a1",
+        title: "ALPR",
+        agency: "Madison PD",
+        group: "Surveillance",
+        added: "2026-12-01",
+        thumb_url: null,
+      },
+    ];
+    const out = buildCollectionSummaries(records, [
+      { slug: "cointelpro", title: "FBI COINTELPRO", blurb: "Declassified counterintelligence records." },
+    ]);
+    expect(out).toHaveLength(2);
+    expect(out[0]).toMatchObject({
+      group: "FBI COINTELPRO",
+      title: "FBI COINTELPRO",
+      blurb: "Declassified counterintelligence records.",
+      count: 2,
+      latestAdded: "2026-11-05",
+      sampleThumbUrl: "https://glassgovernment.org/library/assets/thumbs/c1.webp",
+    });
+    expect(out[1].group).toBe("Surveillance");
+    expect(out[1].count).toBe(1);
+  });
+});
+
+describe("agencyParts", () => {
+  it("splits a record's joined agencies so each gets its own filter", () => {
+    expect(
+      agencyParts("Wisconsin Department of Corrections; Wisconsin Statewide Intelligence Center"),
+    ).toEqual(["Wisconsin Department of Corrections", "Wisconsin Statewide Intelligence Center"]);
+    expect(agencyParts(" FBI ")).toEqual(["FBI"]);
+    expect(agencyParts("")).toEqual([]);
+    expect(agencyParts(null)).toEqual([]);
+    expect(agencyParts("A;;B; ")).toEqual(["A", "B"]);
   });
 });

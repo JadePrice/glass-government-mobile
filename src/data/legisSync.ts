@@ -1,3 +1,4 @@
+import bundledJurisdictions from "../../fixtures/mobile-jurisdictions.golden.json";
 import type {
   LiveMatterDetail,
   LiveMeetingDetail,
@@ -8,13 +9,18 @@ import type {
   StaticMeetingEvent,
   StaticMeetingItem,
 } from "../types/contracts";
-import { assertAllowedFetchUrl, ORIGIN_LEGIS } from "./allowlist";
+import { assertAllowedFetchUrl, isAllowedExternalUrl, ORIGIN_LEGIS } from "./allowlist";
+import { asOfMillis } from "./asOf";
 import type { SqliteAdapter } from "./db";
+
+export { asOfMillis };
 
 export const STATIC_MEETINGS_URL =
   "https://glassgovernment.org/feeds/data/mobile-meetings.v1.json";
 export const STATIC_JURISDICTIONS_URL =
   "https://glassgovernment.org/feeds/data/mobile-jurisdictions.v1.json";
+export const UPSTREAM_MEETINGS_ICS_URL =
+  "https://glassgovernment.org/feeds/madison-dane-meetings.ics";
 export const LEGIS_API_BASE =
   "https://legis.glassgovernment.org/legiskit/api";
 
@@ -101,6 +107,53 @@ async function setSyncMeta(
 }
 
 /**
+ * Rewrite one meeting's `meetings_fts` rows from the cached meeting and its agenda
+ * items: one row per item, or a body-only row when it has none (or no row at all
+ * when the meeting is not cached).
+ */
+async function rebuildMeetingFts(
+  db: SqliteAdapter,
+  jurisdiction: string,
+  eventId: string,
+): Promise<void> {
+  await db.runAsync(
+    "DELETE FROM meetings_fts WHERE jurisdiction = ? AND event_id = ?",
+    [jurisdiction, eventId],
+  );
+  const meeting = await db.getFirstAsync<{ body: string }>(
+    "SELECT body FROM meetings WHERE jurisdiction = ? AND event_id = ?",
+    [jurisdiction, eventId],
+  );
+  if (!meeting) return;
+  const items = await db.getAllAsync<{
+    title: string;
+    matter_file: string;
+    matter_type: string;
+    action_taken: string;
+  }>(
+    "SELECT title, matter_file, matter_type, action_taken FROM meeting_items WHERE jurisdiction = ? AND event_id = ?",
+    [jurisdiction, eventId],
+  );
+  const rows = items.length > 0 ? items : [{ title: "", matter_file: "", matter_type: "", action_taken: "" }];
+  for (const it of rows) {
+    await db.runAsync(
+      `INSERT INTO meetings_fts (
+        jurisdiction, event_id, body, item_title, matter_file, matter_type, action_taken
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        jurisdiction,
+        eventId,
+        meeting.body ?? "",
+        it.title ?? "",
+        it.matter_file ?? "",
+        it.matter_type ?? "",
+        it.action_taken ?? "",
+      ],
+    );
+  }
+}
+
+/**
  * Sync the daily static Legistar snapshot (`mobile-meetings.v1.json` and
  * `mobile-jurisdictions.v1.json`) into local SQLite and `meetings_fts`.
  */
@@ -149,60 +202,25 @@ export async function syncStaticLegistar(
     itemsByEvent.set(key, list);
   }
 
+  const feedJurisdictions = new Set<string>(
+    feed.events.map((ev) => ev.jurisdiction),
+  );
+  for (const it of feed.items) feedJurisdictions.add(it.jurisdiction);
+
   await db.withTransactionAsync(async () => {
-    await db.runAsync("DELETE FROM meetings_fts");
-    await db.runAsync("DELETE FROM meeting_items");
-    await db.runAsync("DELETE FROM meetings");
-
-    for (const ev of feed.events) {
-      await db.runAsync(
-        `INSERT INTO meetings (
-          jurisdiction, event_id, body, date, time, agenda_status,
-          minutes_status, agenda_url, minutes_url, source_url, as_of, scheduled_only
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          ev.jurisdiction,
-          String(ev.event_id),
-          ev.body ?? "",
-          ev.date ?? "",
-          ev.time ?? "",
-          ev.agenda_status ?? "",
-          ev.minutes_status ?? "",
-          ev.agenda_url ?? "",
-          ev.minutes_url ?? "",
-          ev.source_url ?? "",
-          ev.as_of ?? feed.as_of,
-          ev.scheduled_only ? 1 : 0,
-        ],
+    // Only this feed writes agenda items, so replace its jurisdictions' items in
+    // full. Meeting rows are upserted, never cleared: live and ICS rows share the
+    // table and must survive (refreshAll runs this sync without waiting).
+    const touched = new Map<string, { jurisdiction: string; eventId: string }>();
+    for (const jur of feedJurisdictions) {
+      const old = await db.getAllAsync<{ event_id: string }>(
+        "SELECT event_id FROM meeting_items WHERE jurisdiction = ?",
+        [jur],
       );
-
-      const evItems =
-        itemsByEvent.get(`${ev.jurisdiction}:${ev.event_id}`) ?? [];
-      if (evItems.length === 0) {
-        await db.runAsync(
-          `INSERT INTO meetings_fts (
-            jurisdiction, event_id, body, item_title, matter_file, matter_type, action_taken
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [ev.jurisdiction, String(ev.event_id), ev.body ?? "", "", "", "", ""],
-        );
-      } else {
-        for (const it of evItems) {
-          await db.runAsync(
-            `INSERT INTO meetings_fts (
-              jurisdiction, event_id, body, item_title, matter_file, matter_type, action_taken
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [
-              ev.jurisdiction,
-              String(ev.event_id),
-              ev.body ?? "",
-              it.title ?? "",
-              it.matter_file ?? "",
-              it.matter_type ?? "",
-              it.action_taken ?? "",
-            ],
-          );
-        }
+      for (const row of old) {
+        touched.set(`${jur}:${row.event_id}`, { jurisdiction: jur, eventId: String(row.event_id) });
       }
+      await db.runAsync("DELETE FROM meeting_items WHERE jurisdiction = ?", [jur]);
     }
 
     for (const it of feed.items) {
@@ -210,7 +228,15 @@ export async function syncStaticLegistar(
         `INSERT INTO meeting_items (
           jurisdiction, event_id, item_id, sequence, matter_file,
           matter_type, title, action_taken, source_url, as_of
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(jurisdiction, event_id, item_id) DO UPDATE SET
+          sequence = excluded.sequence,
+          matter_file = excluded.matter_file,
+          matter_type = excluded.matter_type,
+          title = excluded.title,
+          action_taken = excluded.action_taken,
+          source_url = excluded.source_url,
+          as_of = excluded.as_of`,
         [
           it.jurisdiction,
           String(it.event_id),
@@ -224,6 +250,55 @@ export async function syncStaticLegistar(
           it.as_of ?? feed.as_of,
         ],
       );
+    }
+
+    for (const ev of feed.events) {
+      const eventId = String(ev.event_id);
+      const asOf = ev.as_of ?? feed.as_of;
+      touched.set(`${ev.jurisdiction}:${eventId}`, { jurisdiction: ev.jurisdiction, eventId });
+
+      const existing = await db.getFirstAsync<{ as_of: string }>(
+        "SELECT as_of FROM meetings WHERE jurisdiction = ? AND event_id = ?",
+        [ev.jurisdiction, eventId],
+      );
+      // A daily snapshot must not overwrite a fresher live or ICS row.
+      if (existing && asOfMillis(existing.as_of) > asOfMillis(asOf)) continue;
+
+      await db.runAsync(
+        `INSERT INTO meetings (
+          jurisdiction, event_id, body, date, time, agenda_status,
+          minutes_status, agenda_url, minutes_url, source_url, as_of, scheduled_only
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(jurisdiction, event_id) DO UPDATE SET
+          body = excluded.body,
+          date = excluded.date,
+          time = excluded.time,
+          agenda_status = excluded.agenda_status,
+          minutes_status = excluded.minutes_status,
+          agenda_url = excluded.agenda_url,
+          minutes_url = excluded.minutes_url,
+          source_url = excluded.source_url,
+          as_of = excluded.as_of,
+          scheduled_only = excluded.scheduled_only`,
+        [
+          ev.jurisdiction,
+          eventId,
+          ev.body ?? "",
+          ev.date ?? "",
+          ev.time ?? "",
+          ev.agenda_status ?? "",
+          ev.minutes_status ?? "",
+          ev.agenda_url ?? "",
+          ev.minutes_url ?? "",
+          ev.source_url ?? "",
+          asOf,
+          ev.scheduled_only ? 1 : 0,
+        ],
+      );
+    }
+
+    for (const { jurisdiction, eventId } of touched.values()) {
+      await rebuildMeetingFts(db, jurisdiction, eventId);
     }
 
     await setSyncMeta(db, "legis_as_of", feed.as_of, nowIso);
@@ -295,26 +370,37 @@ export async function listMeetings(
   }
 
   if (opts.registrationOpenOnly) {
-    const upcomingKey = resolveLegisApiUrl(
-      `/upcoming?jurisdiction=${encodeURIComponent(opts.jurisdiction)}`,
-    );
-    const cached = await db.getFirstAsync<ApiCacheRow>(
-      "SELECT * FROM api_cache WHERE cache_key = ?",
-      [upcomingKey],
-    );
-    if (cached) {
+    const jurQ = encodeURIComponent(opts.jurisdiction);
+    const readCache = (path: string) =>
+      db.getFirstAsync<ApiCacheRow>("SELECT * FROM api_cache WHERE cache_key = ?", [
+        resolveLegisApiUrl(path),
+      ]);
+    const [cached, regCached] = await Promise.all([
+      readCache(`/upcoming?jurisdiction=${jurQ}`),
+      readCache(`/upcoming/registration?jurisdiction=${jurQ}`),
+    ]);
+    if (cached || regCached) {
       try {
-        const parsed = JSON.parse(cached.payload_json) as {
-          meetings?: Array<{
-            id: string | number;
-            registration?: { state?: string } | null;
-          }>;
-        };
-        const openIds = new Set(
-          (parsed.meetings ?? [])
-            .filter((m) => m.registration?.state === "open")
-            .map((m) => String(m.id)),
-        );
+        const openIds = new Set<string>();
+        if (cached) {
+          const parsed = JSON.parse(cached.payload_json) as {
+            meetings?: Array<{
+              id: string | number;
+              registration?: { state?: string } | null;
+            }>;
+          };
+          for (const m of parsed.meetings ?? []) {
+            if (m.registration?.state === "open") openIds.add(String(m.id));
+          }
+        }
+        if (regCached) {
+          const parsed = JSON.parse(regCached.payload_json) as {
+            registration?: Record<string, { state?: string } | null>;
+          };
+          for (const [id, reg] of Object.entries(parsed.registration ?? {})) {
+            if (reg?.state === "open") openIds.add(id);
+          }
+        }
         results = results.filter((m) => openIds.has(m.event_id));
       } catch {
         results = [];
@@ -465,6 +551,315 @@ export interface LiveUpcomingResponse {
   source?: { mode?: SourceMode; retrieved_at?: string | null };
 }
 
+/**
+ * Fetch the live jurisdictions catalog from `legis.glassgovernment.org/legiskit/api/jurisdictions`
+ * and persist it into `sync_meta` (`legis_jurisdictions_json`) merged with bundled place metadata.
+ */
+export async function fetchLiveJurisdictions(
+  db: SqliteAdapter,
+  fetchImpl?: typeof fetch,
+  opts?: LiveFetchOptions,
+): Promise<LiveFetchResult<MobileJurisdictionsFeed>> {
+  const res = await fetchLiveWithCache<
+    Partial<MobileJurisdictionsFeed> | { jurisdictions?: MobileJurisdictionsFeed["jurisdictions"] }
+  >(db, "/jurisdictions", 3600, fetchImpl, opts);
+  const rawList = Array.isArray(res.data?.jurisdictions) ? res.data!.jurisdictions : null;
+  if (!rawList || rawList.length === 0) {
+    return { ...res, data: null };
+  }
+  const base = bundledJurisdictions as MobileJurisdictionsFeed;
+  const merged: MobileJurisdictionsFeed = {
+    schema_version: 1,
+    as_of: res.retrievedAt ?? new Date().toISOString(),
+    attribution:
+      (res.data as Partial<MobileJurisdictionsFeed>)?.attribution ?? base.attribution,
+    find_district_url:
+      (res.data as Partial<MobileJurisdictionsFeed>)?.find_district_url ??
+      base.find_district_url,
+    county_supervisors_url:
+      (res.data as Partial<MobileJurisdictionsFeed>)?.county_supervisors_url ??
+      base.county_supervisors_url,
+    zip_places:
+      (res.data as Partial<MobileJurisdictionsFeed>)?.zip_places ?? base.zip_places,
+    jurisdictions: rawList,
+  };
+  await setSyncMeta(
+    db,
+    "legis_jurisdictions_json",
+    JSON.stringify(merged),
+    res.retrievedAt ?? new Date().toISOString(),
+  );
+  return { ...res, data: merged };
+}
+
+/**
+ * Normalize live `fetchLiveUpcoming()` rows (`meetings` and `scheduled`) into
+ * `StaticMeetingEvent` rows so the Meetings tab and Calendar work even when the
+ * static bulk export is unpublished.
+ */
+export function extractUpcomingMeetings(
+  jurisdiction: string,
+  raw: unknown,
+  fallbackAsOf?: string,
+): StaticMeetingEvent[] {
+  if (!raw || typeof raw !== "object") return [];
+  const envelope = raw as Record<string, unknown>;
+  const payload =
+    "data" in envelope && "mode" in envelope
+      ? (envelope.data as Record<string, unknown> | null)
+      : envelope;
+  if (!payload || typeof payload !== "object") return [];
+
+  const src =
+    payload.source && typeof payload.source === "object"
+      ? (payload.source as Record<string, unknown>)
+      : null;
+  const asOf =
+    (typeof src?.retrieved_at === "string" && src.retrieved_at) ||
+    (typeof payload.retrieved_at === "string" && payload.retrieved_at) ||
+    fallbackAsOf ||
+    new Date().toISOString();
+
+  const seen = new Set<string>();
+  const out: StaticMeetingEvent[] = [];
+
+  const pushBucket = (list: unknown, scheduledOnly: boolean) => {
+    if (!Array.isArray(list)) return;
+    for (const item of list) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Record<string, unknown>;
+      const eventId = String(rec.id ?? rec.event_id ?? "").trim();
+      if (!eventId || seen.has(eventId)) continue;
+      seen.add(eventId);
+      out.push({
+        jurisdiction,
+        event_id: eventId,
+        body: String(rec.body_name ?? rec.body ?? "Public Meeting"),
+        date: String(rec.date ?? ""),
+        time: String(rec.time ?? ""),
+        agenda_status: String(rec.agenda_status ?? ""),
+        minutes_status: String(rec.minutes_status ?? ""),
+        agenda_url: String(rec.agenda_url ?? ""),
+        minutes_url: String(rec.minutes_url ?? ""),
+        source_url: String(rec.official_url ?? rec.source_url ?? ""),
+        as_of: asOf,
+        scheduled_only: scheduledOnly,
+      });
+    }
+  };
+
+  pushBucket(payload.meetings, false);
+  pushBucket(payload.scheduled, true);
+  return out;
+}
+
+function unescapeIcsValue(raw: string): string {
+  return (raw ?? "")
+    .replace(/\\n/gi, "\n")
+    .replace(/\\,/g, ",")
+    .replace(/\\;/g, ";")
+    .replace(/\\\\/g, "\\")
+    .trim();
+}
+
+function parseIcsDateTime(raw: string): { date: string; time: string } {
+  const clean = (raw ?? "").trim();
+  const dtMatch = clean.match(/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})/);
+  if (dtMatch) {
+    const [, y, m, d, hhStr, mmStr] = dtMatch;
+    const h24 = Number(hhStr);
+    const mer = h24 >= 12 ? "PM" : "AM";
+    const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+    return {
+      date: `${y}-${m}-${d}`,
+      time: `${h12}:${mmStr} ${mer}`,
+    };
+  }
+  const dMatch = clean.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (dMatch) {
+    const [, y, m, d] = dMatch;
+    return { date: `${y}-${m}-${d}`, time: "" };
+  }
+  return { date: "", time: "" };
+}
+
+/**
+ * Parse the live `https://glassgovernment.org/feeds/madison-dane-meetings.ics`
+ * RFC 5545 feed into normalized `StaticMeetingEvent` rows so Meetings can load
+ * in ~0.4s even while Legistar JSON is cold or unreachable.
+ */
+export function parseUpstreamMeetingsIcs(
+  icsText: string,
+  jurisdictionFilter?: string,
+): StaticMeetingEvent[] {
+  const unfolded = (icsText ?? "").replace(/\r?\n[ \t]/g, "");
+  const lines = unfolded.split(/\r?\n/);
+  const events: StaticMeetingEvent[] = [];
+  let inEvent = false;
+  let props: Record<string, string> = {};
+  const wantJur = jurisdictionFilter ? jurisdictionFilter.trim().toLowerCase() : null;
+  const nowIso = new Date().toISOString();
+
+  const flushEvent = () => {
+    const uid = props.UID ?? "";
+    const summaryRaw = unescapeIcsValue(props.SUMMARY ?? "");
+    const descRaw = unescapeIcsValue(props.DESCRIPTION ?? "");
+    const rawUrl = (props.URL ?? "").trim();
+    const safeUrl = rawUrl && isAllowedExternalUrl(rawUrl) ? rawUrl : "";
+
+    let jur = "";
+    let eventId = uid;
+    const uidMatch = uid.match(/^gg-meet-(madison|dane)-([^@]+)/i);
+    if (uidMatch) {
+      jur = uidMatch[1].toLowerCase();
+      eventId = uidMatch[2];
+    } else if (/^Madison:/i.test(summaryRaw)) {
+      jur = "madison";
+    } else if (/^Dane County:/i.test(summaryRaw)) {
+      jur = "dane";
+    }
+
+    if (!jur || !eventId) return;
+    if (wantJur && jur !== wantJur) return;
+
+    const cleanBody = summaryRaw.replace(/^(?:Madison|Dane County):\s*/i, "").trim() || "Public Meeting";
+    const { date, time } = parseIcsDateTime(props.DTSTART ?? "");
+    if (!date) return;
+
+    const agendaMatch = descRaw.match(/^Agenda:\s*(.+)$/im);
+    const agendaStatus = agendaMatch ? agendaMatch[1].trim() : "";
+
+    events.push({
+      jurisdiction: jur,
+      event_id: eventId,
+      body: cleanBody,
+      date,
+      time,
+      agenda_status: agendaStatus,
+      minutes_status: "",
+      agenda_url: safeUrl,
+      minutes_url: "",
+      source_url: safeUrl,
+      as_of: props.DTSTAMP || nowIso,
+      scheduled_only: false,
+    });
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) continue;
+    if (line === "BEGIN:VEVENT") {
+      inEvent = true;
+      props = {};
+      continue;
+    }
+    if (line === "END:VEVENT") {
+      if (inEvent) flushEvent();
+      inEvent = false;
+      props = {};
+      continue;
+    }
+    if (!inEvent) continue;
+    const colonIdx = line.indexOf(":");
+    if (colonIdx <= 0) continue;
+    const keyPart = line.slice(0, colonIdx).split(";")[0].toUpperCase();
+    const valPart = line.slice(colonIdx + 1);
+    if (!props[keyPart]) {
+      props[keyPart] = valPart;
+    }
+  }
+
+  return events.sort(
+    (a, b) => a.date.localeCompare(b.date) || a.time.localeCompare(b.time),
+  );
+}
+
+/**
+ * Upsert normalized meeting rows into SQLite `meetings` and best-effort `meetings_fts`.
+ */
+export async function upsertMeetingsRows(
+  db: SqliteAdapter,
+  rows: StaticMeetingEvent[],
+): Promise<StaticMeetingEvent[]> {
+  if (rows.length === 0) return [];
+  await db.withTransactionAsync(async () => {
+    for (const ev of rows) {
+      await db.runAsync(
+        `INSERT INTO meetings (
+          jurisdiction, event_id, body, date, time, agenda_status,
+          minutes_status, agenda_url, minutes_url, source_url, as_of, scheduled_only
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(jurisdiction, event_id) DO UPDATE SET
+          body = excluded.body,
+          date = excluded.date,
+          time = excluded.time,
+          agenda_status = excluded.agenda_status,
+          minutes_status = excluded.minutes_status,
+          agenda_url = excluded.agenda_url,
+          minutes_url = excluded.minutes_url,
+          source_url = excluded.source_url,
+          as_of = excluded.as_of,
+          scheduled_only = excluded.scheduled_only`,
+        [
+          ev.jurisdiction,
+          ev.event_id,
+          ev.body,
+          ev.date,
+          ev.time,
+          ev.agenda_status,
+          ev.minutes_status,
+          ev.agenda_url,
+          ev.minutes_url,
+          ev.source_url,
+          ev.as_of,
+          ev.scheduled_only ? 1 : 0,
+        ],
+      );
+
+      try {
+        // Rebuild from cached agenda items so a live refresh keeps item search.
+        await rebuildMeetingFts(db, ev.jurisdiction, ev.event_id);
+      } catch {
+        // Best-effort FTS sync; never fail primary meeting row persistence.
+      }
+    }
+  });
+  return rows;
+}
+
+/**
+ * Fetch and persist the fast static `madison-dane-meetings.ics` schedule feed.
+ */
+export async function fetchUpstreamIcsMeetings(
+  db: SqliteAdapter,
+  jurisdiction: string,
+  fetchImpl?: typeof fetch,
+): Promise<StaticMeetingEvent[]> {
+  const fetcher = fetchImpl ?? fetch;
+  const url = assertAllowedFetchUrl(UPSTREAM_MEETINGS_ICS_URL).toString();
+  const res = await fetcher(url, { cache: "no-store" });
+  if (!res.ok) {
+    throw new Error(`ICS feed returned HTTP ${res.status}`);
+  }
+  const text = await res.text();
+  const rows = parseUpstreamMeetingsIcs(text, jurisdiction);
+  await upsertMeetingsRows(db, rows).catch(() => {});
+  return rows;
+}
+
+/**
+ * Upsert live upcoming meetings for a jurisdiction into local SQLite `meetings`
+ * and `meetings_fts` (without deleting other jurisdictions' cached meetings).
+ */
+export async function upsertLiveMeetings(
+  db: SqliteAdapter,
+  jurisdiction: string,
+  raw: unknown,
+): Promise<StaticMeetingEvent[]> {
+  const normalized = extractUpcomingMeetings(jurisdiction, raw);
+  return upsertMeetingsRows(db, normalized);
+}
+
 export async function fetchLiveUpcoming(
   db: SqliteAdapter,
   jur: string,
@@ -475,6 +870,42 @@ export async function fetchLiveUpcoming(
     db,
     `/upcoming?jurisdiction=${encodeURIComponent(jur)}`,
     120,
+    fetchImpl,
+    opts,
+  );
+}
+
+/**
+ * The upcoming list without registration state. The server skips the City's slow
+ * registration form for `registration=0`; an older server ignores the flag and
+ * answers in full, which the caller handles the same way.
+ */
+export async function fetchLiveUpcomingLean(
+  db: SqliteAdapter,
+  jur: string,
+  fetchImpl?: typeof fetch,
+  opts?: LiveFetchOptions,
+): Promise<LiveFetchResult<LiveUpcomingResponse>> {
+  return fetchLiveWithCache<LiveUpcomingResponse>(
+    db,
+    `/upcoming?jurisdiction=${encodeURIComponent(jur)}&registration=0`,
+    120,
+    fetchImpl,
+    opts,
+  );
+}
+
+/** Registration state by meeting id, fetched after the list is already on screen. */
+export async function fetchLiveUpcomingRegistration(
+  db: SqliteAdapter,
+  jur: string,
+  fetchImpl?: typeof fetch,
+  opts?: LiveFetchOptions,
+): Promise<LiveFetchResult<{ registration: Record<string, { state?: string } | null> }>> {
+  return fetchLiveWithCache<{ registration: Record<string, { state?: string } | null> }>(
+    db,
+    `/upcoming/registration?jurisdiction=${encodeURIComponent(jur)}`,
+    300,
     fetchImpl,
     opts,
   );

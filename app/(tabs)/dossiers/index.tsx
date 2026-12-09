@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   Share,
@@ -24,10 +23,10 @@ import {
   removeDossierItem,
   renameDossier,
   toggleStarredBody,
-  wipeAllLocalData,
 } from "../../../src/data/dossiers";
 import { deleteOfflineRecord, getStorageSummary } from "../../../src/data/downloader";
 import { listRecords } from "../../../src/data/roomSync";
+import { listFavorites, toggleFavorite } from "../../../src/data/favorites";
 import { useFocusEffectSafe } from "../../../src/reader/nav";
 import {
   minTouchTargetStyle,
@@ -64,6 +63,18 @@ function formatBytes(bytes: number): string {
   const mb = bytes / (1024 * 1024);
   if (mb < 0.1) return `${Math.round(bytes / 1024)} KB`;
   return `${mb.toFixed(1)} MB`;
+}
+
+function navigateToRecord(slug: string) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { router } = require("expo-router") as {
+      router?: { push: (path: string) => void };
+    };
+    router?.push(`/record/${encodeURIComponent(slug)}`);
+  } catch {
+    // No-op outside router runtime
+  }
 }
 
 function navigateToDossierItem(item: DossierItem) {
@@ -103,20 +114,21 @@ export default function DossiersScreen() {
 
   const [starred, setStarred] = useState<StarredBodyRow[]>([]);
   const [downloadedRecords, setDownloadedRecords] = useState<StoredRecord[]>([]);
+  const [favoriteRecords, setFavoriteRecords] = useState<StoredRecord[]>([]);
   const [storageBytes, setStorageBytes] = useState<number>(0);
 
   const [feedback, setFeedback] = useState<string | null>(null);
-  const [wipeModalVisible, setWipeModalVisible] = useState(false);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
       const db = await getAppDb();
-      const [dosList, starredRaw, summary, allRecords] = await Promise.all([
+      const [dosList, starredRaw, summary, allRecords, favRows] = await Promise.all([
         listDossiers(db),
         listStarredBodies(db),
         getStorageSummary(db),
         listRecords(db),
+        listFavorites(db).catch(() => []),
       ]);
 
       const dList = Array.isArray(dosList) ? dosList : [];
@@ -126,6 +138,12 @@ export default function DossiersScreen() {
       const recList = Array.isArray(allRecords) ? allRecords : [];
       const verified = recList.filter((r) => r.download_state === "verified");
       setDownloadedRecords(verified);
+      const bySlug = new Map(recList.map((r) => [r.slug, r]));
+      setFavoriteRecords(
+        favRows
+          .map((f) => bySlug.get(f.slug))
+          .filter((r): r is StoredRecord => Boolean(r)),
+      );
 
       const summaryObj = (summary ?? {}) as Record<string, unknown>;
       const bytes =
@@ -264,16 +282,6 @@ export default function DossiersScreen() {
     } catch {
       setFeedback("Could not import dossiers JSON. Check file format and permissions.");
     }
-  };
-
-  const handleWipeAll = async () => {
-    const db = await getAppDb();
-    await wipeAllLocalData(db);
-    setWipeModalVisible(false);
-    setExpandedDossierId(null);
-    setItemsByDossier({});
-    setFeedback("All local dossiers, bookmarks, and offline downloads have been wiped.");
-    await loadAll();
   };
 
   return (
@@ -709,6 +717,92 @@ export default function DossiersScreen() {
           </View>
         </View>
 
+        {/* Favorites */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.rule,
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <Text
+            accessibilityRole="header"
+            style={[
+              styles.sectionHeading,
+              { color: colors.ink, fontFamily: fontFamilies.display },
+            ]}
+          >
+            Favorites
+          </Text>
+          {favoriteRecords.length === 0 ? (
+            <GapBanner
+              kind="none_listed"
+              subject="Favorites"
+              reason="No favorites yet. Open a record and tap Favorite to keep it here."
+            />
+          ) : (
+            favoriteRecords.map((r) => (
+              <View
+                key={r.slug}
+                style={[styles.starredRow, { borderBottomColor: colors.rule }]}
+              >
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open record ${r.title}, ${r.agency || "archive record"}`}
+                  onPress={() => navigateToRecord(r.slug)}
+                  style={[styles.starredInfo, minTouchTargetStyle]}
+                >
+                  <Text
+                    style={[styles.starredName, { color: colors.ink, fontFamily: fontFamilies.body }]}
+                  >
+                    {r.title}
+                  </Text>
+                  {r.agency ? (
+                    <Text
+                      style={[
+                        styles.starredJur,
+                        { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                      ]}
+                    >
+                      {r.agency}
+                    </Text>
+                  ) : null}
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Remove ${r.title} from Favorites`}
+                  onPress={async () => {
+                    const db = await getAppDb();
+                    await toggleFavorite(db, r.slug);
+                    await loadAll();
+                  }}
+                  style={[
+                    styles.smallBtn,
+                    minTouchTargetStyle,
+                    {
+                      borderColor: colors.rule,
+                      backgroundColor: colors["surface-sunk"],
+                      borderRadius: radii.radius,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.smallBtnText,
+                      { color: colors.ink, fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    Remove
+                  </Text>
+                </Pressable>
+              </View>
+            ))
+          )}
+        </View>
+
         {/* Starred Bodies */}
         <View
           style={[
@@ -839,7 +933,7 @@ export default function DossiersScreen() {
                   <Text
                     style={[
                       styles.starredJur,
-                      { color: colors["ink-soft"], fontFamily: fontFamilies.mono },
+                      { color: colors["ink-soft"], fontFamily: fontFamilies.display },
                     ]}
                   >
                     {formatBytes(rec.file?.bytes ?? 0)} • SHA-256 verified
@@ -878,7 +972,7 @@ export default function DossiersScreen() {
           )}
         </View>
 
-        {/* About & Verification & Wipe */}
+        {/* About & Verification */}
         <View
           style={[
             styles.card,
@@ -914,119 +1008,17 @@ export default function DossiersScreen() {
             Zero-tracking policy: no analytics, crash telemetry, or third-party ad SDKs. Network calls are restricted strictly to glassgovernment.org and legis.glassgovernment.org, and downloaded documents are verified locally against published SHA-256 checksums.
           </Text>
 
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Wipe all local data"
-            onPress={() => setWipeModalVisible(true)}
+          <Text
             style={[
-              styles.wipeBtn,
-              minTouchTargetStyle,
-              {
-                borderColor: status["bad-border"],
-                backgroundColor: status["bad-bg"],
-                borderRadius: radii.radius,
-              },
+              styles.aboutBody,
+              { color: colors["ink-soft"], fontFamily: fontFamilies.body },
             ]}
           >
-            <Text
-              style={[
-                styles.wipeBtnText,
-                { color: status["bad-ink"], fontFamily: fontFamilies.display },
-              ]}
-            >
-              Wipe all local data
-            </Text>
-          </Pressable>
+            To clear everything on this device, use Wipe all local data in Settings.
+          </Text>
         </View>
       </ScrollView>
 
-      <Modal
-        visible={wipeModalVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setWipeModalVisible(false)}
-      >
-        <View style={styles.modalBackdrop}>
-          <View
-            style={[
-              styles.modalCard,
-              {
-                backgroundColor: colors.surface,
-                borderColor: colors.rule,
-                borderRadius: radii.radius,
-              },
-            ]}
-          >
-            <Text
-              style={[
-                styles.sectionHeading,
-                { color: colors.ink, fontFamily: fontFamilies.display },
-              ]}
-            >
-              Wipe all local data?
-            </Text>
-            <Text
-              style={[
-                styles.aboutBody,
-                { color: colors["ink-soft"], fontFamily: fontFamilies.body },
-              ]}
-            >
-              This permanently removes all dossiers, bookmarks, starred bodies, and offline PDF files from this device. Export your dossiers JSON first if you want a backup.
-            </Text>
-            <View style={styles.modalActions}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Cancel wipe"
-                onPress={() => setWipeModalVisible(false)}
-                style={[
-                  styles.secondaryBtn,
-                  minTouchTargetStyle,
-                  {
-                    borderColor: colors.rule,
-                    backgroundColor: colors["surface-sunk"],
-                    borderRadius: radii.radius,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.secondaryBtnText,
-                    { color: colors.ink, fontFamily: fontFamilies.display },
-                  ]}
-                >
-                  Cancel
-                </Text>
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Confirm wipe all local data"
-                onPress={() => {
-                  void handleWipeAll();
-                }}
-                style={[
-                  styles.secondaryBtn,
-                  minTouchTargetStyle,
-                  {
-                    borderColor: status["bad-border"],
-                    backgroundColor: status["bad-bg"],
-                    borderRadius: radii.radius,
-                  },
-                ]}
-              >
-                <Text
-                  style={[
-                    styles.secondaryBtnText,
-                    { color: status["bad-ink"], fontFamily: fontFamilies.display },
-                  ]}
-                >
-                  Wipe everything
-                </Text>
-              </Pressable>
-            </View>
-          </View>
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -1197,32 +1189,5 @@ const baseStyles = StyleSheet.create({
   aboutBody: {
     fontSize: 14,
     lineHeight: 20,
-  },
-  wipeBtn: {
-    borderWidth: 1,
-    paddingVertical: 12,
-    alignItems: "center",
-    justifyContent: "center",
-    marginTop: 4,
-  },
-  wipeBtnText: {
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(0, 0, 0, 0.55)",
-    justifyContent: "center",
-    padding: 20,
-  },
-  modalCard: {
-    borderWidth: 1,
-    padding: 18,
-    gap: 12,
-  },
-  modalActions: {
-    flexDirection: "row",
-    gap: 10,
-    marginTop: 6,
   },
 });

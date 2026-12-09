@@ -4,6 +4,7 @@ import type {
   DossierItem,
   DossierItemKind,
 } from "../types/contracts";
+import { cancelAllMeetingReminders } from "../reminders/localReminders";
 import { defaultFileStore } from "./files";
 import type { SqliteAdapter } from "./db";
 
@@ -395,7 +396,11 @@ async function defaultDeleteAllFiles(): Promise<void> {
 export async function wipeAllLocalData(
   db: SqliteAdapter,
   deleteAllFiles?: () => Promise<void>,
+  cancelReminders?: (db: SqliteAdapter) => Promise<unknown>,
 ): Promise<void> {
+  // Cancel the OS notifications first: their ids live in scheduled_reminders.
+  await (cancelReminders ?? cancelAllMeetingReminders)(db).catch(() => {});
+
   await db.withTransactionAsync(async () => {
     await db.runAsync("DELETE FROM records_fts");
     await db.runAsync("DELETE FROM record_pages");
@@ -406,6 +411,8 @@ export async function wipeAllLocalData(
     await db.runAsync("DELETE FROM dossier_items");
     await db.runAsync("DELETE FROM dossiers");
     await db.runAsync("DELETE FROM starred_bodies");
+    await db.runAsync("DELETE FROM favorite_records");
+    await db.runAsync("DELETE FROM power_maps");
     await db.runAsync("DELETE FROM scheduled_reminders");
     await db.runAsync("DELETE FROM sync_meta");
     await db.runAsync("DELETE FROM api_cache");
