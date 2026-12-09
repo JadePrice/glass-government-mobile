@@ -10,6 +10,7 @@
 #   tools/android-emulator.sh restart-metro    pick up new commits (Metro does not watch files here)
 #   tools/android-emulator.sh shot [file.png]  screenshot
 #   tools/android-emulator.sh labels           list on-screen text and accessibility labels
+#   tools/android-emulator.sh nodes            the same with each element's center: "x y<TAB>text<TAB>label"
 #   tools/android-emulator.sh tap "<label>"    tap the first element whose text or label matches exactly
 #   tools/android-emulator.sh back             Android back button (on Library it leaves the app)
 #   tools/android-emulator.sh launch           bring the app to the front
@@ -155,9 +156,15 @@ nodes() {
 import html, re, sys
 for m in re.finditer(r"<node [^>]*>", sys.stdin.read()):
     n = m.group(0)
+    # uiautomator writes an attribute in single quotes when its value holds a
+    # double quote (a text such as: No records match "x"), so read both forms.
+    # (No single quote may appear in this script: it sits in a shell string.)
     def attr(k):
-        a = re.search(k + r"=\"([^\"]*)\"", n)
-        return html.unescape(a.group(1)) if a else ""
+        for q in (chr(34), chr(39)):
+            a = re.search(" " + k + "=" + q + "([^" + q + "]*)" + q, n)
+            if a:
+                return html.unescape(a.group(1))
+        return ""
     t, d = attr("text"), attr("content-desc")
     if not (t or d):
         continue
@@ -242,6 +249,9 @@ case "${1:-status}" in
   labels)
     dismiss_anr
     nodes | cut -f2,3 ;;
+  nodes)
+    dismiss_anr
+    nodes ;;
   tap)
     tap "${2:?usage: tap \"<text or accessibility label>\"}" && echo "tapped: $2" ;;
   back)

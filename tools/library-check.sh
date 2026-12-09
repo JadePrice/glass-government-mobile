@@ -32,6 +32,8 @@ fails=0
 pass() { echo "PASS  $1"; }
 fail() { echo "FAIL  $1${2:+: $2}"; fails=$((fails + 1)); }
 labels() { "$E" labels 2>/dev/null; }
+# The same, with each element's center: "x y<TAB>text<TAB>label".
+labels_xy() { "$E" nodes 2>/dev/null; }
 shot() { "$E" shot "$STATE/shots/library-$1.png" >/dev/null 2>&1 || true; }
 
 # Wait up to $2 seconds (default 20) for a label matching the regex $1.
@@ -70,13 +72,29 @@ search() {
   "$E" adb shell input keyevent KEYCODE_ENTER
 }
 
-# "12 of 489 records match" -> 12
-match_count() { labels | grep -Eo '[0-9]+ of [0-9]+ records? match' | head -1 | cut -d' ' -f1; }
+# "12 of 489 records match" -> 12. The line heads the list: scroll up to it.
+match_count() {
+  scroll_top 4
+  labels | grep -Eo '[0-9]+ of [0-9]+ records? match' | head -1 | cut -d' ' -f1
+}
+
+# A development build shows a warning toast over the bottom of the screen
+# (React Native LogBox), on top of whatever is there. Close it: its close
+# button has no label, so tap the right end of the toast.
+dismiss_toast() {
+  local xy w
+  xy="$(labels_xy | awk -F'\t' '$3 ~ /Open debugger to view warnings/ { print $1; exit }')"
+  [ -n "$xy" ] || return 0
+  w="$("$E" adb shell wm size | grep -Eo '[0-9]+x[0-9]+' | tail -1 | cut -dx -f1)"
+  "$E" adb shell input tap $((w - 84)) "${xy#* }"
+}
 
 echo "== Library checks on $("$E" adb shell getprop ro.product.model 2>/dev/null | tr -d '\r')"
 
 # 1. The Library is up: the collections hub.
 "$E" launch >/dev/null 2>&1
+sleep 3
+dismiss_toast
 if wait_for 'COLLECTIONS \([0-9]+\)|Open collection ' 180; then pass "Library hub lists collections"; else fail "Library hub lists collections" "not shown in 180 s"; shot 1-hub; exit 1; fi
 shot 1-hub
 
@@ -104,7 +122,7 @@ shot 4-results
 
 # 5. More than 20 results: Show more pages in the rest, then goes away.
 if [ -n "$total" ] && [ "$total" -gt 20 ]; then
-  if scroll_to 'Show more results \([0-9]+ left\)' 20; then
+  if scroll_to 'Show more results \([0-9]+ left\)' 20 && dismiss_toast; then
     left=$((total - 20))
     btn="Show $((left < 20 ? left : 20)) more results, $left left"
     if "$E" tap "$btn" >/dev/null; then

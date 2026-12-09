@@ -308,9 +308,12 @@ export default function LibraryScreen() {
     selectedType === null &&
     !showAllRecords;
 
-  // A new search, filter or sort starts again at the first page.
+  // A new search, filter or sort starts again at the first page, at the top of
+  // the list (the count line and any notice sit there).
+  const listRef = useRef<FlatList<CollectionSectionItem>>(null);
   useEffect(() => {
     setShownCount(RESULTS_PAGE);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
   }, [trimmedQuery, offlineFilter, selectedAgency, selectedCollection, selectedType, sort, showAllRecords]);
 
   const remember = useCallback(async (text: string) => {
@@ -1387,6 +1390,7 @@ export default function LibraryScreen() {
         />
       ) : (
         <FlatList
+          ref={listRef}
           data={catalogRows}
           keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => item.key}
