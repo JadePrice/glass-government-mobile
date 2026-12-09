@@ -27,6 +27,8 @@ tools/android-emulator.sh setup        # emulator, platform-tools, Android 15 im
 tools/android-emulator.sh install path/to/app-debug.apk
 ```
 
+`install` boots the emulator if it is down, installs, and saves the `default_boot` snapshot. The emulator always starts from that snapshot and never saves on exit (`-no-snapshot-save`), so an APK installed any other way (`adb install` by hand) is gone at the next boot.
+
 The AVD is a Pixel 7 screen (1080 x 2400), Android 15 (API 35, Google APIs, x86_64), 3 GB of memory. Override with `GG_AVD` and `GG_AVD_IMAGE` if needed.
 
 ## Everyday commands
@@ -49,6 +51,30 @@ The AVD is a Pixel 7 screen (1080 x 2400), Android 15 (API 35, Google APIs, x86_
 | `down` | Stop the emulator and Metro. |
 
 Logs and pid files live in `$GG_EMU_STATE` (default `~/.cache/gg-emulator`): `emulator.log`, `metro.log`.
+
+## The emulators on mint
+
+All are listed in `$ANDROID_HOME/avd` on the SSD (`ANDROID_AVD_HOME`); `gg-tablet`'s folder there is a link to `~/.android/avd/gg-tablet.avd`. Pick one with `GG_AVD`. Each has 4 cores and 3 GB of memory (`gg-play` 4 GB; `gg-tablet` was 1.5 GB until 2026-12-08, which made landscape boots time out).
+
+| AVD | Shape | Image | Used for |
+|---|---|---|---|
+| `gg-pixel` (default) | Pixel 7, 1080 x 2400 | Google APIs | Runner passes |
+| `gg-tablet` | 2560 x 1600 tablet | Google APIs | Runner passes, portrait and landscape |
+| `gg-fold` | 7.6" foldable, 1768 x 2208 open, fold region defined | Google APIs | Foldable layout checks |
+| `gg-small` | Small phone, 720 x 1280 at 320 dpi (360 x 640 dp) | Google APIs | Worst case for 48-point targets and large text |
+| `gg-play` | Pixel 7, hardware keyboard on | **Google Play** (Play Store, Play Services) | Hands-on testing by a person; installing apps from the Play Store |
+
+The test AVDs boot their saved `default_boot` snapshot every time, so each run starts the same way. To use one by hand, show it in a window on mint's desktop and keep what you change:
+
+```bash
+GG_AVD=gg-play GG_WINDOW=1 GG_KEEP_STATE=1 tools/android-emulator.sh up
+```
+
+Emulators draw with mint's GPU (`-gpu host`) whenever mint's desktop is running, headless runs included; that is much faster than software rendering. Set `GG_GPU=swiftshader_indirect` if you see graphics glitches. Then open mint's desktop over RustDesk; the window is titled "Android Emulator - gg-play:5554". Click inside it before typing. `up` also starts Metro and launches the app, and stops with "app not installed" on an AVD without it; the emulator keeps running. Stop it with `GG_AVD=gg-play tools/android-emulator.sh down`. Only one emulator runs at a time, and the runner refuses to start while mint is busy, so stop a hand-run emulator before a runner pass.
+
+`gg-play` cannot stand in for a physical phone where Google requires one: Play Console device verification refused it on 2026-12-08.
+
+**Desktop shortcuts on mint.** For hands-on use without a terminal, mint's desktop has "Android (Play Store)", "Android test: Pixel / Small / Foldable / Tablet" and "Stop emulator". They run `~/.local/bin/gg-emu <avd>|stop` (outside this repo): a window with the host GPU, no Metro, and only one emulator at a time. `gg-play` keeps its state; the test AVDs reset to their snapshot when closed, so hands-on use never changes the runner's starting point. They share this script's pid file, so `down` and `status` see them.
 
 ## Testing as an agent
 

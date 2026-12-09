@@ -7,7 +7,8 @@
  */
 import { assertAllowedFetchUrl } from "../data/allowlist";
 
-export type CheckStatus = "pass" | "warn" | "fail";
+/** "info": true and expected, nothing to act on (a feed the site has not published yet). */
+export type CheckStatus = "pass" | "info" | "warn" | "fail";
 
 export interface CheckResult {
   id: string;
@@ -129,7 +130,7 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
     await guard(id, label, async () => {
       const r = await getJson(deps, url);
       if (r.status === 200 && r.body) return result(id, label, "pass", "Reachable.");
-      if (r.status === 404) return result(id, label, "warn", "Not published yet, so the Meetings tab stays empty.");
+      if (r.status === 404) return result(id, label, "info", "Not published yet, so the Meetings tab stays empty.");
       return result(id, label, "fail", `The site answered ${r.status}.`);
     });
   }
@@ -206,12 +207,12 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
 }
 
 export function formatReport(results: CheckResult[], meta: { appVersion?: string; when?: Date } = {}): string {
-  const mark = { pass: "PASS", warn: "WARN", fail: "FAIL" } as const;
+  const mark = { pass: "PASS", info: "INFO", warn: "WARN", fail: "FAIL" } as const;
   const head = [
     "Glass Government self-test",
     meta.appVersion ? `App ${meta.appVersion}` : null,
     (meta.when ?? new Date()).toISOString(),
   ].filter(Boolean);
-  const counts = (["pass", "warn", "fail"] as const).map((s) => `${results.filter((r) => r.status === s).length} ${s}`).join(", ");
+  const counts = (["pass", "info", "warn", "fail"] as const).map((s) => `${results.filter((r) => r.status === s).length} ${s}`).join(", ");
   return [...head, counts, "", ...results.map((r) => `${mark[r.status]}  ${r.label}: ${r.detail}`)].join("\n");
 }

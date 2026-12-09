@@ -19,6 +19,8 @@ export interface ProvenanceHeaderProps {
   citations?: RecordCitations | null;
   archiveUrl?: string | null;
   file?: MobileFileSpec | null;
+  /** "top": eyebrow, title and facts. "details": source, share, file check and cite. */
+  part?: "all" | "top" | "details";
 }
 
 async function openExternalUrl(url: string): Promise<void> {
@@ -57,7 +59,10 @@ export function ProvenanceHeader({
   citations,
   archiveUrl,
   file,
+  part = "all",
 }: ProvenanceHeaderProps) {
+  const showTop = part !== "details";
+  const showDetails = part !== "top";
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
   const [hashExpanded, setHashExpanded] = useState(false);
@@ -135,6 +140,8 @@ export function ProvenanceHeader({
         },
       ]}
     >
+      {showTop ? (
+      <>
       <View style={styles.eyebrowRow}>
         {collection ? (
           <View
@@ -225,11 +232,16 @@ export function ProvenanceHeader({
         ) : null}
       </View>
 
+      </>
+      ) : null}
+
+      {showDetails ? (
+      <>
       <View style={styles.linkRow}>
         {allowedSourceUrl ? (
           <Pressable
-            accessibilityRole="link"
-            accessibilityLabel="Open official source link"
+            accessibilityRole="button"
+            accessibilityLabel="Open the official source in the browser"
             onPress={() => {
               void openExternalUrl(allowedSourceUrl);
             }}
@@ -246,7 +258,7 @@ export function ProvenanceHeader({
             <Text
               style={[
                 styles.linkText,
-                { color: colors.link, fontFamily: fontFamilies.display },
+                { color: colors.ink, fontFamily: fontFamilies.display },
               ]}
             >
               Official source
@@ -314,7 +326,7 @@ export function ProvenanceHeader({
           </Text>
           {allowedSnapshotUrl ? (
             <Pressable
-              accessibilityRole="link"
+              accessibilityRole="button"
               accessibilityLabel="Open archived web page in browser"
               onPress={() => {
                 void openExternalUrl(allowedSnapshotUrl);
@@ -332,7 +344,7 @@ export function ProvenanceHeader({
               <Text
                 style={[
                   styles.linkText,
-                  { color: colors.link, fontFamily: fontFamilies.display },
+                  { color: colors.ink, fontFamily: fontFamilies.display },
                 ]}
               >
                 Open archived page in browser
@@ -380,7 +392,7 @@ export function ProvenanceHeader({
                   { color: colors["ink-soft"], fontFamily: fontFamilies.display },
                 ]}
               >
-                SHA-256:{" "}
+                File check, SHA-256:{" "}
               </Text>
               <Text
                 style={[
@@ -551,6 +563,8 @@ export function ProvenanceHeader({
           {statusFeedback}
         </Text>
       ) : null}
+      </>
+      ) : null}
     </View>
   );
 }
@@ -608,7 +622,6 @@ const baseStyles = StyleSheet.create({
   linkText: {
     fontSize: 14,
     fontWeight: "700",
-    textDecorationLine: "underline",
   },
   hashSection: {
     borderTopWidth: StyleSheet.hairlineWidth,

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { StaticMeetingEvent } from "../types/contracts";
-import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
+import { minTouchTargetStyle, TOUCH_TARGET_MIN, useScaledStyles, useTheme } from "../theme/ThemeContext";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_NAMES = [
@@ -299,7 +299,7 @@ const baseStyles = StyleSheet.create({
   },
   dayCellSpacer: {
     flex: 1,
-    minHeight: 44,
+    minHeight: TOUCH_TARGET_MIN,
   },
   dayCell: {
     flex: 1,

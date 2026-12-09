@@ -23,6 +23,7 @@ import {
   shareExportText,
 } from "../../../src/data/dataExport";
 import {
+  agencyParts,
   buildCollectionSummaries,
   matchesLibraryQuery,
   shouldShowRecentlyAdded,
@@ -73,6 +74,11 @@ export default function LibraryScreen() {
   const [upstreamCollections, setUpstreamCollections] = useState<ReadingRoomCollectionMeta[]>([]);
   const [offlineFilter, setOfflineFilter] = useState<OfflineFilter>("all");
   const [selectedAgency, setSelectedAgency] = useState<string>("ALL");
+  const [menuOpen, setMenuOpen] = useState(false);
+  // Section headings grow a little on tablets (useLayout.displayFontBoost).
+  const headingBoost = {
+    fontSize: (StyleSheet.flatten(styles.recentHeading)?.fontSize ?? 14) * layout.displayFontBoost,
+  };
   const [selectedCollection, setSelectedCollection] = useState<string | null>(null);
   const [showAllRecords, setShowAllRecords] = useState<boolean>(false);
   const [feedsVisible, setFeedsVisible] = useState<boolean>(false);
@@ -140,9 +146,7 @@ export default function LibraryScreen() {
   const agencies = useMemo(() => {
     const set = new Set<string>();
     for (const r of records) {
-      if (r.agency && r.agency.trim()) {
-        set.add(r.agency.trim());
-      }
+      for (const a of agencyParts(r.agency)) set.add(a);
     }
     return ["ALL", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
   }, [records]);
@@ -162,7 +166,7 @@ export default function LibraryScreen() {
       if (offlineFilter === "favorites" && !favoriteSlugs.has(r.slug)) {
         return false;
       }
-      if (selectedAgency !== "ALL" && r.agency.trim() !== selectedAgency) {
+      if (selectedAgency !== "ALL" && !agencyParts(r.agency).includes(selectedAgency)) {
         return false;
       }
       if (selectedCollection !== null) {
@@ -535,12 +539,36 @@ export default function LibraryScreen() {
         ]}
       >
         <View style={styles.brandStrip}>
-          <BrandMark height={24} />
+          {layout.isCompact ? <BrandMark height={24} /> : <View />}
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Library menu: feeds, exports and sync"
+            accessibilityState={{ expanded: menuOpen }}
+            onPress={() => setMenuOpen((v) => !v)}
+            style={[
+              styles.syncBtn,
+              minTouchTargetStyle,
+              {
+                borderColor: colors.rule,
+                backgroundColor: menuOpen ? colors["surface-sunk"] : colors.surface,
+                borderRadius: radii.radius,
+              },
+            ]}
+          >
+            <Text style={[styles.syncText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+              {menuOpen ? "Close menu" : "Menu"}
+            </Text>
+          </Pressable>
+        </View>
+        {menuOpen ? (
           <View style={styles.brandActions}>
             <Pressable
               accessibilityRole="button"
               accessibilityLabel="Feeds and exports"
-              onPress={() => setFeedsVisible(true)}
+              onPress={() => {
+                setMenuOpen(false);
+                setFeedsVisible(true);
+              }}
               style={[
                 styles.syncBtn,
                 minTouchTargetStyle,
@@ -554,7 +582,7 @@ export default function LibraryScreen() {
               <Text
                 style={[
                   styles.syncText,
-                  { color: colors.link, fontFamily: fontFamilies.display },
+                  { color: colors.ink, fontFamily: fontFamilies.display },
                 ]}
               >
                 Feeds / Export
@@ -564,6 +592,7 @@ export default function LibraryScreen() {
               accessibilityRole="button"
               accessibilityLabel="Sync Reading Room catalog"
               onPress={() => {
+                setMenuOpen(false);
                 void handleSync();
               }}
               style={[
@@ -586,7 +615,7 @@ export default function LibraryScreen() {
               </Text>
             </Pressable>
           </View>
-        </View>
+        ) : null}
 
         <TextInput
           value={query}
@@ -686,6 +715,7 @@ export default function LibraryScreen() {
           ) : null}
         </View>
 
+        {!isHubMode ? (
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -719,6 +749,7 @@ export default function LibraryScreen() {
                     active ? activeButtonStyle.text : { color: colors.ink },
                     { fontFamily: fontFamilies.display },
                   ]}
+                  numberOfLines={1}
                 >
                   {label}
                 </Text>
@@ -726,6 +757,7 @@ export default function LibraryScreen() {
             );
           })}
         </ScrollView>
+        ) : null}
 
         {syncError ? (
           <GapBanner kind="unavailable" subject="Catalog sync" reason={syncError} />
@@ -774,6 +806,7 @@ export default function LibraryScreen() {
                     accessibilityRole="header"
                     style={[
                       styles.recentHeading,
+                      headingBoost,
                       { color: colors.ink, fontFamily: fontFamilies.display },
                     ]}
                   >
@@ -850,7 +883,7 @@ export default function LibraryScreen() {
               <View style={styles.collectionsHeadingRow}>
                 <Text
                   accessibilityRole="header"
-                  style={[styles.recentHeading, { color: colors.ink, fontFamily: fontFamilies.display }]}
+                  style={[styles.recentHeading, headingBoost, { color: colors.ink, fontFamily: fontFamilies.display }]}
                 >
                   Collections ({collectionSummaries.length})
                 </Text>
@@ -885,7 +918,7 @@ export default function LibraryScreen() {
               <GapBanner
                 kind="none_listed"
                 subject="Collections"
-                reason="Pull down or tap Sync catalog to load collections."
+                reason="Pull down to load them, or open Menu and choose Sync catalog."
               />
             </View>
           }
@@ -1026,6 +1059,7 @@ const baseStyles = StyleSheet.create({
     paddingVertical: 2,
   },
   agencyChip: {
+    maxWidth: 280,
     borderWidth: 1,
     paddingHorizontal: 12,
     paddingVertical: 8,

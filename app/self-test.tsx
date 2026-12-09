@@ -69,6 +69,8 @@ export default function SelfTestScreen({ deps = deviceDeps }: { deps?: SelfTestD
   const tone = (s: CheckResult["status"]) =>
     s === "pass"
       ? { bg: status["ok-bg"], border: status["ok-border"], ink: status["ok-ink"], word: "Pass" }
+      : s === "info"
+        ? { bg: colors["surface-sunk"], border: colors.rule, ink: colors.ink, word: "Note" }
       : s === "warn"
         ? { bg: status["warn-bg"], border: status["warn-border"], ink: status["warn-ink"], word: "Check" }
         : { bg: status["bad-bg"], border: status["bad-border"], ink: status["bad-ink"], word: "Fail" };
@@ -118,7 +120,7 @@ export default function SelfTestScreen({ deps = deviceDeps }: { deps?: SelfTestD
             <Text style={[styles.resultHead, { color: t.ink, fontFamily: fontFamilies.display }]}>
               {t.word} · {r.label}
             </Text>
-            {/* Status colors are light backgrounds in both themes: keep the dark status ink. */}
+            {/* Status colors are light backgrounds in both themes: keep the dark status ink. A note uses the theme ink. */}
             <Text style={[styles.resultDetail, { color: t.ink, fontFamily: fontFamilies.body }]}>{r.detail}</Text>
           </View>
         );
@@ -126,7 +128,11 @@ export default function SelfTestScreen({ deps = deviceDeps }: { deps?: SelfTestD
       {finished ? (
         <Text accessibilityLiveRegion="polite" style={[styles.summary, { color: colors.ink, fontFamily: fontFamilies.display }]}>
           {results.filter((r) => r.status === "pass").length} passed, {results.filter((r) => r.status === "warn").length} to check,{" "}
-          {results.filter((r) => r.status === "fail").length} failed.
+          {results.filter((r) => r.status === "fail").length} failed
+          {results.some((r) => r.status === "info")
+            ? `, ${results.filter((r) => r.status === "info").length} for information`
+            : ""}
+          .
         </Text>
       ) : null}
     </ScrollView>

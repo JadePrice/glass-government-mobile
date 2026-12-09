@@ -37,6 +37,19 @@ export function GapBanner({ kind, subject, reason }: GapBannerProps) {
   const titleColor = isUnavailable ? status["warn-ink"] : colors.ink;
   const bodyColor = isUnavailable ? status["warn-ink"] : colors["ink-soft"];
 
+  if (!isUnavailable) {
+    // An empty section is information, not a problem: one quiet sentence.
+    const line = `${subject ? `${subject}: ` : ""}${statusLabel}. ${bodyText}`;
+    return (
+      <Text
+        accessibilityRole="text"
+        style={[styles.quiet, { color: bodyColor, fontFamily: fontFamilies.body }]}
+      >
+        {line}
+      </Text>
+    );
+  }
+
   return (
     <View
       style={[
@@ -121,5 +134,10 @@ const baseStyles = StyleSheet.create({
   reason: {
     fontSize: 14,
     lineHeight: 20,
+  },
+  quiet: {
+    fontSize: 14,
+    lineHeight: 20,
+    marginVertical: 6,
   },
 });

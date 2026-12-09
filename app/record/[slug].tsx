@@ -673,12 +673,13 @@ export default function RecordDetailScreen() {
   const savedCopyLine =
     record.file !== null && !record.file.snapshot ? savedCopyCheckLine(record) : null;
   const cleanSummary = tidyRecordSummary(record.summary);
-  const summaryLinesCollapsed = layout.isCompact ? 3 : 2;
-  const canToggleSummary = cleanSummary.length > (layout.isCompact ? 140 : 110);
+  const summaryLinesCollapsed = 3;
+  const canToggleSummary = cleanSummary.length > (layout.isCompact ? 140 : 200);
 
   const metaColumn = (
     <>
       <ProvenanceHeader
+        part="top"
         slug={record.slug}
         title={record.title}
         agency={record.agency}
@@ -718,7 +719,7 @@ export default function RecordDetailScreen() {
               {canToggleSummary ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={summaryExpanded ? "Show less summary" : "Full summary"}
+                  accessibilityLabel={summaryExpanded ? "Show less of the summary" : "Show more of the summary"}
                   accessibilityState={{ expanded: summaryExpanded }}
                   onPress={() => setSummaryExpanded((prev) => !prev)}
                   style={[styles.summaryToggleBtn, minTouchTargetStyle]}
@@ -729,7 +730,7 @@ export default function RecordDetailScreen() {
                       { color: colors.link, fontFamily: fontFamilies.display },
                     ]}
                   >
-                    {summaryExpanded ? "Show less" : "Full summary"}
+                    {summaryExpanded ? "Less" : "More"}
                   </Text>
                 </Pressable>
               ) : null}
@@ -968,6 +969,23 @@ export default function RecordDetailScreen() {
             </Text>
           ) : null}
         </View>
+
+      {/* Source, share, file check and cite sit under the actions, so Read
+          and Save stay on the first screen. */}
+      <ProvenanceHeader
+        part="details"
+        slug={record.slug}
+        title={record.title}
+        agency={record.agency}
+        date={record.date}
+        collection={record.group}
+        verified={record.verified}
+        badge={record.badge}
+        citation={record.citation}
+        citations={record.citations}
+        archiveUrl={record.archive_url}
+        file={record.file}
+      />
       </>
   );
 
