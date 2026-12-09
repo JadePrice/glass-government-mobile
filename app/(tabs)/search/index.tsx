@@ -10,6 +10,7 @@ import {
   View,
 } from "react-native";
 import { GapBanner } from "../../../src/components/GapBanner";
+import { HighlightedSnippet } from "../../../src/components/HighlightedSnippet";
 import { getAppDb } from "../../../src/data/db";
 import { agencyParts } from "../../../src/data/libraryView";
 import { expandCivicQuery, searchAll } from "../../../src/search/fts";
@@ -443,17 +444,14 @@ export default function SearchScreen() {
                     {item.subtitle}
                   </Text>
                 ) : null}
-                {item.snippet ? (
-                  <Text
-                    numberOfLines={3}
-                    style={[
-                      styles.hitSnippet,
-                      { color: colors["ink-soft"], fontFamily: fontFamilies.body },
-                    ]}
-                  >
-                    {item.snippet}
-                  </Text>
-                ) : null}
+                <HighlightedSnippet
+                  snippet={item.snippet}
+                  numberOfLines={3}
+                  style={[
+                    styles.hitSnippet,
+                    { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+                  ]}
+                />
               </Pressable>
             </View>
           )}
