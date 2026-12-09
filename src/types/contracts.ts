@@ -348,6 +348,8 @@ export interface StoredRecord extends MobileCatalogDocument {
   local_pdf_sha256: string | null;
   verified_at: string | null;
   last_read_page: number;
+  /** Position in the catalog's document list (the website's list order); null until a sync records it. */
+  catalog_n?: number | null;
 }
 
 export interface Dossier {

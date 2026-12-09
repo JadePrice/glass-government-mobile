@@ -93,7 +93,8 @@ export interface CollectionSummary {
 }
 
 /**
- * Group stored records into collection summaries, enriching titles and blurbs
+ * Group stored records into collection summaries, in the website's
+ * "Collections, newest first" order, enriching titles and blurbs
  * with upstream `catalog.collections` metadata when present.
  */
 export function buildCollectionSummaries(
@@ -154,7 +155,9 @@ export function buildCollectionSummaries(
     });
   }
 
-  return out.sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
+  // The website's "Collections, newest first" order.
+  const rank = new Map(orderGroupsNewestFirst(records, upstreamCollections).map((g, i) => [g, i]));
+  return out.sort((a, b) => (rank.get(a.group) ?? 0) - (rank.get(b.group) ?? 0));
 }
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -179,4 +182,130 @@ export function agencyParts(agency: string | null | undefined): string[] {
     .split(";")
     .map((a) => a.trim())
     .filter(Boolean);
+}
+
+/**
+ * The agencies a record is filed under, as the website's Agency filter reads
+ * them: the catalog's cleaned-up `browse.agency` list, or, for a record
+ * without one, the raw agency text split on ";".
+ */
+export function recordAgencies(rec: {
+  agency?: string | null;
+  browse?: Record<string, string[]> | null;
+}): string[] {
+  const listed = (rec.browse?.agency ?? []).map((a) => a.trim()).filter(Boolean);
+  return listed.length > 0 ? listed : agencyParts(rec.agency);
+}
+
+/**
+ * The agency choices for the records in view, most records first, each with
+ * its count. Only agencies with at least one record in `pool` are offered, so
+ * every choice shows something. A `selected` agency outside the pool stays in
+ * the list (count 0) so it can still be seen and cleared.
+ */
+export function agencyOptions(
+  pool: Array<{ agency?: string | null; browse?: Record<string, string[]> | null }>,
+  selected: string,
+): Array<{ agency: string; count: number }> {
+  const counts = new Map<string, number>();
+  for (const rec of pool) {
+    for (const a of new Set(recordAgencies(rec))) counts.set(a, (counts.get(a) ?? 0) + 1);
+  }
+  if (selected !== "ALL" && !counts.has(selected)) counts.set(selected, 0);
+  return Array.from(counts, ([agency, count]) => ({ agency, count })).sort(
+    (a, b) => b.count - a.count || a.agency.localeCompare(b.agency),
+  );
+}
+
+/** The Library's sort choices, matching the website reading room's Sort menu. */
+export type LibrarySort = "default" | "date-desc" | "date-asc" | "title";
+
+export const LIBRARY_SORT_OPTIONS: ReadonlyArray<{ key: LibrarySort; label: string }> = [
+  { key: "default", label: "Collections, newest first" },
+  { key: "date-desc", label: "Date (newest)" },
+  { key: "date-asc", label: "Date (oldest)" },
+  { key: "title", label: "Title (A-Z)" },
+];
+
+type Orderable = {
+  slug: string;
+  title: string;
+  sort_title?: string | null;
+  date?: string | null;
+  group?: string | null;
+  catalog_n?: number | null;
+};
+
+/**
+ * The website's list order: the catalog's own document order (`catalog_n`).
+ * Records synced before the app kept that order fall back to sort title.
+ */
+export function byCatalogOrder(a: Orderable, b: Orderable): number {
+  const na = typeof a.catalog_n === "number" ? a.catalog_n : Number.POSITIVE_INFINITY;
+  const nb = typeof b.catalog_n === "number" ? b.catalog_n : Number.POSITIVE_INFINITY;
+  if (na !== nb) return na < nb ? -1 : 1;
+  return titleKey(a).localeCompare(titleKey(b)) || a.slug.localeCompare(b.slug);
+}
+
+function titleKey(r: Orderable): string {
+  return (r.sort_title || r.title || "").trim().toLowerCase();
+}
+
+/**
+ * One flat list in the website's sort (reading room room.js `compare`): start
+ * from the catalog order, then a stable sort. Title compares the trimmed,
+ * lowercased sort title; dates compare as strings, undated records last
+ * either way. "default" returns the catalog order.
+ */
+export function sortRecordsFlat<T extends Orderable>(records: T[], how: LibrarySort): T[] {
+  const items = [...records].sort(byCatalogOrder);
+  if (how === "title") return items.sort((a, b) => titleKey(a).localeCompare(titleKey(b)));
+  if (how === "date-desc" || how === "date-asc") {
+    return items.sort((a, b) => {
+      const da = a.date ?? "";
+      const db = b.date ?? "";
+      if (!da && !db) return 0;
+      if (!da) return 1;
+      if (!db) return -1;
+      return how === "date-asc" ? da.localeCompare(db) : db.localeCompare(da);
+    });
+  }
+  return items;
+}
+
+/**
+ * Collection order for "Collections, newest first", as the website orders them
+ * (roomkit view.py `_recency`): each collection by its newest record date,
+ * newest first; ties keep the catalog's collection order. Collections with no
+ * dated record go last (the website places those by a year the app's catalog
+ * does not carry).
+ */
+export function orderGroupsNewestFirst(
+  records: Orderable[],
+  upstreamCollections: ReadingRoomCollectionMeta[] = [],
+): string[] {
+  const groupOf = (r: Orderable) => r.group?.trim() || "General Collection";
+  const present = new Set(records.map(groupOf));
+  const base: string[] = [];
+  for (const c of upstreamCollections) {
+    const t = c.title?.trim();
+    if (t && present.has(t) && !base.includes(t)) base.push(t);
+  }
+  for (const r of [...records].sort(byCatalogOrder)) {
+    const g = groupOf(r);
+    if (!base.includes(g)) base.push(g);
+  }
+  const newest = new Map<string, string>();
+  for (const r of records) {
+    const g = groupOf(r);
+    const d = r.date ?? "";
+    if (d > (newest.get(g) ?? "")) newest.set(g, d);
+  }
+  const rank = new Map(base.map((g, i) => [g, i]));
+  return [...base].sort((a, b) => {
+    const da = newest.get(a) ?? "";
+    const db = newest.get(b) ?? "";
+    if (da !== db) return da < db ? 1 : -1;
+    return (rank.get(a) ?? 0) - (rank.get(b) ?? 0);
+  });
 }

@@ -68,6 +68,7 @@ interface RawRecordRow {
   verified_at: string | null;
   last_read_page: number;
   citations_json?: string | null;
+  catalog_n?: number | null;
 }
 
 interface RawPageRow {
@@ -134,6 +135,7 @@ export function rowToStoredRecord(row: RawRecordRow): StoredRecord {
     local_pdf_sha256: row.local_pdf_sha256,
     verified_at: row.verified_at,
     last_read_page: row.last_read_page ?? 1,
+    catalog_n: typeof row.catalog_n === "number" ? row.catalog_n : null,
   };
 }
 
@@ -336,10 +338,13 @@ export async function syncReadingRoom(
     (manifest.excluded_slugs ?? []).map(normalizeSlug).filter(Boolean),
   );
   const docsBySlug = new Map<string, MobileCatalogDocument>();
-  for (const doc of catalog.documents) {
+  // Each document's position in the catalog: the website's list order.
+  const catalogN = new Map<string, number>();
+  catalog.documents.forEach((doc, i) => {
     const cleanSlug = normalizeSlug(doc.slug);
     docsBySlug.set(cleanSlug, { ...doc, slug: cleanSlug });
-  }
+    if (!catalogN.has(cleanSlug)) catalogN.set(cleanSlug, i);
+  });
   const newSlugs = new Set(docsBySlug.keys());
 
   const purgedSlugs: string[] = [];
@@ -476,8 +481,8 @@ export async function syncReadingRoom(
           archive_url, group_name, facets_json, browse_json, badge, badge_kind,
           added, sort_title, display_json, file_json, file_sha256, pages_url,
           thumb_url, download_state, local_pdf_path, local_pdf_sha256,
-          verified_at, last_read_page, citations_json
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          verified_at, last_read_page, citations_json, catalog_n
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(slug) DO UPDATE SET
           title = excluded.title,
           citation = excluded.citation,
@@ -504,7 +509,8 @@ export async function syncReadingRoom(
           local_pdf_sha256 = excluded.local_pdf_sha256,
           verified_at = excluded.verified_at,
           last_read_page = excluded.last_read_page,
-          citations_json = excluded.citations_json`,
+          citations_json = excluded.citations_json,
+          catalog_n = excluded.catalog_n`,
         [
           doc.slug,
           doc.title,
@@ -533,6 +539,7 @@ export async function syncReadingRoom(
           verifiedAt,
           lastReadPage,
           JSON.stringify(maskCitations(doc.citations)),
+          catalogN.get(doc.slug) ?? null,
         ],
       );
 

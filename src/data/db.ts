@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS records (
   local_pdf_sha256 TEXT,
   verified_at TEXT,
   last_read_page INTEGER NOT NULL DEFAULT 1,
-  citations_json TEXT
+  citations_json TEXT,
+  catalog_n INTEGER
 );
 
 CREATE TABLE IF NOT EXISTS record_pages (
@@ -184,6 +185,14 @@ export async function migrateSchema(adapter: SqliteAdapter): Promise<void> {
   if (!columns.some((c) => c.name === "citations_json")) {
     // Citation text per style (MLA, Chicago, APA); null until the next catalog sync.
     await adapter.execAsync("ALTER TABLE records ADD COLUMN citations_json TEXT");
+  }
+  if (!columns.some((c) => c.name === "catalog_n")) {
+    // The catalog's document order, for the website's sort. Forget the stored
+    // catalog hash so the next sync rewrites every record with its position.
+    await adapter.execAsync("ALTER TABLE records ADD COLUMN catalog_n INTEGER");
+    await adapter
+      .runAsync("DELETE FROM sync_meta WHERE key = ?", ["room_catalog_sha256"])
+      .catch(() => undefined);
   }
 }
 

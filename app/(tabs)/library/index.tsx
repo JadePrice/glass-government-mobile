@@ -23,9 +23,15 @@ import {
   shareExportText,
 } from "../../../src/data/dataExport";
 import {
-  agencyParts,
+  agencyOptions,
   buildCollectionSummaries,
+  byCatalogOrder,
+  LIBRARY_SORT_OPTIONS,
   matchesLibraryQuery,
+  orderGroupsNewestFirst,
+  recordAgencies,
+  sortRecordsFlat,
+  type LibrarySort,
   shouldShowRecentlyAdded,
   summaryPreview,
   thumbnailUri,
@@ -89,6 +95,7 @@ export default function LibraryScreen() {
   const [upstreamCollections, setUpstreamCollections] = useState<ReadingRoomCollectionMeta[]>([]);
   const [offlineFilter, setOfflineFilter] = useState<OfflineFilter>("all");
   const [selectedAgency, setSelectedAgency] = useState<string>("ALL");
+  const [sort, setSort] = useState<LibrarySort>("default");
   const [menuOpen, setMenuOpen] = useState(false);
   // Section headings grow a little on tablets (useLayout.displayFontBoost).
   const headingBoost = {
@@ -160,13 +167,6 @@ export default function LibraryScreen() {
     }, [handleSync]),
   );
 
-  const agencies = useMemo(() => {
-    const set = new Set<string>();
-    for (const r of records) {
-      for (const a of agencyParts(r.agency)) set.add(a);
-    }
-    return ["ALL", ...Array.from(set).sort((a, b) => a.localeCompare(b))];
-  }, [records]);
 
   const recentlyAdded = useMemo(() => {
     return [...records]
@@ -175,15 +175,15 @@ export default function LibraryScreen() {
       .slice(0, 6);
   }, [records]);
 
-  const filteredRecords = useMemo(() => {
+  // Every filter but agency: the pool the agency choices are counted over, so
+  // each agency offered shows at least one record (the website counts its
+  // filter options the same way).
+  const poolRecords = useMemo(() => {
     return records.filter((r) => {
       if (offlineFilter === "downloaded" && r.download_state !== "verified") {
         return false;
       }
       if (offlineFilter === "favorites" && !favoriteSlugs.has(r.slug)) {
-        return false;
-      }
-      if (selectedAgency !== "ALL" && !agencyParts(r.agency).includes(selectedAgency)) {
         return false;
       }
       if (selectedCollection !== null) {
@@ -192,7 +192,17 @@ export default function LibraryScreen() {
       }
       return matchesLibraryQuery(r, query);
     });
-  }, [records, favoriteSlugs, offlineFilter, selectedAgency, selectedCollection, query]);
+  }, [records, favoriteSlugs, offlineFilter, selectedCollection, query]);
+
+  const agencies = useMemo(
+    () => agencyOptions(poolRecords, selectedAgency),
+    [poolRecords, selectedAgency],
+  );
+
+  const filteredRecords = useMemo(() => {
+    if (selectedAgency === "ALL") return poolRecords;
+    return poolRecords.filter((r) => recordAgencies(r).includes(selectedAgency));
+  }, [poolRecords, selectedAgency]);
 
   const collectionSummaries = useMemo<CollectionSummary[]>(
     () => buildCollectionSummaries(records, upstreamCollections),
@@ -240,6 +250,15 @@ export default function LibraryScreen() {
   }, [filteredRecords, isHubMode, records, selectedCollection]);
 
   const catalogRows = useMemo<CollectionSectionItem[]>(() => {
+    if (sort !== "default") {
+      // Any other sort lists every match as one flat list, as the website does.
+      const label = LIBRARY_SORT_OPTIONS.find((o) => o.key === sort)?.label ?? "";
+      const items = sortRecordsFlat(filteredRecords, sort);
+      return [
+        { type: "header", key: `hdr-sort-${sort}`, group: `Sorted by ${label}`, count: items.length },
+        ...items.map((rec) => ({ type: "record" as const, key: `rec-${rec.slug}`, record: rec })),
+      ];
+    }
     const byGroup = new Map<string, StoredRecord[]>();
     for (const rec of filteredRecords) {
       const groupName = rec.group?.trim() || "General Collection";
@@ -249,10 +268,11 @@ export default function LibraryScreen() {
     }
 
     const out: CollectionSectionItem[] = [];
-    const groups = Array.from(byGroup.keys()).sort((a, b) => a.localeCompare(b));
+    // The website's default: collections newest first, records in its list order.
+    const groups = orderGroupsNewestFirst(filteredRecords, upstreamCollections);
     for (const group of groups) {
       const items = byGroup.get(group) ?? [];
-      items.sort((a, b) => (a.sort_title || a.title).localeCompare(b.sort_title || b.title));
+      items.sort(byCatalogOrder);
       out.push({
         type: "header",
         key: `hdr-${group}`,
@@ -268,7 +288,7 @@ export default function LibraryScreen() {
       }
     }
     return out;
-  }, [filteredRecords]);
+  }, [filteredRecords, sort, upstreamCollections]);
 
   const renderCatalogItem = ({ item }: { item: CollectionSectionItem }) => {
     if (item.type === "header") {
@@ -738,9 +758,9 @@ export default function LibraryScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.agencyStrip}
         >
-          {agencies.map((agency) => {
+          {[{ agency: "ALL", count: poolRecords.length }, ...agencies].map(({ agency, count }) => {
             const active = selectedAgency === agency;
-            const label = agency === "ALL" ? "All agencies" : agency;
+            const label = `${agency === "ALL" ? "All agencies" : agency} (${count})`;
             return (
               <Pressable
                 key={agency}
@@ -769,6 +789,49 @@ export default function LibraryScreen() {
                   numberOfLines={1}
                 >
                   {label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+        ) : null}
+
+        {!isHubMode ? (
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.agencyStrip}
+        >
+          {LIBRARY_SORT_OPTIONS.map((opt) => {
+            const active = sort === opt.key;
+            return (
+              <Pressable
+                key={opt.key}
+                accessibilityRole="button"
+                accessibilityLabel={`Sort: ${opt.label}`}
+                accessibilityState={{ selected: active }}
+                onPress={() => setSort(opt.key)}
+                style={[
+                  styles.agencyChip,
+                  minTouchTargetStyle,
+                  active
+                    ? activeButtonStyle.container
+                    : {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.rule,
+                      },
+                  { borderRadius: radii.radiusPill },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.agencyText,
+                    active ? activeButtonStyle.text : { color: colors.ink },
+                    { fontFamily: fontFamilies.display },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {opt.label}
                 </Text>
               </Pressable>
             );
