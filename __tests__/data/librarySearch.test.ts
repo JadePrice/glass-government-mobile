@@ -7,7 +7,6 @@ import {
   loadRecentSearches,
   matchCountLine,
   rememberSearch,
-  resultsNotice,
   snippetParts,
   snippetText,
   topMatchSuggestions,
@@ -56,14 +55,6 @@ describe("results", () => {
     expect(out.map((r) => r.record.slug)).toEqual(["b", "a", "d"]);
     expect(out[1].hit?.snippet).toBe("[flock] [camera]");
     expect(out[0].hit).toBeNull();
-  });
-  it("says so when only the looser match found anything", () => {
-    const loose = buildSearchResults(pool, [hit("c", { loose: true })], "zebra camera");
-    expect(resultsNotice(loose, "zebra camera")).toBe(
-      'No record has all the words in "zebra camera". Showing records with some of them.',
-    );
-    const exact = buildSearchResults(pool, [hit("c"), hit("d", { loose: true })], "zebra camera");
-    expect(resultsNotice(exact, "zebra camera")).toBeNull();
   });
   it("counts like the website", () => {
     expect(matchCountLine(12, 489)).toBe("12 of 489 records match");

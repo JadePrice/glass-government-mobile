@@ -1,12 +1,14 @@
 import type { SqliteAdapter } from "./db";
+import { loadSearchVocab, searchAll } from "../search/fts";
+import { runTiers, tierWords, type TierInfo } from "../search/tiers";
 import { byCatalogOrder, recordAgencies } from "./libraryView";
 import type { SearchHit, StoredRecord } from "../types/contracts";
 
 /**
  * The Library's search, modeled on the website reading room's finder
  * (roomkit room-search.js): ranked full-text hits shown a page at a time,
- * suggestions while typing, recent searches, and an honest line when the
- * results come only from a looser match.
+ * suggestions while typing, recent searches, and the website's fallback tiers
+ * with an honest line when results come from one.
  */
 
 /** Results shown per page; the website's finder shows 20 and a "Show more" button. */
@@ -66,15 +68,6 @@ export function hitsInPool(hits: SearchHit[], pool: Array<{ slug: string }>): Se
     out.push(h);
   }
   return out;
-}
-
-/**
- * The honest line above results that come only from the looser tier: no record
- * holds every word, so these hold some of them. Null when an exact tier hit exists.
- */
-export function looseNotice(hits: SearchHit[], query: string): string | null {
-  if (hits.length === 0 || hits.some((h) => !h.loose)) return null;
-  return `No record has all the words in "${query.trim()}". Showing records with some of them.`;
 }
 
 /** "12 of 489 records match". */
@@ -232,12 +225,32 @@ export function buildSearchResults(pool: StoredRecord[], hits: SearchHit[], quer
   return out;
 }
 
+
+/** Fewer strict hits than this and the search falls back through the tiers (the website's search_generous). */
+export const MIN_STRICT = 5;
+
 /**
- * The honest line for a result list: null when any result holds every word
- * (a whole-query match or an exact-tier hit).
+ * Search the Library as the website does: every word first (the engine's exact
+ * and far-apart hits), then, when that finds fewer than MIN_STRICT records,
+ * the fallback tiers (src/search/tiers.ts). Hits come back in the order to list
+ * them, with what happened for the notice.
  */
-export function resultsNotice(results: LibraryResult[], query: string): string | null {
-  if (results.length === 0) return null;
-  if (results.some((r) => !r.hit || !r.hit.loose)) return null;
-  return looseNotice(results.map((r) => r.hit!), query);
+export async function tieredLibrarySearch(
+  db: SqliteAdapter,
+  query: string,
+): Promise<{ hits: SearchHit[]; info: TierInfo }> {
+  const vocab = await loadSearchVocab(db).catch(() => null);
+  const run = async (q: string) => {
+    const found = await searchAll(db, { query: q, scope: "library", limit: 200, vocab });
+    return found.filter((h) => h.kind === "record").map((h) => ({ key: h.key, score: h.score, r: h }));
+  };
+  const { entries, info } = await runTiers<SearchHit>({
+    words: tierWords(query),
+    minStrict: MIN_STRICT,
+    strict: () => run(query),
+    search: run,
+    vocab: async () => vocab,
+    tokens: tierWords,
+  });
+  return { hits: entries.map((e) => e.r), info };
 }

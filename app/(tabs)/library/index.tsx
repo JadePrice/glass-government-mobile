@@ -27,13 +27,13 @@ import {
   matchCountLine,
   rememberSearch,
   RESULTS_PAGE,
-  resultsNotice,
+  tieredLibrarySearch,
   topMatchSuggestions,
   type LibraryResult,
   type Suggestion,
   type SuggestionGroup,
 } from "../../../src/data/librarySearch";
-import { searchAll } from "../../../src/search/fts";
+import { tierMessage, type NoticePart, type TierInfo } from "../../../src/search/tiers";
 import { WebsiteLink } from "../../../src/components/WebsiteLink";
 import {
   recordsToCsv,
@@ -77,8 +77,8 @@ interface CollectionSectionItem {
   count?: number;
   /** A header's own count line, in place of "N records". */
   countLine?: string;
-  /** A header's note under the title (search: the looser-match line). */
-  note?: string | null;
+  /** A header's note under the title (search: the fallback tier's line). */
+  notice?: NoticePart[];
   record?: StoredRecord;
   /** The search engine's hit for a result row: its excerpt and page. */
   hit?: SearchHit | null;
@@ -132,6 +132,7 @@ export default function LibraryScreen() {
   // Search (the website's finder): ranked hits, suggestions, recent searches.
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [hitsFor, setHitsFor] = useState("");
+  const [tierInfo, setTierInfo] = useState<TierInfo | null>(null);
   const [searchFocused, setSearchFocused] = useState(false);
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   // Records or results shown so far; "Show more" adds a page.
@@ -244,14 +245,16 @@ export default function LibraryScreen() {
       void (async () => {
         try {
           const db = await getAppDb();
-          const found = await searchAll(db, { query: trimmedQuery, scope: "library", limit: 200 });
+          const found = await tieredLibrarySearch(db, trimmedQuery);
           if (!cancelled) {
-            setHits(Array.isArray(found) ? found : []);
+            setHits(found.hits);
+            setTierInfo(found.info);
             setHitsFor(trimmedQuery);
           }
         } catch {
           if (!cancelled) {
             setHits([]);
+            setTierInfo(null);
             setHitsFor(trimmedQuery);
           }
         }
@@ -404,7 +407,7 @@ export default function LibraryScreen() {
           key: `hdr-search-${sort}`,
           group: hitsFor === trimmedQuery ? `Results for "${trimmedQuery}"` : "Searching…",
           countLine: matchCountLine(results.length, records.length),
-          note: resultsNotice(results, trimmedQuery),
+          notice: hitsFor === trimmedQuery ? tierMessage(tierInfo, trimmedQuery) : [],
         },
         ...ordered.slice(0, shownCount).map((rec) => ({
           type: "record" as const,
@@ -461,6 +464,7 @@ export default function LibraryScreen() {
     filteredRecords,
     hitsFor,
     records.length,
+    tierInfo,
     searchResults,
     searching,
     shownCount,
@@ -492,12 +496,30 @@ export default function LibraryScreen() {
             >
               {item.group}
             </Text>
-            {item.note ? (
+            {item.notice && item.notice.length > 0 ? (
               <Text
                 testID="library-search-notice"
+                accessibilityLiveRegion="polite"
                 style={[styles.searchNote, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
               >
-                {item.note}
+                {item.notice.map((part, i) =>
+                  typeof part === "string" ? (
+                    part
+                  ) : (
+                    <Text
+                      key={i}
+                      accessibilityRole="link"
+                      accessibilityLabel={`Search for ${part.text}`}
+                      onPress={() => {
+                        setQuery(part.q);
+                        void remember(part.q);
+                      }}
+                      style={[styles.noticeLink, { color: colors.ink }]}
+                    >
+                      {part.text}
+                    </Text>
+                  ),
+                )}
               </Text>
             ) : null}
           </View>
@@ -1402,7 +1424,7 @@ export default function LibraryScreen() {
                 reason={
                   searching
                     ? hitsFor === trimmedQuery
-                      ? `No records match "${trimmedQuery}" with these filters. Try fewer words, another spelling, or All agencies.`
+                      ? `No records match "${trimmedQuery}"${isHubMode || (offlineFilter === "all" && selectedAgency === "ALL" && selectedCollection === null && selectedType === null) ? "" : " with these filters"}. Try fewer words or another spelling${selectedAgency !== "ALL" || selectedCollection !== null || selectedType !== null || offlineFilter !== "all" ? ", or clear a filter" : ""}.`
                       : "Searching…"
                     : offlineFilter === "downloaded"
                     ? "No records have been downloaded for offline viewing yet."
@@ -1569,6 +1591,10 @@ const baseStyles = StyleSheet.create({
   searchNote: {
     fontSize: 13,
     lineHeight: 18,
+  },
+  noticeLink: {
+    fontWeight: "700",
+    textDecorationLine: "underline",
   },
   suggestPanel: {
     borderWidth: 1,

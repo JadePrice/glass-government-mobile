@@ -7,7 +7,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 ## [Unreleased]
 
 ### Added
-- Library search works like the website's: results are ranked, with the matching words in bold and the page they were found on. It shows 20 results at a time with Show more and a line like "12 of 489 records match". When no record has every word, a note says the results hold only some of them.
+- Library search works like the website's: results are ranked, with the matching words in bold and the page they were found on. It shows 20 results at a time with Show more and a line like "12 of 489 records match". When fewer than 5 records have every word, it falls back as the website does: without filler words like "the" or "how", then records with some of the words (most words first), then a spelling fix from the library's own words, offered as "Did you mean" and never applied on its own. A note says which.
 - Library search suggestions: while you type, the top matches plus agencies, collections and record types that match, with counts; tap one to filter by it. With nothing typed, your recent searches (with Clear) and the newest records.
 - Library: a record type filter (from the suggestions), shown as a chip you tap to clear.
 
