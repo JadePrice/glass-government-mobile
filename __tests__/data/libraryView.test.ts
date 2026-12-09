@@ -1,4 +1,5 @@
 import {
+  agencyParts,
   buildCollectionSummaries,
   matchesLibraryQuery,
   savedCopyCheckLine,
@@ -187,5 +188,17 @@ describe("buildCollectionSummaries", () => {
     });
     expect(out[1].group).toBe("Surveillance");
     expect(out[1].count).toBe(1);
+  });
+});
+
+describe("agencyParts", () => {
+  it("splits a record's joined agencies so each gets its own filter", () => {
+    expect(
+      agencyParts("Wisconsin Department of Corrections; Wisconsin Statewide Intelligence Center"),
+    ).toEqual(["Wisconsin Department of Corrections", "Wisconsin Statewide Intelligence Center"]);
+    expect(agencyParts(" FBI ")).toEqual(["FBI"]);
+    expect(agencyParts("")).toEqual([]);
+    expect(agencyParts(null)).toEqual([]);
+    expect(agencyParts("A;;B; ")).toEqual(["A", "B"]);
   });
 });

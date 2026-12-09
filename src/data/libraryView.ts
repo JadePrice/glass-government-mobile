@@ -172,3 +172,11 @@ export function savedCopyCheckLine(record: { download_state: string; verified_at
   if (!when || Number.isNaN(when.getTime())) return "Saved copy: not checked on this device yet.";
   return `Saved copy: matches the file we received (SHA-256). Checked on this device ${MONTHS[when.getMonth()]} ${when.getDate()}, ${when.getFullYear()}.`;
 }
+
+/** A record's agency field can name several agencies joined with ";". */
+export function agencyParts(agency: string | null | undefined): string[] {
+  return (agency ?? "")
+    .split(";")
+    .map((a) => a.trim())
+    .filter(Boolean);
+}
