@@ -17,6 +17,7 @@ import { assertAllowedFetchUrl } from "./allowlist";
 import type { SqliteAdapter } from "./db";
 import { removePreviewForSlug } from "./downloader";
 import { migrateFavorite, removeFavorite } from "./favorites";
+import { syncPowerMaps } from "./powerMaps";
 import { defaultFileStore } from "./files";
 import { sha256Text } from "./textHash";
 
@@ -253,6 +254,19 @@ export async function syncReadingRoom(
   const manifest = (await manifestRes.json()) as MobileManifest;
   if (manifest.schema_version !== 1 || !manifest.catalog_url) {
     throw new Error("Invalid Reading Room manifest payload.");
+  }
+
+  // Power maps ride on the same manifest but never block the records: a map
+  // feed that fails to fetch or verify leaves the last good copy in place.
+  try {
+    await syncPowerMaps(db, manifest, {
+      fetchImpl: fetcher,
+      verifySha256: opts?.verifySha256,
+    });
+  } catch (err) {
+    if (typeof __DEV__ !== "undefined" && __DEV__) {
+      console.warn("Power maps sync failed", err);
+    }
   }
 
   const storedSha = await db.getFirstAsync<{ value: string }>(

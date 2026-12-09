@@ -6,6 +6,9 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Added
+- Power Maps: Library shows the power maps published on glassgovernment.org. Each map lists its parties and connections; tap a connection to read the quoted records behind it and open a cited record in the app. A map the site takes down leaves the app at the next sync.
+
 ### Changed
 - The Dossiers tab is now called Saved. It holds dossiers, Favorites, starred bodies and offline files.
 - Wipe all local data moved from the Saved tab to the bottom of Settings, with the same confirmation.

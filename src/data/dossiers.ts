@@ -407,6 +407,7 @@ export async function wipeAllLocalData(
     await db.runAsync("DELETE FROM dossiers");
     await db.runAsync("DELETE FROM starred_bodies");
     await db.runAsync("DELETE FROM favorite_records");
+    await db.runAsync("DELETE FROM power_maps");
     await db.runAsync("DELETE FROM scheduled_reminders");
     await db.runAsync("DELETE FROM sync_meta");
     await db.runAsync("DELETE FROM api_cache");
