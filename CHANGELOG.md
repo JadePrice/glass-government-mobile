@@ -22,6 +22,10 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Empty sections ("None listed") are one plain sentence instead of a badge, a heading and a sentence.
 - Self-test: a feed the site has not published yet shows as a Note, not as something to check.
 
+### Fixed
+- Meetings no longer disappear when the daily offline meetings file and the live list refresh at the same time. Meetings from the live list stay, newer live details are not replaced by the older daily file, and searching agenda items still works after a live refresh.
+- Self-test: when the daily meetings file is not published yet, the Note now says agenda items are not available offline (the Meetings list itself still works).
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
