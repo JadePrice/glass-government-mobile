@@ -24,6 +24,10 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ### Fixed
 - Meetings no longer disappear when the daily offline meetings file and the live list refresh at the same time. Meetings from the live list stay, newer live details are not replaced by the older daily file, and searching agenda items still works after a live refresh.
+- Wipe all local data now cancels meeting reminders too. Before, reminders you had set still went off after a wipe.
+- Syncs that run at the same time (for example the meetings file, the calendar feed and the live list) no longer cancel each other's saved rows.
+- Power maps: "Verified" dates show the right day. A date such as November 26 showed as November 25 in US time zones.
+- Meetings: the "updated" time from the calendar feed shows as a date and time instead of a code like 20261204T120000Z.
 - Self-test: when the daily meetings file is not published yet, the Note now says agenda items are not available offline (the Meetings list itself still works).
 
 ## [0.2.0] - 2026-12-07

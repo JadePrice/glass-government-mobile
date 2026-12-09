@@ -1,6 +1,7 @@
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { useTheme, useScaledStyles } from "../theme/ThemeContext";
+import { asOfMillis } from "../data/asOf";
 import type { SourceMode } from "../types/contracts";
 
 export interface FreshnessLineProps {
@@ -17,12 +18,13 @@ const MODE_LABELS: Record<SourceMode, string> = {
   "offline-export": "Offline export",
 };
 
-function formatTimestamp(raw?: string | null): string {
+export function formatTimestamp(raw?: string | null): string {
   if (!raw || !raw.trim()) {
     return "Timestamp unavailable";
   }
-  const parsed = Date.parse(raw);
-  if (Number.isNaN(parsed)) {
+  // asOfMillis also reads ICS stamps ("20261204T120000Z"), which ICS meetings carry.
+  const parsed = asOfMillis(raw);
+  if (!parsed) {
     return raw.trim();
   }
   try {

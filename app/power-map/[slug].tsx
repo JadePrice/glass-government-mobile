@@ -16,6 +16,7 @@ import {
   edgeHeadline,
   getPowerMap,
   statusText,
+  formatVerifiedDate,
 } from "../../src/data/powerMaps";
 import { listRecords } from "../../src/data/roomSync";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../../src/theme/ThemeContext";
@@ -67,11 +68,6 @@ async function openSource(url: string): Promise<void> {
   await Linking.openURL(url);
 }
 
-function formatDate(iso: string): string {
-  const d = iso ? new Date(iso) : null;
-  if (!d || Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
-}
 
 const TYPE_LABELS: Record<string, string> = {
   agency: "Agencies",
@@ -395,7 +391,7 @@ function EvidenceItem({
 }) {
   const styles = useScaledStyles(baseStyles);
   const { colors, fontFamilies } = useTheme();
-  const verified = formatDate(ev.verified_at);
+  const verified = formatVerifiedDate(ev.verified_at);
   const canOpenSource = /^https:\/\//i.test(ev.url ?? "");
 
   return (
