@@ -235,3 +235,19 @@ export function statusText(status: string): string {
   if (status === "inactive") return "Ended";
   return "Current";
 }
+
+/**
+ * "November 26, 2026" for a verified date. A date-only value ("2026-11-26") is a
+ * calendar day, not UTC midnight: `new Date("2026-11-26")` shows November 25 in
+ * Wisconsin.
+ */
+export function formatVerifiedDate(value: string | null | undefined): string {
+  const raw = (value ?? "").trim();
+  if (!raw) return "";
+  const dateOnly = raw.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const d = dateOnly
+    ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+    : new Date(raw);
+  if (Number.isNaN(d.getTime())) return "";
+  return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
+}

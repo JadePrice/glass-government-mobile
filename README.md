@@ -9,17 +9,19 @@ Open-source, offline-first, zero-tracking civic records and local meetings reade
 - **Independent civic transparency tool:** Not an official government portal or agency application.
 - **Zero tracking:** No user accounts, analytics SDKs, crash telemetry, ad networks, or remote push-token servers.
 - **Strict origin allowlist:** All network API and media fetches are restricted in `src/data/allowlist.ts` to `https://glassgovernment.org` and `https://legis.glassgovernment.org` (no HTTP, no credentials, no custom ports). Official Legistar documents and external resources hand off cleanly to the system browser across an 8-domain civic allowlist.
+- **Privacy:** what the app sends, asks for and keeps: [docs/PRIVACY.md](./docs/PRIVACY.md).
 - **Verify-before-save:** Downloaded Reading Room PDFs are streamed through native 64 KB SHA-256 hashing (`modules/file-hasher`) and deleted automatically on checksum mismatch.
 
 ## Repository Layout
 
 ```
 glass-government-mobile/
-├── app/                     # Expo Router v4 screens (root redirect, 4 tabs, 3 detail routes)
+├── app/                     # Expo Router screens: 4 tabs (Meetings, Library, Search, Saved), record, reader, meeting, matter, power map, Settings, self-test
 ├── src/
 │   ├── audio/               # Page-by-page Read Aloud controller (0.5x-2.0x, remote controls)
-│   ├── components/          # ContentGate, FreshnessLine, GapBanner, ProvenanceHeader, ReadAloudBar, ZipFinderModal
-│   ├── data/                # SQLite/FTS5 schema, allowlist, roomSync, legisSync, downloader, dossiers, zipResolver
+│   ├── components/          # Shared UI: provenance header, freshness line, gap banner, meetings calendar, tablet nav rail, wipe section, ZIP finder
+│   ├── data/                # SQLite/FTS5 schema, allowlist, roomSync, legisSync, powerMaps, downloader, dossiers, favorites, exports, zipResolver
+│   ├── reader/              # Shared reader engine: cite panel, page navigation, contracts
 │   ├── reminders/           # Local notification scheduling & native calendar export
 │   ├── search/              # Offline SQLite FTS5 unified search, SSN masking, civic acronym expansion
 │   ├── selftest/            # In-app self-test: feeds, catalog checksum, saved files, sample download
@@ -30,10 +32,10 @@ glass-government-mobile/
 │   └── tts-media-session/   # Native Expo module (iOS AVSpeech/MPNowPlaying, Android Foreground Service/MediaSessionCompat)
 ├── plugins/                 # Custom config plugin (withBackgroundAudio.js)
 ├── assets/                  # Archival icons/splash PNGs + pinned Google Fonts TTFs + SHA256SUMS.txt
-├── fixtures/                # 6 golden JSON fixtures synced against LLM_WIKI
-├── __tests__/               # 26 Jest test suites (137 unit & UI integration tests)
+├── fixtures/                # Golden JSON fixtures synced against LLM_WIKI
+├── __tests__/               # Jest unit and UI integration tests (`npm test`)
 ├── .github/workflows/       # $0 GitHub Actions CI (JS/autolink/Metro, Android Debug APK, unsigned iOS Simulator build)
-├── docs/                    # ARCHITECTURE (incl. manual device QA), BUILDING, DEPENDENCIES, ANDROID_EMULATOR, RELEASING
+├── docs/                    # ARCHITECTURE (incl. manual device QA), PRIVACY, BUILDING, DEPENDENCIES, ANDROID_EMULATOR, RELEASING
 ├── tools/                   # refresh-contract.sh (anti-drift), android-emulator.sh (emulator testing), release.sh
 ├── CHANGELOG.md             # Release notes, newest first
 ├── CONTRACT_LOCK.json       # Web<->Mobile feed & token anti-drift lockfile

@@ -9,6 +9,7 @@ import {
   listPowerMaps,
   statusText,
   syncPowerMaps,
+  formatVerifiedDate,
 } from "../../src/data/powerMaps";
 import type { MobileManifest } from "../../src/types/contracts";
 import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
@@ -147,5 +148,19 @@ describe("power maps", () => {
     await syncPowerMaps(db, manifest, { fetchImpl, verifySha256 });
     await wipeAllLocalData(db);
     expect(await listPowerMaps(db)).toEqual([]);
+  });
+});
+
+describe("formatVerifiedDate", () => {
+  const savedTz = process.env.TZ;
+  afterEach(() => {
+    process.env.TZ = savedTz;
+  });
+
+  it("shows a date-only value as that calendar day in US Central time", () => {
+    process.env.TZ = "America/Chicago";
+    expect(formatVerifiedDate("2026-11-26")).toBe("November 26, 2026");
+    expect(formatVerifiedDate("")).toBe("");
+    expect(formatVerifiedDate("not a date")).toBe("");
   });
 });

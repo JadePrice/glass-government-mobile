@@ -1,18 +1,20 @@
 # Glass Government Mobile — Technical Architecture
 
-This document covers the architecture, privacy boundaries, native modules, accessibility enforcement, and verification procedures for `glass-government-mobile` (Expo SDK 52, React Native `0.76.9`, Expo Router v4, strict TypeScript).
+This document covers the architecture, privacy boundaries, native modules, accessibility enforcement, and verification procedures for `glass-government-mobile` (Expo SDK 58, React Native `0.88.1`, Expo Router, strict TypeScript; exact versions in `package.json`).
 
 ---
 
 ## 1. Navigation & Screen Map (`app/`)
 
-- **Root redirect (`app/index.tsx`):** Redirects `/` cleanly to `/(tabs)/meetings` (with a safe fallback view when rendered outside Expo Router in Jest).
+- **Root redirect (`app/index.tsx`):** Redirects `/` to `/(tabs)/library` (with a safe fallback view when rendered outside Expo Router in Jest).
 - **Root Stack (`app/_layout.tsx`):** Loads pinned fonts via `expo-font` (`loadBundledFontsAsync`), passes `fontsLoaded` to `ThemeProvider`, renders `StatusBar`, and configures Stack routes with `Reduce Motion` awareness (`animation: reduceMotion ? "none" : "default"`).
-- **Bottom Tabs (`app/(tabs)/_layout.tsx`):** Four primary tabs:
-  1. **Meetings (`app/(tabs)/meetings/index.tsx`):** City of Madison / Dane County jurisdiction toggle, ZIP Finder modal launcher, `All` / `Starred Bodies` / `Open for Registration` filter pills, offline schedule baseline hydrated immediately from SQLite, live registration status overlay (`parseLiveUpcoming` unwrapping `LiveFetchResult`), and honest `FreshnessLine` + `GapBanner`.
-  2. **Library (`app/(tabs)/library/index.tsx`):** Reading Room collections sorted alphabetically by `group` and `sort_title`, `All` / `Downloaded` filter, agency filter strip, Recently Added carousel, `Text-only record` (`file === null`) and `Verified offline` badges.
+- **Bottom Tabs (`app/(tabs)/_layout.tsx`):** Four primary tabs (Library is the start tab; tablets show them in `TabletNavRail`):
+  1. **Meetings (`app/(tabs)/meetings/index.tsx`):** Jurisdiction picker (Madison and Dane County first, plus the nationwide Legistar catalog in `LegistarCatalogSheet`), list and calendar views (`MeetingsCalendar`), ZIP Finder modal launcher, `All` / `Starred Bodies` / `Open for Registration` filter pills, offline schedule baseline hydrated immediately from SQLite, live registration status overlay (`parseLiveUpcoming` unwrapping `LiveFetchResult`), and honest `FreshnessLine` + `GapBanner`.
+  2. **Library (`app/(tabs)/library/index.tsx`):** Opens on a hub (search, Recently Added, Power Maps when any are synced, Collections with counts). Choosing a collection, filter or search shows the record list: `All` / `Downloaded` / `Favorites` filters, per-agency chips, `Text-only record` (`file === null`) and `Verified offline` badges. Feeds / Export and Sync catalog sit in a Menu button.
+  - **Power Map (`app/power-map/[slug].tsx`):** List-first view of one map's parties and connections, with the quoted records behind each connection (`src/data/powerMaps.ts`, table `power_maps`).
   3. **Search (`app/(tabs)/search/index.tsx`):** Unified FTS5 search (`searchAll`) across synced Reading Room documents, extracted OCR pages, and meeting agendas with automatic civic acronym expansion (`expandCivicQuery`) and source/jurisdiction sub-filters.
-  4. **Dossiers (`app/(tabs)/dossiers/index.tsx`):** On-device research dossier CRUD (`createDossier`, `renameDossier`, `deleteDossier`, `removeDossierItem`), portable JSON export/import (`exportDossiersJson`, `importDossiersJson` via `expo-sharing` and `expo-document-picker`), retraction tombstones, starred bodies management, offline PDF storage accounting & cleanup, Light/Dark/System theme switcher, and full device data wipe (`wipeAllLocalData`).
+  4. **Saved (`app/(tabs)/dossiers/index.tsx`):** The tab is titled Saved; its route keeps the old `dossiers` name. On-device dossier CRUD (`createDossier`, `renameDossier`, `deleteDossier`, `removeDossierItem`), Favorites (`src/data/favorites.ts`, table `favorite_records`), portable JSON export/import (`exportDossiersJson`, `importDossiersJson` via `expo-sharing` and `expo-document-picker`), retraction tombstones, starred bodies, and offline PDF storage accounting and cleanup.
+- **Settings (`app/settings.tsx`):** Text size, Light/Dark/System theme, the website link, Feeds and exports, the self-test (`app/self-test.tsx`), and **Wipe all local data** (`WipeLocalDataSection`, `wipeAllLocalData`) at the bottom.
 - **Detail Routes:**
   - **Record Reader (`app/record/[slug].tsx`):** Expandable provenance metadata (agency, date, collection, citation, original `sha256`, and derivative `view_sha256` when present), `ContentGate` interstitial for sensitive records (`display.gate`), 3 view modes (**Document** via `react-native-pdf`, **Text** OCR reader with `A-`/`A+`/spacing controls + machine-text verification notice, **Listen** `ReadAloudBar`), >25 MB cellular download confirmation, local integrity re-verification, page bookmarking, and dossier save.
   - **Meeting Detail (`app/meeting/[jurisdiction]/[id].tsx`):** "Take part" card tailored per jurisdiction (Madison `?meeting=<id>` pre-selection + agenda item number guidance; Dane hybrid Zoom & written comment inbox), ordered agenda items with expandable roll-call member votes (`normalizeVotes` unwrapping `LiveFetchResult`), native Calendar export (`addMeetingToCalendar`), local reminder toggle initialized from `scheduled_reminders`, and dossier save.
@@ -24,11 +26,12 @@ This document covers the architecture, privacy boundaries, native modules, acces
 
 ### 2.1 On-Device SQLite & FTS5 (`src/data/db.ts`)
 
-`initDatabase()` initializes 10 relational tables and 2 FTS5 virtual tables (`tokenize='porter unicode61'`):
+`initDatabase()` initializes 12 relational tables and 2 FTS5 virtual tables (`tokenize='porter unicode61'`):
 
 - **Reading Room:** `records`, `record_pages`, `records_fts`
 - **Local Government:** `meetings`, `meeting_items`, `meetings_fts`
-- **User Workspace:** `dossiers`, `dossier_items`, `starred_bodies`, `scheduled_reminders`
+- **User Workspace:** `dossiers`, `dossier_items`, `favorite_records`, `starred_bodies`, `scheduled_reminders`
+- **Power Maps:** `power_maps`
 - **Sync & Ephemeral Cache:** `sync_meta`, `api_cache`
 
 ### 2.2 Origin Allowlist (`src/data/allowlist.ts`)
@@ -51,7 +54,8 @@ This document covers the architecture, privacy boundaries, native modules, acces
 
 ### 2.5 Legistar Hybrid Sync & District Lookup (`src/data/legisSync.ts`, `src/data/zipResolver.ts`)
 
-- `syncStaticLegistar()` downloads the daily static exports (`mobile-meetings.v1.json`, `mobile-jurisdictions.v1.json`) for baseline offline browsing and FTS5 indexing.
+- `syncStaticLegistar()` downloads the daily static exports (`mobile-meetings.v1.json`, `mobile-jurisdictions.v1.json`) for baseline offline browsing, agenda items and FTS5 indexing. It shares the `meetings` table with live and ICS rows, so it upserts by `(jurisdiction, event_id)` and never clears it: a feed row does not replace a cached row with a newer `as_of`, and `meeting_items` is replaced only for the feed's own jurisdictions. `rebuildMeetingFts()` rewrites one meeting's `meetings_fts` rows from its cached items; the static sync and `upsertMeetingsRows()` (live and ICS) both use it, so neither erases the other's search rows.
+- `fetchUpstreamIcsMeetings()` reads `madison-dane-meetings.ics` for a fast first list; the Meetings list works from it and the live API even when the static feed is missing.
 - Live endpoints (`fetchLiveUpcoming`, `fetchLiveMeeting`, `fetchLiveMatter`, `fetchItemVotes`) store short-lived responses in `api_cache`, retry HTTP 429 (`Retry-After` / exponential backoff), and return `{ data, mode, retrievedAt, rateLimited?, error? }` (`LiveFetchResult<T>`) so offline/stale fallbacks never pretend to be live data.
 - `lookupWiAddress()` calls `POST /legiskit/wi-lookup` with `cache: "no-store"` and **never writes user street addresses or coordinates to `api_cache`**.
 - `resolveZip()` (`resolve_zip`) runs completely offline against stored/default Dane County ZIP ranges and always attaches `certain: false` with municipal vs. county overlap caveats.
@@ -101,7 +105,7 @@ Both custom Expo Modules live inside `modules/` and resolve via `expo-modules-au
 - **Tokens (`tokens.generated.json`, `src/theme/tokens.ts`):** Warm parchment archival palette (`#f1ecdd` page background light / `#191511` dark) paired with high-contrast ink (`#291f18` light / `#e8e4dd` dark).
 - **`ThemeContext.tsx`:**
   - Enforces **GG-RRPM-02**: active controls pair `colors.accent` background with `colors["on-accent"]` foreground (`>= 4.5:1` contrast in both light and dark modes).
-  - Enforces `>= 44pt` (`TOUCH_TARGET_MIN = 44`) minimum interactive touch targets (`minTouchTargetStyle`).
+  - Enforces `>= 48pt` (`TOUCH_TARGET_MIN = 48`, the Android minimum, used on both platforms) minimum interactive touch targets (`minTouchTargetStyle`).
   - Subscribes to `AccessibilityInfo.isReduceMotionEnabled` / `reduceMotionChanged`.
   - Switches `fontFamilies` from platform defaults (`Georgia`/`System`/`Menlo` on iOS, `serif`/`sans-serif`/`monospace` on Android) to bundled fonts (`Spectral-Regular`, `AtkinsonHyperlegible-Regular`, `AtkinsonHyperlegibleMono-Regular`) once `fontsLoaded` is true.
 - **Native Assets (`assets/`):** Archival geometric mark icons (`icon.png` 1024x1024 RGB, `adaptive-icon.png` 1024x1024 RGBA within 66% safe zone, `splash-icon.png` 1024x1024 RGBA on `#f7f5f0`, `notification-icon.png` 96x96 monochrome white silhouette) and 7 SHA-256-pinned Google Fonts TTFs under `assets/fonts/`.
@@ -113,7 +117,7 @@ Both custom Expo Modules live inside `modules/` and resolve via `expo-modules-au
 ### Automated Gates
 
 - **TypeScript:** `npm run typecheck` (`tsc --noEmit`) — strict typecheck with 0 errors.
-- **Unit & UI Integration (`__tests__/`):** `npm test` (`jest --runInBand`) — 10 test suites covering `roomSync` retractions, `downloader` queue/hashing, `legisSync` cache/429/wi-lookup privacy, `fts` masking/synonyms, `dossiers` export/import/wipe, `zipResolver`, `localReminders`, `readAloudController`, WCAG `ThemeContext` / component contracts, and `screenIntegration` routing/`LiveFetchResult` unwrapping.
+- **Unit & UI Integration (`__tests__/`):** `npm test` (`jest --runInBand`). Suites cover `roomSync` retractions and power maps, `downloader` queue/hashing, `legisSync` cache/429/wi-lookup privacy and the static-versus-live meetings cache, `fts` masking/synonyms, `dossiers` and favorites export/import/wipe, `zipResolver`, `localReminders`, `readAloudController`, the self-test, WCAG `ThemeContext` / component contracts, tablet layout, and `screenIntegration` routing/`LiveFetchResult` unwrapping. `__tests__/helpers/inMemoryDb.ts` is a small SQL interpreter, not SQLite: a `SELECT` from an FTS table runs as a search, so tests read raw FTS rows with `rowsOf()`.
 - **Expo Project Health:** `npx expo-doctor` (18/18 checks) and `npx expo-modules-autolinking resolve` (both `android` and `ios`).
 - **Metro Production Bundles:** `npx expo export --platform android` and `--platform ios`.
 - **Native Compilation:**
@@ -124,5 +128,5 @@ Both custom Expo Modules live inside `modules/` and resolve via `expo-modules-au
 
 1. **Large PDF streaming SHA-256:** Download a >=100 MB Reading Room PDF on physical iOS and Android devices; confirm UI stays responsive, memory stays flat, >25 MB cellular prompt fires, and local re-verification passes.
 2. **Lock-screen & background Read Aloud:** Start Listen mode on a multi-page OCR document, lock screen, test hardware/notification Play, Pause, Next Page, Prev Page, Bluetooth disconnect, and incoming phone-call interruption/resume.
-3. **Accessibility:** Verify VoiceOver (iOS) and TalkBack (Android) focus order, announcements (`accessibilityLiveRegion`), >=44pt targets, Light/Dark contrast, 200% Dynamic Type / font scaling without clipped controls, and `Reduce Motion`.
-4. **Offline retraction purge & wipe:** Sync a record into a Dossier, simulate a retracted slug in `excluded_slugs`, re-sync, verify local PDF + FTS entry are removed and tombstone renders in Dossiers; verify `Wipe all local data` clears SQLite and disk storage completely.
+3. **Accessibility:** Verify VoiceOver (iOS) and TalkBack (Android) focus order, announcements (`accessibilityLiveRegion`), >=48pt targets, Light/Dark contrast, 200% Dynamic Type / font scaling without clipped controls, and `Reduce Motion`.
+4. **Offline retraction purge & wipe:** Save a record into a dossier, simulate a retracted slug in `excluded_slugs`, re-sync, verify local PDF + FTS entry are removed and the tombstone renders in Saved; verify Settings → `Wipe all local data` clears SQLite and disk storage completely.
