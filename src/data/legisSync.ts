@@ -103,6 +103,66 @@ async function setSyncMeta(
   );
 }
 
+/** Parse an `as_of` stamp (ISO 8601 or ICS basic `YYYYMMDDTHHMMSSZ`); 0 if unknown. */
+export function asOfMillis(value: string | null | undefined): number {
+  const raw = (value ?? "").trim();
+  if (!raw) return 0;
+  const parsed = Date.parse(raw);
+  if (!Number.isNaN(parsed)) return parsed;
+  const m = raw.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})?(Z)?)?$/);
+  if (!m) return 0;
+  const [, y, mo, d, h = "00", mi = "00", sec = "00"] = m;
+  const ms = Date.parse(`${y}-${mo}-${d}T${h}:${mi}:${sec}Z`);
+  return Number.isNaN(ms) ? 0 : ms;
+}
+
+/**
+ * Rewrite one meeting's `meetings_fts` rows from the cached meeting and its agenda
+ * items: one row per item, or a body-only row when it has none (or no row at all
+ * when the meeting is not cached).
+ */
+async function rebuildMeetingFts(
+  db: SqliteAdapter,
+  jurisdiction: string,
+  eventId: string,
+): Promise<void> {
+  await db.runAsync(
+    "DELETE FROM meetings_fts WHERE jurisdiction = ? AND event_id = ?",
+    [jurisdiction, eventId],
+  );
+  const meeting = await db.getFirstAsync<{ body: string }>(
+    "SELECT body FROM meetings WHERE jurisdiction = ? AND event_id = ?",
+    [jurisdiction, eventId],
+  );
+  if (!meeting) return;
+  const items = await db.getAllAsync<{
+    title: string;
+    matter_file: string;
+    matter_type: string;
+    action_taken: string;
+  }>(
+    "SELECT title, matter_file, matter_type, action_taken FROM meeting_items WHERE jurisdiction = ? AND event_id = ?",
+    [jurisdiction, eventId],
+  );
+  const rows = items.length > 0 ? items : [{ title: "", matter_file: "", matter_type: "", action_taken: "" }];
+  for (const it of rows) {
+    await db.runAsync(
+      `INSERT INTO meetings_fts (
+        jurisdiction, event_id, body, item_title, matter_file, matter_type, action_taken
+      ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        jurisdiction,
+        eventId,
+        meeting.body ?? "",
+        it.title ?? "",
+        it.matter_file ?? "",
+        it.matter_type ?? "",
+        it.action_taken ?? "",
+      ],
+    );
+  }
+}
+
 /**
  * Sync the daily static Legistar snapshot (`mobile-meetings.v1.json` and
  * `mobile-jurisdictions.v1.json`) into local SQLite and `meetings_fts`.
@@ -152,60 +212,25 @@ export async function syncStaticLegistar(
     itemsByEvent.set(key, list);
   }
 
+  const feedJurisdictions = new Set<string>(
+    feed.events.map((ev) => ev.jurisdiction),
+  );
+  for (const it of feed.items) feedJurisdictions.add(it.jurisdiction);
+
   await db.withTransactionAsync(async () => {
-    await db.runAsync("DELETE FROM meetings_fts");
-    await db.runAsync("DELETE FROM meeting_items");
-    await db.runAsync("DELETE FROM meetings");
-
-    for (const ev of feed.events) {
-      await db.runAsync(
-        `INSERT INTO meetings (
-          jurisdiction, event_id, body, date, time, agenda_status,
-          minutes_status, agenda_url, minutes_url, source_url, as_of, scheduled_only
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          ev.jurisdiction,
-          String(ev.event_id),
-          ev.body ?? "",
-          ev.date ?? "",
-          ev.time ?? "",
-          ev.agenda_status ?? "",
-          ev.minutes_status ?? "",
-          ev.agenda_url ?? "",
-          ev.minutes_url ?? "",
-          ev.source_url ?? "",
-          ev.as_of ?? feed.as_of,
-          ev.scheduled_only ? 1 : 0,
-        ],
+    // Only this feed writes agenda items, so replace its jurisdictions' items in
+    // full. Meeting rows are upserted, never cleared: live and ICS rows share the
+    // table and must survive (refreshAll runs this sync without waiting).
+    const touched = new Map<string, { jurisdiction: string; eventId: string }>();
+    for (const jur of feedJurisdictions) {
+      const old = await db.getAllAsync<{ event_id: string }>(
+        "SELECT event_id FROM meeting_items WHERE jurisdiction = ?",
+        [jur],
       );
-
-      const evItems =
-        itemsByEvent.get(`${ev.jurisdiction}:${ev.event_id}`) ?? [];
-      if (evItems.length === 0) {
-        await db.runAsync(
-          `INSERT INTO meetings_fts (
-            jurisdiction, event_id, body, item_title, matter_file, matter_type, action_taken
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [ev.jurisdiction, String(ev.event_id), ev.body ?? "", "", "", "", ""],
-        );
-      } else {
-        for (const it of evItems) {
-          await db.runAsync(
-            `INSERT INTO meetings_fts (
-              jurisdiction, event_id, body, item_title, matter_file, matter_type, action_taken
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [
-              ev.jurisdiction,
-              String(ev.event_id),
-              ev.body ?? "",
-              it.title ?? "",
-              it.matter_file ?? "",
-              it.matter_type ?? "",
-              it.action_taken ?? "",
-            ],
-          );
-        }
+      for (const row of old) {
+        touched.set(`${jur}:${row.event_id}`, { jurisdiction: jur, eventId: String(row.event_id) });
       }
+      await db.runAsync("DELETE FROM meeting_items WHERE jurisdiction = ?", [jur]);
     }
 
     for (const it of feed.items) {
@@ -213,7 +238,15 @@ export async function syncStaticLegistar(
         `INSERT INTO meeting_items (
           jurisdiction, event_id, item_id, sequence, matter_file,
           matter_type, title, action_taken, source_url, as_of
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(jurisdiction, event_id, item_id) DO UPDATE SET
+          sequence = excluded.sequence,
+          matter_file = excluded.matter_file,
+          matter_type = excluded.matter_type,
+          title = excluded.title,
+          action_taken = excluded.action_taken,
+          source_url = excluded.source_url,
+          as_of = excluded.as_of`,
         [
           it.jurisdiction,
           String(it.event_id),
@@ -227,6 +260,55 @@ export async function syncStaticLegistar(
           it.as_of ?? feed.as_of,
         ],
       );
+    }
+
+    for (const ev of feed.events) {
+      const eventId = String(ev.event_id);
+      const asOf = ev.as_of ?? feed.as_of;
+      touched.set(`${ev.jurisdiction}:${eventId}`, { jurisdiction: ev.jurisdiction, eventId });
+
+      const existing = await db.getFirstAsync<{ as_of: string }>(
+        "SELECT as_of FROM meetings WHERE jurisdiction = ? AND event_id = ?",
+        [ev.jurisdiction, eventId],
+      );
+      // A daily snapshot must not overwrite a fresher live or ICS row.
+      if (existing && asOfMillis(existing.as_of) > asOfMillis(asOf)) continue;
+
+      await db.runAsync(
+        `INSERT INTO meetings (
+          jurisdiction, event_id, body, date, time, agenda_status,
+          minutes_status, agenda_url, minutes_url, source_url, as_of, scheduled_only
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(jurisdiction, event_id) DO UPDATE SET
+          body = excluded.body,
+          date = excluded.date,
+          time = excluded.time,
+          agenda_status = excluded.agenda_status,
+          minutes_status = excluded.minutes_status,
+          agenda_url = excluded.agenda_url,
+          minutes_url = excluded.minutes_url,
+          source_url = excluded.source_url,
+          as_of = excluded.as_of,
+          scheduled_only = excluded.scheduled_only`,
+        [
+          ev.jurisdiction,
+          eventId,
+          ev.body ?? "",
+          ev.date ?? "",
+          ev.time ?? "",
+          ev.agenda_status ?? "",
+          ev.minutes_status ?? "",
+          ev.agenda_url ?? "",
+          ev.minutes_url ?? "",
+          ev.source_url ?? "",
+          asOf,
+          ev.scheduled_only ? 1 : 0,
+        ],
+      );
+    }
+
+    for (const { jurisdiction, eventId } of touched.values()) {
+      await rebuildMeetingFts(db, jurisdiction, eventId);
     }
 
     await setSyncMeta(db, "legis_as_of", feed.as_of, nowIso);
@@ -745,16 +827,8 @@ export async function upsertMeetingsRows(
       );
 
       try {
-        await db.runAsync(
-          "DELETE FROM meetings_fts WHERE jurisdiction = ? AND event_id = ?",
-          [ev.jurisdiction, ev.event_id],
-        );
-        await db.runAsync(
-          `INSERT INTO meetings_fts (
-            jurisdiction, event_id, body, item_title, matter_file, matter_type, action_taken
-          ) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [ev.jurisdiction, ev.event_id, ev.body, "", "", "", ""],
-        );
+        // Rebuild from cached agenda items so a live refresh keeps item search.
+        await rebuildMeetingFts(db, ev.jurisdiction, ev.event_id);
       } catch {
         // Best-effort FTS sync; never fail primary meeting row persistence.
       }

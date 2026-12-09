@@ -130,7 +130,7 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
     await guard(id, label, async () => {
       const r = await getJson(deps, url);
       if (r.status === 200 && r.body) return result(id, label, "pass", "Reachable.");
-      if (r.status === 404) return result(id, label, "info", "Not published yet, so the Meetings tab stays empty.");
+      if (r.status === 404) return result(id, label, "info", "Not published yet; agenda items are not available offline.");
       return result(id, label, "fail", `The site answered ${r.status}.`);
     });
   }

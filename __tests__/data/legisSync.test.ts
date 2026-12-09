@@ -358,4 +358,90 @@ describe("legisSync", () => {
     const storedDane = await listMeetings(db, { jurisdiction: "dane" });
     expect(storedDane.map((m) => m.event_id)).toEqual(["11643"]);
   });
+
+  describe("static feed and live rows share the cache", () => {
+    const staticFetch: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url === STATIC_MEETINGS_URL) return makeResponse(meetingsGolden);
+      if (url === STATIC_JURISDICTIONS_URL) return makeResponse(jurisdictionsGolden);
+      throw new Error(`Unexpected URL: ${url}`);
+    };
+    const livePayload = {
+      meetings: [
+        {
+          id: 28001,
+          body_name: "COMMON COUNCIL",
+          date: "2026-12-08",
+          time: "6:30 PM",
+          agenda_status: "Amended",
+          official_url: "https://madison.legistar.com/MeetingDetail.aspx?LEGID=28001",
+        },
+        {
+          id: 28492,
+          body_name: "FINANCE COMMITTEE",
+          date: "2026-12-10",
+          time: "4:30 PM",
+          agenda_status: "Approved",
+        },
+      ],
+      source: { mode: "live", retrieved_at: "2026-12-07T16:00:00Z" },
+    };
+    const ftsTitles = async (jur: string, eventId: string) =>
+      db
+        .rowsOf("meetings_fts")
+        .filter((r) => r.jurisdiction === jur && r.event_id === eventId)
+        .map((r) => r.item_title);
+
+    it("keeps live-only rows and newer live fields when the static sync lands after the live upsert", async () => {
+      await upsertLiveMeetings(db, "madison", livePayload);
+      await syncStaticLegistar(db, staticFetch);
+
+      const madison = await listMeetings(db, { jurisdiction: "madison" });
+      expect(madison.map((m) => m.event_id).sort()).toEqual(["28001", "28492"]);
+      // The live row (2026-12-07) is newer than the feed (2026-12-04): keep it.
+      expect(madison.find((m) => m.event_id === "28001")?.agenda_status).toBe("Amended");
+      expect(await listMeetings(db, { jurisdiction: "dane" })).toHaveLength(1);
+
+      expect(await getStaticMeetingItems(db, "madison", "28001")).toHaveLength(1);
+      expect(await ftsTitles("madison", "28001")).toEqual([
+        "Resolution authorizing ALPR audit policy",
+      ]);
+      expect(await ftsTitles("madison", "28492")).toEqual([""]);
+    });
+
+    it("keeps agenda-item search when the live upsert lands after the static sync", async () => {
+      await syncStaticLegistar(db, staticFetch);
+      await upsertLiveMeetings(db, "madison", livePayload);
+
+      expect(await ftsTitles("madison", "28001")).toEqual([
+        "Resolution authorizing ALPR audit policy",
+      ]);
+      expect(await ftsTitles("madison", "28492")).toEqual([""]);
+    });
+
+    it("lets a newer feed update an older cached row and drops items the feed no longer lists", async () => {
+      await upsertLiveMeetings(db, "madison", livePayload);
+      await syncStaticLegistar(db, staticFetch);
+
+      const newer = JSON.parse(JSON.stringify(meetingsGolden));
+      newer.as_of = "2026-12-09T12:00:00+00:00";
+      for (const ev of newer.events) ev.as_of = newer.as_of;
+      newer.events[0].agenda_status = "Final Amended";
+      newer.items = newer.items.filter(
+        (it: { jurisdiction: string }) => it.jurisdiction !== "madison",
+      );
+      await syncStaticLegistar(db, async (input) => {
+        const url = String(input);
+        if (url === STATIC_MEETINGS_URL) return makeResponse(newer);
+        return makeResponse(jurisdictionsGolden);
+      });
+
+      const madison = await listMeetings(db, { jurisdiction: "madison" });
+      expect(madison.find((m) => m.event_id === "28001")?.agenda_status).toBe("Final Amended");
+      expect(madison.map((m) => m.event_id).sort()).toEqual(["28001", "28492"]);
+      expect(await getStaticMeetingItems(db, "madison", "28001")).toEqual([]);
+      expect(await ftsTitles("madison", "28001")).toEqual([""]);
+      expect(await getStaticMeetingItems(db, "dane", "5001")).toHaveLength(1);
+    });
+  });
 });
