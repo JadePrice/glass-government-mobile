@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { getAppDb } from "../../../src/data/db";
+import { agencyParts } from "../../../src/data/libraryView";
 import { expandCivicQuery, searchAll } from "../../../src/search/fts";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
@@ -20,6 +21,11 @@ type SearchScope = "all" | "library" | "meetings";
 
 export function agencyLabelFromSubtitle(subtitle: string): string {
   return subtitle.split(/[•·]/)[0]?.trim() ?? "";
+}
+
+/** Each agency a record hit is filed under (its agency text can join several with ";"). */
+export function agenciesFromSubtitle(subtitle: string): string[] {
+  return agencyParts(agencyLabelFromSubtitle(subtitle));
 }
 
 function navigateToHit(hit: SearchHit) {
@@ -118,8 +124,7 @@ export default function SearchScreen() {
       if (hit.kind === "meeting" && hit.jurisdiction) {
         pills.add(hit.jurisdiction === "dane" ? "Dane County" : "City of Madison");
       } else if (hit.kind === "record" && hit.subtitle) {
-        const firstPart = agencyLabelFromSubtitle(hit.subtitle);
-        if (firstPart) pills.add(firstPart);
+        for (const agency of agenciesFromSubtitle(hit.subtitle)) pills.add(agency);
       }
     }
     return ["ALL", ...Array.from(pills)];
@@ -131,18 +136,26 @@ export default function SearchScreen() {
       if (selectedFilterPill === "City of Madison") {
         return (
           (hit.kind === "meeting" && hit.jurisdiction === "madison") ||
-          (hit.kind === "record" && agencyLabelFromSubtitle(hit.subtitle) === "City of Madison")
+          (hit.kind === "record" && agenciesFromSubtitle(hit.subtitle).includes("City of Madison"))
         );
       }
       if (selectedFilterPill === "Dane County") {
         return (
           (hit.kind === "meeting" && hit.jurisdiction === "dane") ||
-          (hit.kind === "record" && agencyLabelFromSubtitle(hit.subtitle) === "Dane County")
+          (hit.kind === "record" && agenciesFromSubtitle(hit.subtitle).includes("Dane County"))
         );
       }
-      return hit.kind === "record" && agencyLabelFromSubtitle(hit.subtitle) === selectedFilterPill;
+      return hit.kind === "record" && agenciesFromSubtitle(hit.subtitle).includes(selectedFilterPill);
     });
   }, [scopeFiltered, selectedFilterPill]);
+
+  // A scope change can leave the chosen agency with no hits and its chip gone:
+  // go back to all agencies rather than show an empty list with no way out.
+  useEffect(() => {
+    if (selectedFilterPill !== "ALL" && !filterPills.includes(selectedFilterPill)) {
+      setSelectedFilterPill("ALL");
+    }
+  }, [filterPills, selectedFilterPill]);
 
   const orderedHits = useMemo(() => {
     const tight: SearchHit[] = [];

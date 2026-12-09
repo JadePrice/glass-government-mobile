@@ -6,6 +6,14 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Changed
+- Library: a Sort row matches the website reading room: Collections, newest first (the default), Date (newest), Date (oldest) and Title (A-Z). Any sort but the default lists every matching record in one list.
+- Library: collections are in the website's order, newest first, instead of largest first. Records in a collection are in the website's order instead of alphabetical. The first sync after updating reloads the catalog to pick up this order.
+
+### Fixed
+- Library: the agency filter offers only agencies with records in what you are looking at, each with its count, so picking one never comes up empty. It uses the same agency names as the website's Agency filter.
+- Search: a record filed under several agencies counts under each of them, and switching between All, Library and Meetings no longer leaves an agency picked that has no results.
+
 ## [0.3.0] - 2026-12-09
 
 ### Added

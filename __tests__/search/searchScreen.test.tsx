@@ -22,7 +22,7 @@ jest.mock(
   { virtual: true },
 );
 
-import SearchScreen, { agencyLabelFromSubtitle } from "../../app/(tabs)/search/index";
+import SearchScreen, { agenciesFromSubtitle, agencyLabelFromSubtitle } from "../../app/(tabs)/search/index";
 import { ThemeProvider } from "../../src/theme/ThemeContext";
 
 function collectText(root: ReactTestInstance): string[] {
@@ -102,6 +102,10 @@ describe("SearchScreen tight vs loose grouping", () => {
   it("splits agency pills on middle-dot ' · ' and matches 'City of Madison' record hits cleanly", async () => {
     expect(agencyLabelFromSubtitle("City of Madison · ALPR Contracts")).toBe("City of Madison");
     expect(agencyLabelFromSubtitle("FBI • Records")).toBe("FBI");
+    expect(agenciesFromSubtitle("Wisconsin Department of Corrections; Wisconsin Statewide Intelligence Center · Fusion")).toEqual([
+      "Wisconsin Department of Corrections",
+      "Wisconsin Statewide Intelligence Center",
+    ]);
 
     mockSearchAll.mockResolvedValue([
       {
