@@ -1,0 +1,49 @@
+# Privacy
+
+This is what the Glass Government app collects, sends and keeps, checked against the code. The public privacy page on glassgovernment.org (MVP plan Task 5) must say the same thing. If you change what the app sends or asks for, update this file and that page in the same change.
+
+## No accounts, no tracking
+
+- There are no accounts and no sign-in.
+- The app has no analytics, crash reporting, advertising or push-notification servers.
+- Nothing in the app identifies you to us. Like any website, our servers see the IP address of each request the app makes.
+
+## Where the app connects
+
+The app only fetches from two sites we run (`src/data/allowlist.ts`):
+
+- `glassgovernment.org`: the Reading Room catalog and files, power maps, meeting feeds, and the calendar feed.
+- `legis.glassgovernment.org`: live meeting, agenda, vote and legislation data.
+
+Links to official sources (Legistar, city and county sites, archive.org, foiafriend.org) open in your browser, not in the app. The app does not fetch them.
+
+## The one thing you can choose to send: your address
+
+Find Your District works offline from your ZIP code. If you type a street address instead, the app sends that address to `legis.glassgovernment.org/legiskit/wi-lookup` to find your districts. This only happens when you ask for it. The app does not save the address or the answer on your device (`lookupWiAddress`, `cache: "no-store"`).
+
+## Permissions
+
+| Permission | Why | When it is asked for |
+|---|---|---|
+| Calendar (read and write) | Adds a meeting to your calendar when you tap Add to calendar | The first time you add a meeting |
+| Notifications | Meeting reminders you turn on. They are scheduled on your device; no server sends them | The first time you turn on a reminder |
+| Foreground media service (Android), background audio (iOS) | Keeps Read Aloud playing with the screen locked and shows its controls | Not a prompt; used only while Read Aloud plays |
+
+The app does not ask for your location, contacts, camera, microphone or photos.
+
+## What stays on your device
+
+Everything below is stored only on your phone or tablet, in the app's own storage:
+
+- The Reading Room catalog, search index, and any records you save offline
+- Meetings, agenda items and short-lived copies of live data
+- Saved: dossiers, favorites, starred public bodies, reminders
+- Your settings (text size, theme, jurisdiction)
+
+Dossier export makes a JSON file only when you tap Export, and you choose where it goes.
+
+**Settings → Wipe all local data** deletes all of it: the database, saved files and settings (`wipeAllLocalData`). Uninstalling the app deletes it too.
+
+## Retracted records
+
+When a record is taken down from the Reading Room, the app deletes its local copy at the next sync. A dossier that held it keeps a short note saying it was removed, so nothing disappears without a trace.
