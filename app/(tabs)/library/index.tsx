@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   FlatList,
   Image,
+  Keyboard,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -16,6 +17,23 @@ import {
   type ExportActionItem,
 } from "../../../src/components/FeedsAndExportsSheet";
 import { GapBanner } from "../../../src/components/GapBanner";
+import { HighlightedSnippet } from "../../../src/components/HighlightedSnippet";
+import {
+  buildSearchResults,
+  clearRecentSearches,
+  emptySuggestions,
+  filterSuggestions,
+  loadRecentSearches,
+  matchCountLine,
+  rememberSearch,
+  RESULTS_PAGE,
+  tieredLibrarySearch,
+  topMatchSuggestions,
+  type LibraryResult,
+  type Suggestion,
+  type SuggestionGroup,
+} from "../../../src/data/librarySearch";
+import { tierMessage, type NoticePart, type TierInfo } from "../../../src/search/tiers";
 import { WebsiteLink } from "../../../src/components/WebsiteLink";
 import {
   recordsToCsv,
@@ -27,7 +45,6 @@ import {
   buildCollectionSummaries,
   byCatalogOrder,
   LIBRARY_SORT_OPTIONS,
-  matchesLibraryQuery,
   orderGroupsNewestFirst,
   recordAgencies,
   sortRecordsFlat,
@@ -49,7 +66,7 @@ import type { PowerMap } from "../../../src/types/contracts";
 import { listFavoriteSlugs } from "../../../src/data/favorites";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
-import type { ReadingRoomCollectionMeta, StoredRecord } from "../../../src/types/contracts";
+import type { ReadingRoomCollectionMeta, SearchHit, StoredRecord } from "../../../src/types/contracts";
 
 type OfflineFilter = "all" | "downloaded" | "favorites";
 
@@ -58,7 +75,13 @@ interface CollectionSectionItem {
   key: string;
   group?: string;
   count?: number;
+  /** A header's own count line, in place of "N records". */
+  countLine?: string;
+  /** A header's note under the title (search: the fallback tier's line). */
+  notice?: NoticePart[];
   record?: StoredRecord;
+  /** The search engine's hit for a result row: its excerpt and page. */
+  hit?: SearchHit | null;
 }
 
 function navigateToPowerMap(slug: string) {
@@ -73,13 +96,13 @@ function navigateToPowerMap(slug: string) {
   }
 }
 
-function navigateToRecord(slug: string) {
+function navigateToRecord(slug: string, page?: number | null) {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     const { router } = require("expo-router") as {
       router?: { push: (path: string) => void };
     };
-    router?.push(`/record/${encodeURIComponent(slug)}`);
+    router?.push(`/record/${encodeURIComponent(slug)}${page ? `?page=${page}` : ""}`);
   } catch {
     // No-op outside router runtime
   }
@@ -105,6 +128,15 @@ export default function LibraryScreen() {
   const [showAllRecords, setShowAllRecords] = useState<boolean>(false);
   const [feedsVisible, setFeedsVisible] = useState<boolean>(false);
   const [query, setQuery] = useState("");
+  const [selectedType, setSelectedType] = useState<string | null>(null);
+  // Search (the website's finder): ranked hits, suggestions, recent searches.
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [hitsFor, setHitsFor] = useState("");
+  const [tierInfo, setTierInfo] = useState<TierInfo | null>(null);
+  const [searchFocused, setSearchFocused] = useState(false);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  // Records or results shown so far; "Show more" adds a page.
+  const [shownCount, setShownCount] = useState(RESULTS_PAGE);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -178,7 +210,7 @@ export default function LibraryScreen() {
   // Every filter but agency: the pool the agency choices are counted over, so
   // each agency offered shows at least one record (the website counts its
   // filter options the same way).
-  const poolRecords = useMemo(() => {
+  const controlRecords = useMemo(() => {
     return records.filter((r) => {
       if (offlineFilter === "downloaded" && r.download_state !== "verified") {
         return false;
@@ -190,9 +222,68 @@ export default function LibraryScreen() {
         const recGroup = r.group?.trim() || "General Collection";
         if (recGroup !== selectedCollection) return false;
       }
-      return matchesLibraryQuery(r, query);
+      if (selectedType !== null && !(r.browse?.type ?? []).includes(selectedType)) {
+        return false;
+      }
+      return true;
     });
-  }, [records, favoriteSlugs, offlineFilter, selectedCollection, query]);
+  }, [records, favoriteSlugs, offlineFilter, selectedCollection, selectedType]);
+
+  const trimmedQuery = query.trim();
+  const searching = trimmedQuery !== "";
+
+  // Ranked full-text hits for the query (titles, summaries, citations, agencies,
+  // collections and the text of saved pages), a moment after typing stops.
+  useEffect(() => {
+    if (!trimmedQuery) {
+      setHits([]);
+      setHitsFor("");
+      return;
+    }
+    let cancelled = false;
+    const timer = setTimeout(() => {
+      void (async () => {
+        try {
+          const db = await getAppDb();
+          const found = await tieredLibrarySearch(db, trimmedQuery);
+          if (!cancelled) {
+            setHits(found.hits);
+            setTierInfo(found.info);
+            setHitsFor(trimmedQuery);
+          }
+        } catch {
+          if (!cancelled) {
+            setHits([]);
+            setTierInfo(null);
+            setHitsFor(trimmedQuery);
+          }
+        }
+      })();
+    }, 200);
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [trimmedQuery]);
+
+  useEffect(() => {
+    void getAppDb()
+      .then((db) => loadRecentSearches(db))
+      .then(setRecentSearches)
+      .catch(() => undefined);
+  }, []);
+
+  const searchResults = useMemo<LibraryResult[]>(
+    () => (searching ? buildSearchResults(controlRecords, hitsFor === trimmedQuery ? hits : [], trimmedQuery) : []),
+    [searching, controlRecords, hits, hitsFor, trimmedQuery],
+  );
+
+  // Every filter but agency: the pool the agency choices are counted over. While
+  // searching, that is the search's results.
+  const poolRecords = useMemo(
+    () => (searching ? searchResults.map((r) => r.record) : controlRecords),
+    [searching, searchResults, controlRecords],
+  );
 
   const agencies = useMemo(
     () => agencyOptions(poolRecords, selectedAgency),
@@ -214,7 +305,53 @@ export default function LibraryScreen() {
     offlineFilter === "all" &&
     selectedAgency === "ALL" &&
     selectedCollection === null &&
+    selectedType === null &&
     !showAllRecords;
+
+  // A new search, filter or sort starts again at the first page, at the top of
+  // the list (the count line and any notice sit there).
+  const listRef = useRef<FlatList<CollectionSectionItem>>(null);
+  useEffect(() => {
+    setShownCount(RESULTS_PAGE);
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, [trimmedQuery, offlineFilter, selectedAgency, selectedCollection, selectedType, sort, showAllRecords]);
+
+  const remember = useCallback(async (text: string) => {
+    const db = await getAppDb();
+    setRecentSearches(await rememberSearch(db, text));
+  }, []);
+
+  const suggestionGroups = useMemo<SuggestionGroup[]>(() => {
+    if (!searchFocused) return [];
+    if (!searching) return emptySuggestions(recentSearches, records);
+    return [
+      ...topMatchSuggestions(searchResults.map((r) => r.hit).filter((h): h is SearchHit => Boolean(h))),
+      ...filterSuggestions(controlRecords, trimmedQuery),
+    ];
+  }, [searchFocused, searching, recentSearches, records, searchResults, controlRecords, trimmedQuery]);
+
+  const chooseSuggestion = useCallback(
+    (s: Suggestion) => {
+      setSearchFocused(false);
+      Keyboard.dismiss();
+      if (s.kind === "record") {
+        if (searching) void remember(trimmedQuery);
+        navigateToRecord(s.value);
+        return;
+      }
+      if (s.kind === "query") {
+        setQuery(s.value);
+        void remember(s.value);
+        return;
+      }
+      // A filter value: apply it and clear the words, as the website does.
+      setQuery("");
+      if (s.filter === "agency") setSelectedAgency(s.value);
+      if (s.filter === "collection") setSelectedCollection(s.value);
+      if (s.filter === "type") setSelectedType(s.value);
+    },
+    [remember, searching, trimmedQuery],
+  );
 
   const exportActions = useMemo<ExportActionItem[]>(() => {
     const targetRecords = isHubMode ? records : filteredRecords;
@@ -249,14 +386,47 @@ export default function LibraryScreen() {
     ];
   }, [filteredRecords, isHubMode, records, selectedCollection]);
 
+  // How many records the list holds in all, for "Show more": the results while
+  // searching (narrowed by agency), else every record the filters leave.
+  const listTotal = useMemo(() => {
+    if (!searching) return filteredRecords.length;
+    const allowed = new Set(filteredRecords.map((r) => r.slug));
+    return searchResults.filter((r) => allowed.has(r.record.slug)).length;
+  }, [searching, filteredRecords, searchResults]);
+
   const catalogRows = useMemo<CollectionSectionItem[]>(() => {
+    if (searching) {
+      // The website's results: ranked (or in the chosen sort), a page at a time.
+      const allowed = new Set(filteredRecords.map((r) => r.slug));
+      const results = searchResults.filter((r) => allowed.has(r.record.slug));
+      const hitBySlug = new Map(results.map((r) => [r.record.slug, r.hit]));
+      // No results: an empty list, so the empty message (with what to try) shows.
+      if (results.length === 0 && hitsFor === trimmedQuery) return [];
+      const ordered =
+        sort === "default" ? results.map((r) => r.record) : sortRecordsFlat(results.map((r) => r.record), sort);
+      return [
+        {
+          type: "header",
+          key: `hdr-search-${sort}`,
+          group: hitsFor === trimmedQuery ? `Results for "${trimmedQuery}"` : "Searching…",
+          countLine: matchCountLine(results.length, records.length),
+          notice: hitsFor === trimmedQuery ? tierMessage(tierInfo, trimmedQuery) : [],
+        },
+        ...ordered.slice(0, shownCount).map((rec) => ({
+          type: "record" as const,
+          key: `res-${rec.slug}`,
+          record: rec,
+          hit: hitBySlug.get(rec.slug) ?? null,
+        })),
+      ];
+    }
     if (sort !== "default") {
       // Any other sort lists every match as one flat list, as the website does.
       const label = LIBRARY_SORT_OPTIONS.find((o) => o.key === sort)?.label ?? "";
       const items = sortRecordsFlat(filteredRecords, sort);
       return [
         { type: "header", key: `hdr-sort-${sort}`, group: `Sorted by ${label}`, count: items.length },
-        ...items.map((rec) => ({ type: "record" as const, key: `rec-${rec.slug}`, record: rec })),
+        ...items.slice(0, shownCount).map((rec) => ({ type: "record" as const, key: `rec-${rec.slug}`, record: rec })),
       ];
     }
     const byGroup = new Map<string, StoredRecord[]>();
@@ -270,14 +440,19 @@ export default function LibraryScreen() {
     const out: CollectionSectionItem[] = [];
     // The website's default: collections newest first, records in its list order.
     const groups = orderGroupsNewestFirst(filteredRecords, upstreamCollections);
+    // A page at a time: stop adding records (and the headings after them) at shownCount.
+    let left = shownCount;
     for (const group of groups) {
-      const items = byGroup.get(group) ?? [];
-      items.sort(byCatalogOrder);
+      if (left <= 0) break;
+      const all = byGroup.get(group) ?? [];
+      all.sort(byCatalogOrder);
+      const items = all.slice(0, left);
+      left -= items.length;
       out.push({
         type: "header",
         key: `hdr-${group}`,
         group,
-        count: items.length,
+        count: all.length,
       });
       for (const rec of items) {
         out.push({
@@ -288,7 +463,18 @@ export default function LibraryScreen() {
       }
     }
     return out;
-  }, [filteredRecords, sort, upstreamCollections]);
+  }, [
+    filteredRecords,
+    hitsFor,
+    records.length,
+    tierInfo,
+    searchResults,
+    searching,
+    shownCount,
+    sort,
+    trimmedQuery,
+    upstreamCollections,
+  ]);
 
   const renderCatalogItem = ({ item }: { item: CollectionSectionItem }) => {
     if (item.type === "header") {
@@ -303,21 +489,56 @@ export default function LibraryScreen() {
             },
           ]}
         >
+          <View style={styles.headerTextCol}>
+            <Text
+              accessibilityRole="header"
+              style={[
+                styles.collectionTitle,
+                { color: colors.ink, fontFamily: fontFamilies.display },
+              ]}
+            >
+              {item.group}
+            </Text>
+            {item.notice && item.notice.length > 0 ? (
+              <Text
+                testID="library-search-notice"
+                accessibilityLiveRegion="polite"
+                style={[styles.searchNote, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
+              >
+                {item.notice.map((part) => (typeof part === "string" ? part : `"${part.text}"`)).join("")}
+              </Text>
+            ) : null}
+            {(item.notice ?? []).map((part) =>
+              typeof part === "string" ? null : (
+                <Pressable
+                  key={`fix-${part.q}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Search for ${part.text}`}
+                  onPress={() => {
+                    setQuery(part.q);
+                    void remember(part.q);
+                  }}
+                  style={[
+                    styles.fixBtn,
+                    minTouchTargetStyle,
+                    { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius },
+                  ]}
+                >
+                  <Text style={[styles.syncText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                    {`Search for "${part.text}"`}
+                  </Text>
+                </Pressable>
+              ),
+            )}
+          </View>
           <Text
-            style={[
-              styles.collectionTitle,
-              { color: colors.ink, fontFamily: fontFamilies.display },
-            ]}
-          >
-            {item.group}
-          </Text>
-          <Text
+            accessibilityLiveRegion="polite"
             style={[
               styles.collectionCount,
               { color: colors["ink-soft"], fontFamily: fontFamilies.display },
             ]}
           >
-            {item.count} {item.count === 1 ? "record" : "records"}
+            {item.countLine ?? `${item.count} ${item.count === 1 ? "record" : "records"}`}
           </Text>
         </View>
       );
@@ -328,12 +549,17 @@ export default function LibraryScreen() {
     const isFav = favoriteSlugs.has(rec.slug);
     const isTextOnly = rec.file === null;
     const thumb = thumbnailUri(rec.thumb_url);
+    const hit = item.hit ?? null;
+    const hitPage = hit?.page_n ?? null;
 
     return (
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={`Open record ${rec.title}, ${rec.agency || "archive record"}${isFav ? ", favorite" : ""}`}
-        onPress={() => navigateToRecord(rec.slug)}
+        accessibilityLabel={`Open record ${rec.title}, ${rec.agency || "archive record"}${hitPage ? `, at page ${hitPage}` : ""}${isFav ? ", favorite" : ""}`}
+        onPress={() => {
+          if (hit) void remember(trimmedQuery);
+          navigateToRecord(rec.slug, hitPage);
+        }}
         style={[
           styles.catalogRow,
           minTouchTargetStyle,
@@ -400,7 +626,13 @@ export default function LibraryScreen() {
           {[rec.agency, rec.date].filter(Boolean).join(" • ")}
         </Text>
 
-        {summaryPreview(rec.summary) ? (
+        {hit && hit.snippet ? (
+          <HighlightedSnippet
+            snippet={hit.snippet.replace(/\s+/g, " ")}
+            numberOfLines={3}
+            style={[styles.recordSummary, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
+          />
+        ) : summaryPreview(rec.summary) ? (
           <Text
             numberOfLines={2}
             style={[
@@ -409,6 +641,11 @@ export default function LibraryScreen() {
             ]}
           >
             {summaryPreview(rec.summary)}
+          </Text>
+        ) : null}
+        {hitPage ? (
+          <Text style={[styles.recordMeta, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+            Found on page {hitPage}
           </Text>
         ) : null}
 
@@ -657,9 +894,16 @@ export default function LibraryScreen() {
         <TextInput
           value={query}
           onChangeText={setQuery}
+          onFocus={() => setSearchFocused(true)}
+          // Wait a moment so a tap on a suggestion lands before the list closes.
+          onBlur={() => setTimeout(() => setSearchFocused(false), 150)}
+          onSubmitEditing={() => {
+            setSearchFocused(false);
+            void remember(query);
+          }}
           placeholder="Search the library"
           placeholderTextColor={colors["ink-soft"]}
-          accessibilityLabel="Search the library by title, agency or summary"
+          accessibilityLabel="Search the library by title, agency, summary or text"
           autoCorrect={false}
           autoCapitalize="none"
           clearButtonMode="while-editing"
@@ -676,6 +920,76 @@ export default function LibraryScreen() {
             },
           ]}
         />
+        {suggestionGroups.length > 0 ? (
+          <View
+            testID="library-suggestions"
+            style={[
+              styles.suggestPanel,
+              { backgroundColor: colors.surface, borderColor: colors.rule, borderRadius: radii.radius },
+            ]}
+          >
+            {suggestionGroups.map((g) => (
+              <View key={g.label} accessibilityRole="list">
+                <View style={styles.suggestHeadRow}>
+                  <Text
+                    accessibilityRole="header"
+                    style={[styles.suggestHead, { color: colors["ink-soft"], fontFamily: fontFamilies.display }]}
+                  >
+                    {g.label}
+                  </Text>
+                  {g.label === "Recent searches" ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Clear recent searches"
+                      onPress={() => {
+                        void getAppDb().then(async (db) => {
+                          await clearRecentSearches(db);
+                          setRecentSearches([]);
+                        });
+                      }}
+                      style={[styles.suggestClear, minTouchTargetStyle]}
+                    >
+                      <Text style={[styles.suggestNote, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                        Clear
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+                {g.items.map((s) => {
+                  const what =
+                    s.kind === "record"
+                      ? "Open record"
+                      : s.kind === "query"
+                        ? "Search again for"
+                        : s.filter === "agency"
+                          ? "Show only agency"
+                          : s.filter === "collection"
+                            ? "Show only collection"
+                            : "Show only record type";
+                  return (
+                    <Pressable
+                      key={`${g.label}-${s.value}`}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${what} ${s.label}${typeof s.count === "number" ? `, ${s.count} ${s.count === 1 ? "record" : "records"}` : ""}`}
+                      onPress={() => chooseSuggestion(s)}
+                      style={[styles.suggestRow, minTouchTargetStyle, { borderTopColor: colors.rule }]}
+                    >
+                      <Text
+                        numberOfLines={2}
+                        style={[styles.suggestText, { color: colors.ink, fontFamily: fontFamilies.body }]}
+                      >
+                        {s.label}
+                        {typeof s.count === "number" ? (
+                          <Text style={{ color: colors["ink-soft"] }}>{` (${s.count})`}</Text>
+                        ) : null}
+                      </Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            ))}
+          </View>
+        ) : null}
         <View style={styles.topControlsRow}>
           <View style={styles.offlineChips}>
             {(
@@ -728,6 +1042,7 @@ export default function LibraryScreen() {
                 setShowAllRecords(false);
                 setOfflineFilter("all");
                 setSelectedAgency("ALL");
+                setSelectedType(null);
                 setQuery("");
               }}
               style={[
@@ -802,7 +1117,9 @@ export default function LibraryScreen() {
           showsHorizontalScrollIndicator={false}
           contentContainerStyle={styles.agencyStrip}
         >
-          {LIBRARY_SORT_OPTIONS.map((opt) => {
+          {LIBRARY_SORT_OPTIONS.map((o) => {
+            // While searching, the default lists results best match first.
+            const opt = o.key === "default" && searching ? { ...o, label: "Best match" } : o;
             const active = sort === opt.key;
             return (
               <Pressable
@@ -837,6 +1154,25 @@ export default function LibraryScreen() {
             );
           })}
         </ScrollView>
+        ) : null}
+
+        {selectedType !== null ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={`Record type: ${selectedType}. Tap to show every type`}
+            onPress={() => setSelectedType(null)}
+            style={[
+              styles.agencyChip,
+              styles.typeChip,
+              minTouchTargetStyle,
+              activeButtonStyle.container,
+              { borderRadius: radii.radiusPill },
+            ]}
+          >
+            <Text style={[styles.agencyText, activeButtonStyle.text, { fontFamily: fontFamilies.display }]}>
+              {`Record type: ${selectedType}  \u00d7`}
+            </Text>
+          </Pressable>
         ) : null}
 
         {syncError ? (
@@ -1054,8 +1390,30 @@ export default function LibraryScreen() {
         />
       ) : (
         <FlatList
+          ref={listRef}
           data={catalogRows}
+          keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => item.key}
+          ListFooterComponent={
+            shownCount < listTotal ? (
+              <View style={styles.hubFooter}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Show ${Math.min(RESULTS_PAGE, listTotal - shownCount)} more ${searching ? "results" : "records"}, ${listTotal - shownCount} left`}
+                  onPress={() => setShownCount((n) => n + RESULTS_PAGE)}
+                  style={[
+                    styles.browseAllBtn,
+                    minTouchTargetStyle,
+                    { backgroundColor: colors.surface, borderColor: colors.rule, borderRadius: radii.radius },
+                  ]}
+                >
+                  <Text style={[styles.syncText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                    {`Show more ${searching ? "results" : "records"} (${listTotal - shownCount} left)`}
+                  </Text>
+                </Pressable>
+              </View>
+            ) : undefined
+          }
           renderItem={renderCatalogItem}
           extraData={favoriteSlugs}
           refreshing={refreshing}
@@ -1073,7 +1431,11 @@ export default function LibraryScreen() {
                 kind="none_listed"
                 subject="Records"
                 reason={
-                  offlineFilter === "downloaded"
+                  searching
+                    ? hitsFor === trimmedQuery
+                      ? `No records match "${trimmedQuery}"${isHubMode || (offlineFilter === "all" && selectedAgency === "ALL" && selectedCollection === null && selectedType === null) ? "" : " with these filters"}. Try fewer words or another spelling${selectedAgency !== "ALL" || selectedCollection !== null || selectedType !== null || offlineFilter !== "all" ? ", or clear a filter" : ""}.`
+                      : "Searching…"
+                    : offlineFilter === "downloaded"
                     ? "No records have been downloaded for offline viewing yet."
                     : offlineFilter === "favorites"
                       ? "No favorites yet. Open a record and tap Favorite to keep it here."
@@ -1229,6 +1591,61 @@ const baseStyles = StyleSheet.create({
   },
   recentMeta: {
     fontSize: 12,
+  },
+  headerTextCol: {
+    flex: 1,
+    flexShrink: 1,
+    gap: 4,
+  },
+  searchNote: {
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  fixBtn: {
+    alignSelf: "flex-start",
+    justifyContent: "center",
+    borderWidth: 1,
+    paddingHorizontal: 12,
+  },
+  suggestPanel: {
+    borderWidth: 1,
+    paddingVertical: 4,
+  },
+  suggestHeadRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 12,
+    paddingTop: 8,
+  },
+  suggestHead: {
+    fontSize: 12,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+  },
+  suggestClear: {
+    justifyContent: "center",
+    alignItems: "center",
+    paddingHorizontal: 8,
+  },
+  suggestNote: {
+    fontSize: 13,
+    fontWeight: "600",
+    textDecorationLine: "underline",
+  },
+  suggestRow: {
+    justifyContent: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  suggestText: {
+    fontSize: 15,
+    lineHeight: 20,
+  },
+  typeChip: {
+    alignSelf: "flex-start",
   },
   collectionHeader: {
     flexDirection: "row",

@@ -40,6 +40,7 @@ The AVD is a Pixel 7 screen (1080 x 2400), Android 15 (API 35, Google APIs, x86_
 | `restart-metro` | Load newly pushed commits and relaunch the app. |
 | `shot [file.png]` | Screenshot (default `$GG_EMU_STATE/shot.png`). |
 | `labels` | Every piece of text and accessibility label on screen, one per line. |
+| `nodes` | The same, each with its center on screen (`x y`), for scripts. |
 | `tap "<label>"` | Tap the first element whose text or accessibility label matches exactly. |
 | `back` | Android back button. On Library it leaves the app; use `launch` to return. |
 | `launch` | Bring the app to the front. |
@@ -88,12 +89,23 @@ $T up
 sleep 45                      # first bundle
 $T selftest                   # must print "... 0 failed."
 $T labels                     # Library: search box, filters, records
-$T tap "Search the library by title, agency or summary"
+$T tap "Search the library by title, agency, summary or text"
 $T type "axon"
 $T shot /tmp/library-search.png
 $T back                       # closes the keyboard / leaves a screen
 $T down
 ```
+
+### Reusable checks
+
+Write a check you will want again as a script in `tools/`, built on these commands, not as one-off commands. Each prints `PASS` or `FAIL` per check, saves screenshots, and exits nonzero on any failure.
+
+| Script | What it checks |
+|---|---|
+| `tools/library-check.sh` | Library search: suggestions (empty and typed), ranked results and the count line, Show more, the agency filter, sort, Did you mean, and the no-results message. Queries can be overridden with `GG_CHECK_*` (see the script's header) when the catalog changes. |
+| `$T selftest` | The in-app self-test. |
+
+The iOS simulator runs the same journeys as Maestro flows in `.maestro/ios-pass/` (flows 02 and 07 cover Library search); keep the two in step when the Library changes.
 
 Look at every screenshot you take; a test that only reads labels misses layout problems (cut-off text, overlap, wrong colors in dark mode).
 
@@ -105,5 +117,7 @@ What to report for each finding: the screen, the steps, what you expected, what 
 - **Restarting Metro reloads the app once**, which returns it to Library. Wait until the app is idle before tapping.
 - **`uiautomator` sometimes cannot read the screen** while it redraws ("null root node"). The script retries; if `labels` prints nothing, try again a second later.
 - **`expo start` rewrites `tsconfig.json` and `.gitignore`** unless `EXPO_NO_TYPESCRIPT_SETUP=1` is set. The script sets it. Never commit those edits; if they appear, `git checkout -- tsconfig.json .gitignore`.
-- **A dev-mode banner** ("Open debugger to view warnings") can cover the tab bar. Tap its close button or ignore it; release builds do not show it.
+- **A dev-mode banner** ("Open debugger to view warnings") can cover the tab bar and the bottom of a list, and a `tap` on something under it hits the banner. Its close button has no label: `library-check.sh` has a `dismiss_toast` you can copy. Release builds do not show it.
+- **Text with a double quote** in it (`No records match "x"`) is written by `uiautomator` in single quotes. `labels` and `tap` read both forms since 2026-12-09; before that such text was missing from `labels`.
+- **Over SSH, the host GPU is used only when mint's desktop accepts the connection.** Otherwise `up` says so and uses software rendering; a stale `~/.Xauthority` cookie used to crash the boot and leave a lock that blocked the next one (now cleared on boot).
 - The emulator's voices are Google's, not Apple's. A pass on "Listen voices" here says nothing about the iPhone.

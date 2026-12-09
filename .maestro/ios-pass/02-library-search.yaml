@@ -1,9 +1,16 @@
 appId: org.glassgovernment.mobile
-name: "02 Library search hides Recently Added (A4) and collection headers (A9)"
+name: "02 Library search: ranked results, count line, Best match (A4, A9)"
 ---
 - runFlow: _wait-library.yaml
 - takeScreenshot: 03-library
 - tapOn: "Search the library.*"
 - inputText: "axon body"
-- hideKeyboard
+# The keyboard's search key, not hideKeyboard: hideKeyboard flaked on the iPad
+# simulator ("Couldn't hide the keyboard"), and Enter is what a person presses.
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "[0-9]+ of [0-9]+ records? match"
+    timeout: 20000
+- assertVisible: "Sort: Best match"
+- assertVisible: "Open record .*"
 - takeScreenshot: 04-library-search
