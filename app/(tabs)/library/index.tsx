@@ -502,26 +502,31 @@ export default function LibraryScreen() {
                 accessibilityLiveRegion="polite"
                 style={[styles.searchNote, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
               >
-                {item.notice.map((part, i) =>
-                  typeof part === "string" ? (
-                    part
-                  ) : (
-                    <Text
-                      key={i}
-                      accessibilityRole="link"
-                      accessibilityLabel={`Search for ${part.text}`}
-                      onPress={() => {
-                        setQuery(part.q);
-                        void remember(part.q);
-                      }}
-                      style={[styles.noticeLink, { color: colors.ink }]}
-                    >
-                      {part.text}
-                    </Text>
-                  ),
-                )}
+                {item.notice.map((part) => (typeof part === "string" ? part : `"${part.text}"`)).join("")}
               </Text>
             ) : null}
+            {(item.notice ?? []).map((part) =>
+              typeof part === "string" ? null : (
+                <Pressable
+                  key={`fix-${part.q}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Search for ${part.text}`}
+                  onPress={() => {
+                    setQuery(part.q);
+                    void remember(part.q);
+                  }}
+                  style={[
+                    styles.fixBtn,
+                    minTouchTargetStyle,
+                    { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius },
+                  ]}
+                >
+                  <Text style={[styles.syncText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                    {`Search for "${part.text}"`}
+                  </Text>
+                </Pressable>
+              ),
+            )}
           </View>
           <Text
             accessibilityLiveRegion="polite"
@@ -1592,9 +1597,11 @@ const baseStyles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  noticeLink: {
-    fontWeight: "700",
-    textDecorationLine: "underline",
+  fixBtn: {
+    alignSelf: "flex-start",
+    justifyContent: "center",
+    borderWidth: 1,
+    paddingHorizontal: 12,
   },
   suggestPanel: {
     borderWidth: 1,
