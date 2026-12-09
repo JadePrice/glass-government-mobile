@@ -6,6 +6,10 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Fixed
+- Meetings no longer disappear when the daily offline meetings file and the live list refresh at the same time. Meetings from the live list stay, newer live details are not replaced by the older daily file, and searching agenda items still works after a live refresh.
+- Self-test: when the daily meetings file is not published yet, the note now says agenda items are not available offline (the Meetings list itself still works).
+
 ## [0.2.0] - 2026-12-07
 
 ### Added
