@@ -63,7 +63,8 @@ jobs:
           UDID=$(xcrun simctl list devices available -j \
             | jq -r --arg re "$DEVICE_REGEX" '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | test($re))] | last | .udid')
           test -n "$UDID" && test "$UDID" != null
-          xcrun simctl list devices available | grep "$UDID"
+          mkdir -p qa/logs
+          { echo "UDID: $UDID"; xcrun simctl list devices available | grep "$UDID"; sw_vers; xcodebuild -version; } | tee "qa/logs/device-${{ matrix.name }}.txt"
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
@@ -82,25 +83,47 @@ jobs:
           mkdir -p qa/shots qa/logs
           cd qa/shots
           flows=(../../.maestro/ios-pass/0*.yaml)
+          suite_log="../logs/suite-${{ matrix.name }}.log"
           echo "::group::maestro-suite-${{ matrix.name }}"
-          run_suite() { maestro --device "$UDID" test "${flows[@]}" > "../logs/suite-${{ matrix.name }}.log" 2>&1; }
+          run_suite() { maestro --device "$UDID" test "${flows[@]}" > "$suite_log" 2>&1; }
+          attempts=1
           # The XCTest driver sometimes never starts on a fresh simulator (runner flake,
-          # not an app failure). Reset the simulator and retry once, only for that error.
-          if run_suite || { grep -q IOSDriverTimeoutException "../logs/suite-${{ matrix.name }}.log" \
+          # not an app failure). Keep the first attempt's log, reset the simulator, and
+          # retry once, only for that error.
+          if run_suite || { grep -q IOSDriverTimeoutException "$suite_log" \
+              && cp "$suite_log" "../logs/suite-${{ matrix.name }}.attempt1.log" \
               && echo "driver did not start; resetting simulator and retrying once" \
+              && attempts=2 \
               && { xcrun simctl shutdown "$UDID" || true; } \
               && xcrun simctl boot "$UDID" \
               && xcrun simctl bootstatus "$UDID" -b \
               && run_suite; }; then
-            echo "${{ matrix.name }} suite: pass" | tee -a ../summary.txt
+            result=pass
             status=0
           else
-            echo "${{ matrix.name }} suite: FAIL" | tee -a ../summary.txt
-            xcrun simctl io "$UDID" screenshot "fail-suite-${{ matrix.name }}.png" || true
+            result=FAIL
             status=1
           fi
-          tail -40 "../logs/suite-${{ matrix.name }}.log"
+          first=""
+          if [ "$status" -ne 0 ]; then
+            xcrun simctl io "$UDID" screenshot "fail-suite-${{ matrix.name }}.png" || true
+            xcrun simctl list devices "$UDID" > "../logs/simctl-${{ matrix.name }}.txt" 2>&1 || true
+            log show --last 15m --style compact --predicate 'process == "xcodebuild" OR process == "CoreSimulatorService" OR subsystem CONTAINS "XCTest"' > "../logs/host-${{ matrix.name }}.txt" 2>&1 || true
+            first=$(grep -m1 -E 'Exception|Error|error:|failed' "$suite_log" || echo "no error line found; see suite log")
+            echo "::error title=${{ matrix.name }} Maestro suite failed::$first"
+          fi
+          echo "${{ matrix.name }} suite: $result (attempts: $attempts)" | tee -a ../summary.txt
+          tail -40 "$suite_log"
           echo "::endgroup::"
+          {
+            echo "### iOS Simulator Pass (${{ matrix.name }}): $result"
+            echo "- Attempts: $attempts"
+            echo "- Device: $(sed -n 2p ../logs/device-${{ matrix.name }}.txt)"
+            if [ "$status" -ne 0 ]; then
+              echo "- First error: \`$first\`"
+              echo "- Suite log, host log and simulator state are in the uploaded artifact."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
           cat ../summary.txt
           # Where Maestro writes takeScreenshot files depends on its version (next to
           # the flow, the working dir, or ~/.maestro/tests); collect the named ones.
