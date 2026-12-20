@@ -26,6 +26,9 @@
     "android": {
       "package": "org.glassgovernment.mobile",
       "versionCode": 3,
+      "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW"
+      ],
       "adaptiveIcon": {
         "foregroundImage": "./assets/adaptive-icon.png",
         "backgroundColor": "#f0ead2"
@@ -64,7 +67,13 @@
           ]
         }
       ],
-      "expo-calendar",
+      [
+        "expo-calendar",
+        {
+          "calendarPermission": "Add local public meetings to your calendar with official links.",
+          "remindersPermission": false
+        }
+      ],
       [
         "expo-notifications",
         {

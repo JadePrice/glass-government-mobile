@@ -13,6 +13,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 ### Fixed
 - Library: the agency filter offers only agencies with records in what you are looking at, each with its count, so picking one never comes up empty. It uses the same agency names as the website's Agency filter.
 - Search: a record filed under several agencies counts under each of them, and switching between All, Library and Meetings no longer leaves an agency picked that has no results.
+- iOS: the calendar permission prompt says what the app uses it for. The app no longer declares Reminders access, which it never used (App Store review rejects vague or unused permission texts).
+- Android: the release build no longer asks to draw over other apps (`SYSTEM_ALERT_WINDOW`), which it never used.
 
 ## [0.3.0] - 2026-12-09
 
