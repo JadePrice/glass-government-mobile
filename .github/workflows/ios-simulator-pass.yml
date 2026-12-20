@@ -83,7 +83,15 @@ jobs:
           cd qa/shots
           flows=(../../.maestro/ios-pass/0*.yaml)
           echo "::group::maestro-suite-${{ matrix.name }}"
-          if maestro --device "$UDID" test "${flows[@]}" > "../logs/suite-${{ matrix.name }}.log" 2>&1; then
+          run_suite() { maestro --device "$UDID" test "${flows[@]}" > "../logs/suite-${{ matrix.name }}.log" 2>&1; }
+          # The XCTest driver sometimes never starts on a fresh simulator (runner flake,
+          # not an app failure). Reset the simulator and retry once, only for that error.
+          if run_suite || { grep -q IOSDriverTimeoutException "../logs/suite-${{ matrix.name }}.log" \
+              && echo "driver did not start; resetting simulator and retrying once" \
+              && { xcrun simctl shutdown "$UDID" || true; } \
+              && xcrun simctl boot "$UDID" \
+              && xcrun simctl bootstatus "$UDID" -b \
+              && run_suite; }; then
             echo "${{ matrix.name }} suite: pass" | tee -a ../summary.txt
             status=0
           else
