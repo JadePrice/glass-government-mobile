@@ -65,6 +65,7 @@ export default function PrivacyScreen() {
       {section("Where the app connects", [
         "glassgovernment.org: Reading Room catalog and files, power maps, meeting feeds, and calendar feeds.",
         "legis.glassgovernment.org: live meeting, agenda, vote, and legislation data.",
+        "Optional Direct Legistar fallback (Settings, off by default): when enabled, lets the app fetch public meeting schedules directly from webapi.legistar.com using your connection if Glass Government's proxy is held.",
         "Official external links (Legistar, city and county sites, archive.org, foiafriend.org) open in your browser.",
       ])}
 

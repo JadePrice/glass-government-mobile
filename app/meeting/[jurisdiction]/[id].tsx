@@ -5,11 +5,13 @@ import {
   Modal,
   Pressable,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   View,
 } from "react-native";
+import { CommentPrepTimer } from "../../../src/components/CommentPrepTimer";
 import { FeedsAndExportsSheet } from "../../../src/components/FeedsAndExportsSheet";
 import { FreshnessLine } from "../../../src/components/FreshnessLine";
 import { GapBanner } from "../../../src/components/GapBanner";
@@ -835,12 +837,33 @@ export default function MeetingDetailScreen() {
                 Save notes
               </Text>
             </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Copy comment notes"
+              onPress={() => {
+                void Share.share({ message: commentNote }).catch(() => {});
+              }}
+              style={[
+                styles.actionBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors.surface,
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text style={[styles.actionBtnText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                Copy notes
+              </Text>
+            </Pressable>
             {noteSavedMsg ? (
               <Text style={{ color: status["ok-ink"], fontFamily: fontFamilies.display, fontSize: 13 }}>
                 {noteSavedMsg}
               </Text>
             ) : null}
           </View>
+          <CommentPrepTimer />
         </View>
 
         {/* Full Ordered Agenda */}

@@ -29,10 +29,12 @@ import { shareMeetingsIcs } from "../../../src/data/icsExport";
 import { fetchLegistarCatalog } from "../../../src/data/legistarCatalog";
 import {
   extractUpcomingMeetings,
+  fetchDirectLegistarUpcoming,
   fetchLiveJurisdictions,
   fetchLiveUpcomingLean,
   fetchLiveUpcomingRegistration,
   fetchUpstreamIcsMeetings,
+  isDirectLegistarEnabled,
   listMeetings,
   syncStaticLegistar,
   upsertLiveMeetings,
@@ -328,14 +330,26 @@ export default function MeetingsScreen() {
             });
           }
         } else {
-          const dbRows = await listMeetings(db, { jurisdiction: jur }).catch(() => []);
+          let directRows: StaticMeetingEvent[] = [];
+          if (await isDirectLegistarEnabled(db).catch(() => false)) {
+            directRows = await fetchDirectLegistarUpcoming(jur).catch(() => []);
+          }
           if (seq !== reqSeqRef.current) return;
-          if (dbRows.length > 0) {
-            setEvents(dbRows);
+          if (directRows.length > 0) {
+            setEvents(directRows);
             showedAny = true;
-          } else if (icsRows.length > 0) {
-            setEvents(icsRows);
-            showedAny = true;
+            setFreshnessMode("live");
+            setFreshnessTime(directRows[0]?.as_of ?? new Date().toISOString());
+          } else {
+            const dbRows = await listMeetings(db, { jurisdiction: jur }).catch(() => []);
+            if (seq !== reqSeqRef.current) return;
+            if (dbRows.length > 0) {
+              setEvents(dbRows);
+              showedAny = true;
+            } else if (icsRows.length > 0) {
+              setEvents(icsRows);
+              showedAny = true;
+            }
           }
         }
 

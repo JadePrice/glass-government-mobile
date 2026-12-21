@@ -8,6 +8,10 @@ import { WebsiteLink } from "../src/components/WebsiteLink";
 import { WipeLocalDataSection } from "../src/components/WipeLocalDataSection";
 import { useDevBridge } from "../src/dev/DevBridgeProvider";
 import { getAppDb } from "../src/data/db";
+import {
+  isDirectLegistarEnabled,
+  setDirectLegistarEnabled,
+} from "../src/data/legisSync";
 import { openRoute } from "../src/reader/nav";
 import {
   minTouchTargetStyle,
@@ -83,18 +87,23 @@ export default function SettingsScreen() {
   const [feedsOpen, setFeedsOpen] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
   const [storageSummary, setStorageSummary] = useState<{ count: number; bytes: number } | null>(null);
+  const [directLegistarEnabled, setDirectLegistarEnabledState] = useState(false);
 
   useEffect(() => {
     let active = true;
     void getAppDb()
-      .then((db) =>
-        db.getFirstAsync<{ count: number; bytes: number }>(
-          "SELECT COUNT(*) AS count, COALESCE(SUM(file_bytes), 0) AS bytes FROM records WHERE download_state = 'verified'",
-        ),
-      )
-      .then((row) => {
+      .then(async (db) => {
+        const [row, directEnabled] = await Promise.all([
+          db.getFirstAsync<{ count: number; bytes: number }>(
+            "SELECT COUNT(*) AS count, COALESCE(SUM(file_bytes), 0) AS bytes FROM records WHERE download_state = 'verified'",
+          ),
+          isDirectLegistarEnabled(db),
+        ]);
         if (active && row && typeof row.count === "number") {
           setStorageSummary({ count: row.count, bytes: Number(row.bytes) || 0 });
+        }
+        if (active) {
+          setDirectLegistarEnabledState(directEnabled);
         }
       })
       .catch(() => {
@@ -104,6 +113,16 @@ export default function SettingsScreen() {
       active = false;
     };
   }, []);
+
+  const toggleDirectLegistar = () => {
+    const next = !directLegistarEnabled;
+    setDirectLegistarEnabledState(next);
+    void getAppDb()
+      .then((db) => setDirectLegistarEnabled(db, next))
+      .catch(() => {
+        // Ignore when DB is unavailable in isolated tests
+      });
+  };
   const step = TEXT_SCALE_STEPS.indexOf(textScale as (typeof TEXT_SCALE_STEPS)[number]);
   const canSmaller = step > 0;
   const canLarger = step >= 0 && step < TEXT_SCALE_STEPS.length - 1;
@@ -401,6 +420,34 @@ export default function SettingsScreen() {
         <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
           {`Version ${appVersionLabel() ?? "unknown"}`}
         </Text>
+      </View>
+
+      <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+        Direct Legistar fallback
+      </Text>
+      <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+        Off by default. When enabled, lets the app fetch public meeting schedules directly from webapi.legistar.com using your connection if Glass Government's proxy is held.
+      </Text>
+      <View style={styles.row}>
+        <Pressable
+          focusable
+          accessibilityRole="switch"
+          accessibilityLabel="Direct Legistar fallback"
+          accessibilityHint="Off by default. Lets the app fetch public meeting schedules directly from webapi.legistar.com if Glass Government's proxy is held."
+          accessibilityState={{ checked: directLegistarEnabled }}
+          onPress={toggleDirectLegistar}
+          style={chip(directLegistarEnabled)}
+        >
+          <Text
+            style={[
+              styles.chipText,
+              { color: colors.ink, fontFamily: fontFamilies.display },
+              directLegistarEnabled ? activeButtonStyle.text : null,
+            ]}
+          >
+            {directLegistarEnabled ? "Direct Legistar fallback: On" : "Direct Legistar fallback: Off"}
+          </Text>
+        </Pressable>
       </View>
 
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>

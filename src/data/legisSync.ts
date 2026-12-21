@@ -9,7 +9,12 @@ import type {
   StaticMeetingEvent,
   StaticMeetingItem,
 } from "../types/contracts";
-import { assertAllowedFetchUrl, isAllowedExternalUrl, ORIGIN_LEGIS } from "./allowlist";
+import {
+  assertAllowedDirectLegistarUrl,
+  assertAllowedFetchUrl,
+  isAllowedExternalUrl,
+  ORIGIN_LEGIS,
+} from "./allowlist";
 import { asOfMillis } from "./asOf";
 import type { SqliteAdapter } from "./db";
 
@@ -23,6 +28,7 @@ export const UPSTREAM_MEETINGS_ICS_URL =
   "https://glassgovernment.org/feeds/madison-dane-meetings.ics";
 export const LEGIS_API_BASE =
   "https://legis.glassgovernment.org/legiskit/api";
+export const DIRECT_LEGISTAR_KEY = "pref_direct_legistar_enabled";
 
 interface RawMeetingRow {
   jurisdiction: string;
@@ -1108,5 +1114,90 @@ export async function lookupWiAddress(
       retrievedAt: null,
       error: err instanceof Error ? err.message : "Network error",
     };
+  }
+}
+
+export async function isDirectLegistarEnabled(
+  db: SqliteAdapter,
+): Promise<boolean> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM sync_meta WHERE key = ?",
+    [DIRECT_LEGISTAR_KEY],
+  );
+  return row?.value === "true" || row?.value === "1";
+}
+
+export async function setDirectLegistarEnabled(
+  db: SqliteAdapter,
+  enabled: boolean,
+): Promise<void> {
+  await setSyncMeta(
+    db,
+    DIRECT_LEGISTAR_KEY,
+    enabled ? "true" : "false",
+    new Date().toISOString(),
+  );
+}
+
+/**
+ * Opt-in direct fallback to `webapi.legistar.com/v1/{jurisdiction}/Events?$top=25`.
+ * Returns `[]` on any network, HTTP, or parse error.
+ */
+export async function fetchDirectLegistarUpcoming(
+  jurisdictionSlug: string,
+  fetchImpl?: typeof fetch,
+): Promise<StaticMeetingEvent[]> {
+  const slug = (jurisdictionSlug ?? "").trim();
+  if (!slug) {
+    return [];
+  }
+
+  try {
+    const url = assertAllowedDirectLegistarUrl(
+      `https://webapi.legistar.com/v1/${encodeURIComponent(slug)}/Events?$top=25`,
+    );
+    const fetcher = fetchImpl ?? fetch;
+    const res = await fetcher(url.toString(), { cache: "no-store" });
+    if (!res.ok) {
+      return [];
+    }
+    const payload = (await res.json()) as unknown;
+    if (!Array.isArray(payload)) {
+      return [];
+    }
+
+    const nowIso = new Date().toISOString();
+    const out: StaticMeetingEvent[] = [];
+    for (const item of payload) {
+      if (!item || typeof item !== "object") continue;
+      const rec = item as Record<string, unknown>;
+      const eventId = String(rec.EventId ?? "").trim();
+      if (!eventId) continue;
+
+      const rawDate = typeof rec.EventDate === "string" ? rec.EventDate.trim() : "";
+      const date = rawDate.includes("T") ? rawDate.split("T")[0] : rawDate;
+      const rawSourceUrl =
+        typeof rec.EventInSiteURL === "string" ? rec.EventInSiteURL.trim() : "";
+      const sourceUrl =
+        rawSourceUrl && isAllowedExternalUrl(rawSourceUrl) ? rawSourceUrl : "";
+
+      out.push({
+        jurisdiction: slug,
+        event_id: eventId,
+        body: String(rec.EventBodyName ?? "").trim() || "Public Meeting",
+        date,
+        time: String(rec.EventTime ?? "").trim(),
+        agenda_status: String(rec.EventAgendaStatusName ?? "").trim(),
+        minutes_status: "",
+        agenda_url: "",
+        minutes_url: "",
+        source_url: sourceUrl,
+        as_of: nowIso,
+        scheduled_only: false,
+      });
+    }
+    return out;
+  } catch {
+    return [];
   }
 }

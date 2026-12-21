@@ -61,11 +61,16 @@ import {
   syncReadingRoom,
 } from "../../../src/data/roomSync";
 import {
+  listSavedSearches,
   notifyWatchedSearchMatches,
   refreshSavedSearchCounts,
+  type SavedSearch,
 } from "../../../src/data/savedSearches";
+import { listFoiaRequests } from "../../../src/data/foiaRequests";
+import { loadUserScope } from "../../../src/data/onboarding";
+import { CivicBriefingCard } from "../../../src/components/CivicBriefingCard";
 import { searchAll } from "../../../src/search/fts";
-import { useFocusEffectSafe } from "../../../src/reader/nav";
+import { openRoute, useFocusEffectSafe } from "../../../src/reader/nav";
 import { listPowerMaps } from "../../../src/data/powerMaps";
 import type { PowerMap } from "../../../src/types/contracts";
 import { listFavoriteSlugs, toggleFavorite } from "../../../src/data/favorites";
@@ -146,19 +151,65 @@ export default function LibraryScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [briefingDismissed, setBriefingDismissed] = useState(false);
+  const [briefingData, setBriefingData] = useState<{
+    placeLabel: string;
+    upcomingMeetingsCount: number;
+    nextMeeting: { title: string; date: string } | null;
+    watchedAlerts: Array<{ query: string; new_count: number }>;
+    pendingFoiaCount: number;
+  }>({
+    placeLabel: "Madison & Dane County",
+    upcomingMeetingsCount: 0,
+    nextMeeting: null,
+    watchedAlerts: [],
+    pendingFoiaCount: 0,
+  });
 
   const loadLocal = useCallback(async () => {
     const db = await getAppDb();
-    const [rows, cols, favs, maps] = await Promise.all([
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const [rows, cols, favs, maps, savedSearches, foiaRows, scope, upcomingRows] = await Promise.all([
       listRecords(db),
       getStoredCollections(db),
       listFavoriteSlugs(db).catch(() => new Set<string>()),
       listPowerMaps(db).catch(() => [] as PowerMap[]),
+      listSavedSearches(db).catch(() => [] as SavedSearch[]),
+      listFoiaRequests(db).catch(() => []),
+      loadUserScope(db).catch(() => "madison-dane" as const),
+      db
+        .getAllAsync<{ body: string; date: string }>(
+          "SELECT body, date FROM meetings WHERE date >= ? ORDER BY date ASC LIMIT 25",
+          [todayIso],
+        )
+        .catch(() => [] as Array<{ body: string; date: string }>),
     ]);
     setRecords(Array.isArray(rows) ? rows : []);
     setFavoriteSlugs(favs);
     setPowerMaps(Array.isArray(maps) ? maps : []);
     setUpstreamCollections(Array.isArray(cols) ? cols : []);
+
+    const upcoming = Array.isArray(upcomingRows) ? upcomingRows : [];
+    const watchedAlerts = (Array.isArray(savedSearches) ? savedSearches : []).filter(
+      (s) => s.new_count > 0,
+    );
+    const pendingFoiaCount = (Array.isArray(foiaRows) ? foiaRows : []).filter(
+      (f) => f.status === "draft" || f.status === "sent",
+    ).length;
+    const placeLabel =
+      scope === "us-other"
+        ? "U.S. & State Records"
+        : scope === "national"
+          ? "National Archive"
+          : "Madison & Dane County";
+    setBriefingData({
+      placeLabel,
+      upcomingMeetingsCount: upcoming.length,
+      nextMeeting: upcoming[0] ? { title: upcoming[0].body, date: upcoming[0].date } : null,
+      watchedAlerts,
+      pendingFoiaCount,
+    });
   }, []);
 
   const handleSync = useCallback(async () => {
@@ -1241,6 +1292,24 @@ export default function LibraryScreen() {
           ]}
           ListHeaderComponent={
             <View>
+              {!briefingDismissed &&
+              (briefingData.upcomingMeetingsCount > 0 ||
+                briefingData.watchedAlerts.length > 0 ||
+                briefingData.pendingFoiaCount > 0) ? (
+                <View style={{ marginBottom: 14 }}>
+                  <CivicBriefingCard
+                    placeLabel={briefingData.placeLabel}
+                    upcomingMeetingsCount={briefingData.upcomingMeetingsCount}
+                    nextMeeting={briefingData.nextMeeting}
+                    watchedAlerts={briefingData.watchedAlerts}
+                    pendingFoiaCount={briefingData.pendingFoiaCount}
+                    onOpenMeetings={() => openRoute("/(tabs)/meetings")}
+                    onOpenSearch={(q) => openRoute(`/(tabs)/search?q=${encodeURIComponent(q)}`)}
+                    onOpenRequests={() => openRoute("/(tabs)/dossiers")}
+                    onDismiss={() => setBriefingDismissed(true)}
+                  />
+                </View>
+              ) : null}
               {shouldShowRecentlyAdded({
                 count: recentlyAdded.length,
                 offlineFilter,
