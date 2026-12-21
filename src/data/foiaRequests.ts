@@ -66,7 +66,66 @@ export const FALLBACK_FOIA_TEMPLATES: readonly FoiaAgencyTemplate[] = [
     fee_waiver_clause:
       "Because these records concern public oversight and county governance, please waive fees or notify me before incurring charges exceeding $25. Please provide responsive records in electronic format.",
   },
+  {
+    jurisdiction: "dane",
+    agency_slug: "dane-county-sheriff",
+    agency_name: "Dane County Sheriff's Office Records",
+    custodian_email: "records@danesheriff.com",
+    portal_url: "https://www.danesheriff.com",
+    statute_cite: "Wis. Stat. §§ 19.31–19.39",
+    response_business_days: 10,
+    fee_waiver_clause:
+      "Because these records concern public oversight and law enforcement transparency, please waive fees or notify me before incurring charges exceeding $25. Please provide responsive records in electronic format.",
+  },
+  {
+    jurisdiction: "state",
+    agency_slug: "wi-doj-open-gov",
+    agency_name: "Wisconsin DOJ Office of Open Government",
+    custodian_email: "openrecords@doj.state.wi.us",
+    portal_url: "https://www.doj.state.wi.us/office-open-government",
+    statute_cite: "Wis. Stat. §§ 19.31–19.39",
+    response_business_days: 10,
+    fee_waiver_clause:
+      "Because these records concern public oversight and state governance, please waive fees or notify me before incurring charges exceeding $25. Please provide responsive records in electronic format.",
+  },
 ];
+
+export interface FoiaScenarioTemplate {
+  id: string;
+  label: string;
+  topic: string;
+  recordTypes: string[];
+}
+
+export const FOIA_SCENARIO_TEMPLATES: readonly FoiaScenarioTemplate[] = [
+  {
+    id: "alpr-flock",
+    label: "ALPR / Flock Contract",
+    topic: "Automated License Plate Reader (ALPR) / Flock Safety contracts, invoices, audit logs, and data-sharing policies",
+    recordTypes: ["Contracts & invoices", "Policies & memos", "ALPR / BWC logs"],
+  },
+  {
+    id: "bwc-incident",
+    label: "Body Camera / Incident",
+    topic: "Body-worn camera video, dispatch audio, and incident reports",
+    recordTypes: ["ALPR / BWC logs", "Policies & memos"],
+  },
+  {
+    id: "agency-emails",
+    label: "Emails & Memos",
+    topic: "Agency emails, memos, and meeting correspondence",
+    recordTypes: ["Emails & correspondence", "Policies & memos"],
+  },
+  {
+    id: "pfas-env",
+    label: "PFAS / Environmental",
+    topic: "PFAS sampling data, remediation correspondence, and agency testing reports",
+    recordTypes: ["Emails & correspondence", "Contracts & invoices", "Policies & memos"],
+  },
+];
+
+export const WI_OPEN_RECORDS_BEST_PRACTICE =
+  "Keep a dated copy of this request. Wisconsin law allows verbal or written requests and provides mandatory attorney fees for prevailing requesters under Wis. Stat. § 19.37(2).";
 
 export async function fetchFoiaTemplates(
   fetchImpl?: typeof fetch,
@@ -102,19 +161,24 @@ export function buildRequestDraft(opts: {
     opts.dateFrom || opts.dateTo
       ? ` for the period ${opts.dateFrom || "earliest available"} through ${opts.dateTo || "present"}`
       : "";
+  const needsPreservation =
+    opts.recordTypes?.some((t) => /alpr|bwc|video|audio|log/i.test(t)) ?? false;
   const subject = `Open Records Request (${opts.template.statute_cite}): ${topic}`;
-  const body = [
-    `Dear ${opts.template.agency_name},`,
-    "",
-    `Pursuant to the Wisconsin Open Records Law (${opts.template.statute_cite}), I am requesting copies of ${types} concerning ${topic}${dateRange}.`,
-    "",
+  const parts = [
+    `Dear ${opts.template.agency_name}:`,
+    `Pursuant to the Wisconsin Open Records Law (${opts.template.statute_cite}), I request access to and copies of ${types} concerning ${topic}${dateRange}.`,
+    ...(needsPreservation
+      ? [
+          "Please preserve any responsive audio, video, or electronic log data that may be subject to routine retention or overwrite schedules while this request is pending.",
+        ]
+      : []),
+    "Please provide responsive records in native electronic format (such as PDF, CSV, or original email files) to minimize reproduction costs.",
+    `Under Wis. Stat. § 19.35(4)(a), please respond as soon as practicable and without delay (typically within ${opts.template.response_business_days} business days).`,
     opts.template.fee_waiver_clause,
-    "",
-    `Under Wis. Stat. § 19.35(4)(a), please respond as soon as practicable and without delay (typically within ${opts.template.response_business_days} business days). If any portion of this request is denied, please cite the specific statutory exemption in writing.`,
-    "",
+    "If any portion is withheld, please identify the specific statutory basis for withholding and release all reasonably segregable non-exempt portions. If records can be produced on a rolling basis, please do so.",
     "Thank you for your assistance.",
-  ].join("\n");
-  return { subject, body };
+  ];
+  return { subject, body: parts.join("\n\n") };
 }
 
 export function addBusinessDaysIso(from: Date, businessDays: number): string {

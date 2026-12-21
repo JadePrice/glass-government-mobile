@@ -17,6 +17,8 @@ import {
   createFoiaRequest,
   FALLBACK_FOIA_TEMPLATES,
   fetchFoiaTemplates,
+  FOIA_SCENARIO_TEMPLATES,
+  WI_OPEN_RECORDS_BEST_PRACTICE,
   type FoiaAgencyTemplate,
 } from "../../src/data/foiaRequests";
 import { openRoute } from "../../src/reader/nav";
@@ -183,8 +185,63 @@ export default function NewFoiaRequestScreen() {
         Draft Open Records Request
       </Text>
       <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
-        Zero-account, local-first builder. Sends through your own email app or share sheet; nothing is stored on any server.
+        Zero-account, local-first FOIA Friend builder. Sends through your own email app or share sheet; nothing is stored on any server.
       </Text>
+
+      <Text style={[styles.label, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+        Quick Templates (FOIA Friend)
+      </Text>
+      <View style={styles.chips}>
+        {FOIA_SCENARIO_TEMPLATES.map((tpl) => {
+          const active = topic === tpl.topic;
+          return (
+            <Pressable
+              key={tpl.id}
+              accessibilityRole="button"
+              accessibilityLabel={`Use ${tpl.label} template`}
+              onPress={() => {
+                setTopic(tpl.topic);
+                setSelectedTypes(tpl.recordTypes);
+                setEditedManually(false);
+              }}
+              style={[
+                styles.chip,
+                minTouchTargetStyle,
+                active ? activeButtonStyle.container : { backgroundColor: colors.surface, borderColor: colors.rule },
+                { borderRadius: radii.radiusPill },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  active ? activeButtonStyle.text : { color: colors.ink },
+                  { fontFamily: fontFamilies.display },
+                ]}
+              >
+                {tpl.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      <View
+        style={{
+          backgroundColor: colors.surface,
+          borderColor: colors.rule,
+          borderWidth: 1,
+          borderRadius: radii.radius,
+          padding: 12,
+          marginTop: 10,
+        }}
+      >
+        <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 13, fontWeight: "700" }}>
+          Wisconsin Best Practice (not sent to agency)
+        </Text>
+        <Text style={{ color: colors["ink-soft"], fontFamily: fontFamilies.body, fontSize: 13, marginTop: 4 }}>
+          {WI_OPEN_RECORDS_BEST_PRACTICE}
+        </Text>
+      </View>
 
       <Text style={[styles.label, { color: colors.ink, fontFamily: fontFamilies.display }]}>
         Agency / Records Custodian

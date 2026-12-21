@@ -7,6 +7,7 @@ import {
   createFoiaRequest,
   deleteFoiaRequest,
   FALLBACK_FOIA_TEMPLATES,
+  FOIA_SCENARIO_TEMPLATES,
   listFoiaRequests,
   markFoiaRequestSent,
 } from "../../src/data/foiaRequests";
@@ -19,12 +20,15 @@ describe("foiaRequests", () => {
       topic: "Flock ALPR contract",
       dateFrom: "2026-01-01",
       dateTo: "2026-12-01",
-      recordTypes: ["Contracts & invoices"],
+      recordTypes: ["Contracts & invoices", "ALPR / BWC logs"],
     });
     expect(draft.subject).toContain("Wis. Stat.");
     expect(draft.subject).toContain("Flock ALPR contract");
     expect(draft.body).toContain("Contracts & invoices");
     expect(draft.body).toContain("2026-01-01 through 2026-12-01");
+    expect(draft.body).toContain("Please preserve any responsive audio, video, or electronic log data");
+    expect(draft.body).toContain("reasonably segregable non-exempt portions");
+    expect(FOIA_SCENARIO_TEMPLATES.length).toBeGreaterThanOrEqual(4);
 
     const mailto = buildMailtoUrl("clerk@cityofmadison.com", draft.subject, draft.body);
     expect(mailto.startsWith("mailto:clerk%40cityofmadison.com?subject=")).toBe(true);
