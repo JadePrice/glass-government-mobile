@@ -183,6 +183,7 @@ export default function RecordDetailScreen() {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pdfPageCount, setPdfPageCount] = useState<number>(0);
   const [pdfLoadError, setPdfLoadError] = useState<boolean>(false);
+  const [previewBannerDismissed, setPreviewBannerDismissed] = useState<boolean>(false);
 
   const [textFontSize, setTextFontSize] = useState<number>(16);
   const [pickParagraph, setPickParagraph] = useState(false);
@@ -1119,16 +1120,26 @@ export default function RecordDetailScreen() {
 
                 {viewerSource.kind === "pdf" && PdfComponent && !pdfLoadError ? (
                   <>
-                    {viewerSource.isPreview ? (
-                      <Text
-                        accessibilityLiveRegion="polite"
-                        style={[
-                          styles.feedback,
-                          { color: status["ok-ink"], fontFamily: fontFamilies.display },
-                        ]}
-                      >
-                        Temporary preview: matches published SHA-256. Save Offline to keep it on this device.
-                      </Text>
+                    {viewerSource.isPreview && !previewBannerDismissed ? (
+                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+                        <Text
+                          accessibilityLiveRegion="polite"
+                          style={[
+                            styles.feedback,
+                            { color: status["ok-ink"], fontFamily: fontFamilies.display, flex: 1 },
+                          ]}
+                        >
+                          Temporary preview: matches published SHA-256. Save Offline to keep it on this device.
+                        </Text>
+                        <Pressable
+                          accessibilityRole="button"
+                          accessibilityLabel="Hide temporary preview notice"
+                          onPress={() => setPreviewBannerDismissed(true)}
+                          style={[minTouchTargetStyle, { alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }]}
+                        >
+                          <Text style={{ color: status["ok-ink"], fontSize: 16, fontWeight: "700" }}>✕</Text>
+                        </Pressable>
+                      </View>
                     ) : null}
                     <View
                       style={[

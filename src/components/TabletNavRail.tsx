@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { BrandMark } from "./BrandMark";
 import { NowReadingControls } from "./NowReadingControls";
@@ -113,6 +113,9 @@ export function TabletNavRail({
   const { colors, radii, fontFamilies, activeButtonStyle } = useTheme();
   const insets = readSafeInsets();
   const isWide = tier === "wide";
+  const [collapsed, setCollapsed] = useState(false);
+  const showLabels = isWide && !collapsed;
+  const effectiveWidth = showLabels ? railWidth : Math.min(railWidth, 88);
 
   return (
     <View
@@ -122,7 +125,7 @@ export function TabletNavRail({
       style={[
         styles.rail,
         {
-          width: railWidth,
+          width: effectiveWidth,
           backgroundColor: colors.surface,
           borderRightColor: colors.rule,
           paddingTop: Math.max(14, insets.top + 8),
@@ -131,8 +134,27 @@ export function TabletNavRail({
         },
       ]}
     >
-      <View style={[styles.brandWrap, !isWide && styles.brandWrapCentered]}>
-        <BrandMark variant={isWide ? "horizontal" : "mark"} height={isWide ? 28 : 30} />
+      <View style={[styles.brandWrap, !showLabels && styles.brandWrapCentered]}>
+        <BrandMark variant={showLabels ? "horizontal" : "mark"} height={showLabels ? 28 : 30} />
+        {isWide ? (
+          <Pressable
+            focusable
+            accessibilityRole="button"
+            accessibilityLabel={collapsed ? "Expand sidebar" : "Collapse sidebar"}
+            onPress={() => setCollapsed((c) => !c)}
+            style={[
+              styles.collapseBtn,
+              minTouchTargetStyle,
+              { borderRadius: radii.radius, borderColor: colors.rule },
+            ]}
+          >
+            {renderNavIcon(
+              collapsed ? "chevron-forward-outline" : "chevron-back-outline",
+              colors["ink-soft"],
+              18,
+            )}
+          </Pressable>
+        ) : null}
       </View>
 
       <View style={styles.tabGroup}>
@@ -154,7 +176,7 @@ export function TabletNavRail({
                 };
                 return [
                   styles.tabBtn,
-                  isWide ? styles.tabBtnWide : styles.tabBtnMedium,
+                  showLabels ? styles.tabBtnWide : styles.tabBtnMedium,
                   minTouchTargetStyle,
                   {
                     borderRadius: radii.radius,
@@ -178,7 +200,7 @@ export function TabletNavRail({
               <Text
                 numberOfLines={1}
                 style={[
-                  isWide ? styles.tabLabelWide : styles.tabLabelMedium,
+                  showLabels ? styles.tabLabelWide : styles.tabLabelMedium,
                   {
                     color: selected ? activeButtonStyle.text.color : colors.ink,
                     fontFamily: fontFamilies.display,
@@ -243,12 +265,23 @@ const baseStyles = StyleSheet.create({
     gap: 12,
   },
   brandWrap: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 6,
     paddingHorizontal: 6,
     paddingBottom: 8,
   },
   brandWrapCentered: {
+    flexDirection: "column",
     alignItems: "center",
     paddingHorizontal: 0,
+  },
+  collapseBtn: {
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
   },
   tabGroup: {
     flex: 1,

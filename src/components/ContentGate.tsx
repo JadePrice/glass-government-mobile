@@ -14,6 +14,7 @@ export function ContentGate({ gate, notice, children, onUnlock }: ContentGatePro
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
   const [unlocked, setUnlocked] = useState(false);
+  const [noticeDismissed, setNoticeDismissed] = useState(false);
 
   const isBlocked = Boolean(gate) && Boolean(notice) && !unlocked;
 
@@ -110,7 +111,7 @@ export function ContentGate({ gate, notice, children, onUnlock }: ContentGatePro
 
   return (
     <View style={styles.unlockedWrap}>
-      {notice ? (
+      {notice && !noticeDismissed ? (
         <View
           style={[
             styles.inlineNotice,
@@ -121,14 +122,24 @@ export function ContentGate({ gate, notice, children, onUnlock }: ContentGatePro
             },
           ]}
         >
-          <Text
-            style={[
-              styles.inlineHeading,
-              { color: status["warn-ink"], fontFamily: fontFamilies.display },
-            ]}
-          >
-            {notice.heading}
-          </Text>
+          <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }}>
+            <Text
+              style={[
+                styles.inlineHeading,
+                { color: status["warn-ink"], fontFamily: fontFamilies.display, flex: 1 },
+              ]}
+            >
+              {notice.heading}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={`Hide ${notice.heading} notice`}
+              onPress={() => setNoticeDismissed(true)}
+              style={[minTouchTargetStyle, { alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }]}
+            >
+              <Text style={{ color: status["warn-ink"], fontSize: 16, fontWeight: "700" }}>✕</Text>
+            </Pressable>
+          </View>
           <Text
             style={[
               styles.inlineBody,
