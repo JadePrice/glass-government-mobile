@@ -20,11 +20,15 @@ import { getRecord, getRecordPages, setLastReadPage } from "../../src/data/roomS
 import { CitePanel } from "../../src/reader/CitePanel";
 import { citePage, type PageCite } from "../../src/reader/contracts/cite";
 import { Fallback, type FallbackAction } from "../../src/reader/Fallback";
+import { pagesStartingAt } from "../../src/audio/listenFrom";
+import { readAloudController } from "../../src/audio/readAloudController";
+import { ReadAloudBar, type ReadAloudVoiceOption } from "../../src/components/ReadAloudBar";
 import { SearchPanel } from "../../src/reader/SearchPanel";
 import { goBack, recordPath, useRouteParams } from "../../src/reader/nav";
 import { parsePageTarget } from "../../src/reader/pageNav";
 import { FileHandoff, formatBytes } from "../../src/reader/FileHandoff";
 import { ImageReader } from "../../src/reader/ImageReader";
+import { MediaReader } from "../../src/reader/MediaReader";
 import { PdfReader } from "../../src/reader/PdfReader";
 import { TableReader } from "../../src/reader/TableReader";
 import { TextReader } from "../../src/reader/TextReader";
@@ -127,6 +131,12 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const [pdfTotalPages, setPdfTotalPages] = useState<number | null>(null);
   const [currentPage, setCurrentPage] = useState<number>(startPage ?? 1);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [listenOpen, setListenOpen] = useState(false);
+  const [fullScreen, setFullScreen] = useState(false);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [ttsRate, setTtsRate] = useState(1.0);
+  const [ttsVoices, setTtsVoices] = useState<ReadAloudVoiceOption[]>([]);
+  const [ttsVoiceName, setTtsVoiceName] = useState<string | null>(null);
   const [highlight, setHighlight] = useState<string | null>(null);
   const [jumpTo, setJumpTo] = useState<{ page: number; seq: number } | null>(null);
   const [cite, setCite] = useState<PageCite | null>(null);
@@ -142,6 +152,8 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     setPdfTotalPages(null);
     setCurrentPage(startPage ?? 1);
     setSearchOpen(false);
+    setListenOpen(false);
+    setFullScreen(false);
     setHighlight(null);
     setJumpTo(null);
     setCite(null);
@@ -232,6 +244,39 @@ export default function ReaderScreen(props: ReaderScreenProps) {
 
   const pageEntry = useCallback((n: number) => pages.find((p) => p.n === n), [pages]);
 
+  useEffect(() => {
+    return readAloudController.subscribe((snap) => {
+      setIsPlaying(snap.status === "playing");
+      setTtsRate(snap.rate);
+      setTtsVoiceName(snap.voiceId);
+    });
+  }, []);
+
+  useEffect(() => {
+    void readAloudController
+      .getVoices()
+      .then((list) =>
+        setTtsVoices(list.map((v) => ({ identifier: v.id, name: v.name }))),
+      )
+      .catch(() => {});
+  }, []);
+
+  const handleTogglePlay = useCallback(async () => {
+    if (!record || pages.length === 0) return;
+    if (isPlaying) {
+      await readAloudController.stop();
+      return;
+    }
+    const queue = pagesStartingAt(pages, currentPage, 1);
+    readAloudController.loadDocument({
+      slug: record.slug,
+      title: record.title,
+      pages: queue,
+      startPage: currentPage,
+    });
+    await readAloudController.play(currentPage);
+  }, [record, pages, isPlaying, currentPage]);
+
   // Non-intrusive hardware keyboard shortcuts (iPadOS / macOS / Chromebook).
   // Every action still has a visible >= 44dp button equivalent.
   const knownTotalPages = pages.length > 0 ? pages.length : pdfTotalPages;
@@ -245,12 +290,25 @@ export default function ReaderScreen(props: ReaderScreenProps) {
         : null;
     if (!win || typeof win.addEventListener !== "function") return;
     const onKeyDown = (raw: unknown) => {
-      const event = raw as { key?: string; target?: { tagName?: string } } | null;
+      const event = raw as {
+        key?: string;
+        metaKey?: boolean;
+        ctrlKey?: boolean;
+        preventDefault?: () => void;
+        target?: { tagName?: string };
+      } | null;
+      if ((event?.metaKey || event?.ctrlKey) && event?.key?.toLowerCase() === "f") {
+        event.preventDefault?.();
+        setSearchOpen(true);
+        return;
+      }
       const tag = (event?.target?.tagName ?? "").toUpperCase();
       if (tag === "INPUT" || tag === "TEXTAREA") return;
       if (event?.key === "Escape") {
         if (cite) setCite(null);
         else if (searchOpen) setSearchOpen(false);
+        else if (listenOpen) setListenOpen(false);
+        else if (fullScreen) setFullScreen(false);
         else goBack();
       } else if (event?.key === "ArrowLeft" && currentPage > 1) {
         setJumpTo((j) => ({ page: currentPage - 1, seq: (j?.seq ?? 0) + 1 }));
@@ -331,7 +389,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
 
   const needsSave = (k: RendererKind | null) => {
     actions.unshift({ key: "save", label: "Back to the record to save it", onPress: goBack });
-    return k === "pdf" || k === "image" || k === "text" || k === "table"
+    return k === "pdf" || k === "image" || k === "audio" || k === "video" || k === "text" || k === "table"
       ? "Save this record on the record screen to read it here. The reader opens only saved, checked files."
       : null;
   };
@@ -360,6 +418,22 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   } else if (kind === "image") {
     if (local.kind === "local") {
       body = <ImageReader uri={local.uri} title={record.title} page={pages.find((p) => p.n === 1) ?? null} highlight={highlight} />;
+    } else {
+      reason = needsSave(kind);
+    }
+  } else if (kind === "audio" || kind === "video") {
+    if (local.kind === "local") {
+      body = (
+        <MediaReader
+          uri={local.uri}
+          title={record.title}
+          kind={kind}
+          ext={record.file?.ext ?? ""}
+          mime={record.file?.mime ?? ""}
+          bytes={record.file?.bytes ?? 0}
+          pages={pages}
+        />
+      );
     } else {
       reason = needsSave(kind);
     }
@@ -435,10 +509,14 @@ export default function ReaderScreen(props: ReaderScreenProps) {
       {toolButton("search", "Search", () => setSearchOpen((v) => !v), { accessibilityState: { expanded: searchOpen } })}
       {toolButton("cite", "Cite this page", () => setCite(citePage(currentPage, pageEntry(currentPage), false, record, totalPages)))}
       {pages.length > 0
-        ? toolButton("listen", "Listen from this page", () => openRecordScreen(slug, currentPage, "listen"), {
-            accessibilityHint: "Opens Listen on the record screen at this page. Playback starts only when you press Play.",
+        ? toolButton("listen", listenOpen ? "Hide Read aloud" : "Read aloud", () => setListenOpen((v) => !v), {
+            accessibilityState: { expanded: listenOpen },
+            accessibilityHint: "Shows or hides the Read Aloud player inside the reader.",
           })
         : null}
+      {toolButton("fullscreen", fullScreen ? "Exit full screen" : "Full screen", () => setFullScreen((v) => !v), {
+        accessibilityState: { expanded: fullScreen },
+      })}
     </View>
   ) : null;
 
@@ -459,8 +537,34 @@ export default function ReaderScreen(props: ReaderScreenProps) {
 
   return (
     <View testID="reader-screen" style={[styles.screen, { backgroundColor: colors["page-bg"], paddingBottom: insets.bottom }]}>
-      {header}
-      {tools}
+      {!fullScreen ? header : null}
+      {!fullScreen ? tools : (
+        <View style={[styles.tools, { borderColor: colors.rule, justifyContent: "flex-end", paddingTop: Math.max(8, insets.top) }]}>
+          {toolButton("exit-fullscreen", "Show controls", () => setFullScreen(false))}
+        </View>
+      )}
+      {!fullScreen && listenOpen && pages.length > 0 ? (
+        <ReadAloudBar
+          isPlaying={isPlaying}
+          currentPage={currentPage}
+          totalPages={pages.length}
+          rate={ttsRate}
+          voiceName={ttsVoiceName}
+          voices={ttsVoices}
+          disabled={pages.length === 0}
+          onTogglePlay={() => void handleTogglePlay()}
+          onPrevPage={() => setJumpTo((j) => ({ page: Math.max(1, currentPage - 1), seq: (j?.seq ?? 0) + 1 }))}
+          onNextPage={() => setJumpTo((j) => ({ page: Math.min(pages.length, currentPage + 1), seq: (j?.seq ?? 0) + 1 }))}
+          onSelectRate={(r) => {
+            setTtsRate(r);
+            void readAloudController.setRate(r);
+          }}
+          onSelectVoice={(identifier) => {
+            setTtsVoiceName(identifier);
+            void readAloudController.setVoice(identifier);
+          }}
+        />
+      ) : null}
       {layout.allowSplit && hasDrawerPanels ? (
         <View style={styles.wideBody}>
           <View style={styles.wideViewer}>{body}</View>

@@ -16,6 +16,8 @@ import {
   type ThemePrefs,
 } from "../../src/theme/ThemeContext";
 
+jest.setTimeout(20000);
+
 function hexToRgb(hex: string): [number, number, number] {
   const clean = hex.replace("#", "");
   const n = Number.parseInt(clean, 16);

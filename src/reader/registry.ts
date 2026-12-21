@@ -5,7 +5,7 @@
  * SNAPSHOT_KINDS). The first renderer that accepts the file wins; a file no
  * renderer accepts gets the fallback (status line plus working actions).
  */
-export type RendererKind = "pdf" | "image" | "text" | "table" | "archive" | "download-only";
+export type RendererKind = "pdf" | "image" | "audio" | "video" | "text" | "table" | "archive" | "download-only";
 
 export interface FileLike {
   ext?: string | null;
@@ -21,6 +21,8 @@ interface RendererSpec {
 
 export const PDF_EXTS = new Set(["pdf"]);
 export const IMAGE_EXTS = new Set(["jpg", "jpeg", "png", "gif", "webp"]);
+export const AUDIO_EXTS = new Set(["mp3", "wav", "m4a", "aac", "ogg", "flac"]);
+export const VIDEO_EXTS = new Set(["mp4", "mov", "m4v", "webm"]);
 export const TABLE_EXTS = new Set(["csv", "tsv"]);
 export const TEXT_EXTS = new Set(["txt", "md", "json", "xml", "html"]);
 export const DOWNLOAD_ONLY_EXTS = new Set(["zip", "xlsx", "xls", "docx", "doc", "pptx", "tiff", "tif"]);
@@ -45,6 +47,14 @@ const RENDERERS: RendererSpec[] = [
   {
     kind: "image",
     accepts: (ext, mime) => IMAGE_EXTS.has(ext) || (mime.startsWith("image/") && !mime.includes("tiff") && !mime.includes("svg")),
+  },
+  {
+    kind: "audio",
+    accepts: (ext, mime) => AUDIO_EXTS.has(ext) || mime.startsWith("audio/"),
+  },
+  {
+    kind: "video",
+    accepts: (ext, mime) => VIDEO_EXTS.has(ext) || mime.startsWith("video/"),
   },
   { kind: "table", accepts: (ext, mime) => TABLE_EXTS.has(ext) || mime === "text/csv" || mime === "text/tab-separated-values" },
   { kind: "text", accepts: (ext, mime) => TEXT_EXTS.has(ext) || mime === "text/plain" },

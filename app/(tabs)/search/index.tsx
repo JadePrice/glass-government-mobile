@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -19,6 +19,7 @@ import {
 } from "../../../src/data/librarySearch";
 import { agencyParts } from "../../../src/data/libraryView";
 import { listRecords } from "../../../src/data/roomSync";
+import { useKeyboardShortcut } from "../../../src/hooks/useKeyboardShortcut";
 import { useFocusEffectSafe } from "../../../src/reader/nav";
 import { expandCivicQuery, searchAll } from "../../../src/search/fts";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
@@ -238,12 +239,23 @@ export default function SearchScreen() {
     () => orderedHits.findIndex((hit) => Boolean(hit.loose)),
     [orderedHits],
   );
+  const searchInputRef = useRef<{ focus?: () => void } | null>(null);
+  useKeyboardShortcut({
+    onFind: useCallback(() => {
+      searchInputRef.current?.focus?.();
+    }, []),
+    onEscape: useCallback(() => {
+      setQuery("");
+      setSelectedFilterPill("ALL");
+    }, []),
+  });
 
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
       <View style={[styles.searchHeader, { borderBottomColor: colors.rule }]}>
         <View style={styles.inputRow}>
           <TextInput
+            ref={searchInputRef as never}
             value={query}
             onChangeText={(text) => {
               setQuery(text);

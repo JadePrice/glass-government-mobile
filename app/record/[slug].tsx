@@ -1126,7 +1126,16 @@ export default function RecordDetailScreen() {
                         Temporary preview: matches published SHA-256. Save Offline to keep it on this device.
                       </Text>
                     ) : null}
-                    <View style={[styles.pdfFrame, { height: Math.max(360, Math.round(windowHeight * 0.62)) }]}>
+                    <View
+                      style={[
+                        styles.pdfFrame,
+                        {
+                          height: layout.allowSplit
+                            ? Math.max(460, Math.round(windowHeight * 0.8))
+                            : Math.max(420, Math.round(windowHeight * 0.72)),
+                        },
+                      ]}
+                    >
                       <RecordPdfPreview
                         key={viewerSource.uri}
                         Pdf={PdfComponent}
@@ -1505,12 +1514,13 @@ export default function RecordDetailScreen() {
           >
             {metaColumn}
           </ScrollView>
-          <ScrollView style={styles.splitRight} contentContainerStyle={styles.content}>
+          <ScrollView nestedScrollEnabled style={styles.splitRight} contentContainerStyle={styles.content}>
             {viewerColumn}
           </ScrollView>
         </View>
       ) : (
         <ScrollView
+          nestedScrollEnabled
           contentContainerStyle={[
             styles.content,
             {
@@ -1520,8 +1530,8 @@ export default function RecordDetailScreen() {
             },
           ]}
         >
-          {metaColumn}
           {viewerColumn}
+          {metaColumn}
         </ScrollView>
       )}
 
