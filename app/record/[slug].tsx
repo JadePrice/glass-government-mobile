@@ -1219,11 +1219,34 @@ export default function RecordDetailScreen() {
                     reason={`This record is a ${viewerSource.ext.toUpperCase()} file, which the app can't show yet. Open the official source link above to view it.`}
                   />
                 ) : pdfLoadError ? (
-                  <GapBanner
-                    kind="unavailable"
-                    subject="Document"
-                    reason="This PDF could not be opened on this device. Try Text mode, or open the official source link above."
-                  />
+                  <View style={{ gap: 10 }}>
+                    <GapBanner
+                      kind="unavailable"
+                      subject="Document"
+                      reason={
+                        hasOcrText
+                          ? "This PDF could not be opened right now (device may be offline). Cached OCR text is available."
+                          : "This PDF could not be opened on this device. Try Text mode, or open the official source link above."
+                      }
+                    />
+                    {hasOcrText ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel="Read cached OCR text"
+                        onPress={() => setMode("text")}
+                        style={[
+                          styles.actionBtn,
+                          minTouchTargetStyle,
+                          activeButtonStyle.container,
+                          { borderRadius: radii.radius },
+                        ]}
+                      >
+                        <Text style={[styles.actionBtnText, activeButtonStyle.text, { fontFamily: fontFamilies.display }]}>
+                          Read cached OCR text
+                        </Text>
+                      </Pressable>
+                    ) : null}
+                  </View>
                 ) : (
                   <GapBanner
                     kind="unavailable"

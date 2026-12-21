@@ -523,7 +523,10 @@ export async function fetchLiveWithCache<T>(
         } catch {
           // Ignore non-JSON or empty error bodies
         }
-        lastError = parsedMsg || `Upstream returned HTTP ${res.status}`;
+        lastError =
+          res.status === 530 || res.status === 502 || res.status === 504
+            ? "Server temporarily offline; showing cached schedule if available."
+            : parsedMsg || `Upstream returned HTTP ${res.status}`;
         break;
       }
 

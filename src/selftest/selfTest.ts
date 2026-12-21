@@ -122,10 +122,14 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
 
   // 1-2. Records feed and its catalog.
   let manifest: Manifest | null = null;
+  let serverOffline = false;
   let catalogDocs: CatalogDoc[] = [];
   await guard("manifest", "Records feed", async () => {
     const r = await getJson(deps, deps.manifestUrl);
     if (r.status !== 200) {
+      if (r.status === 530 || r.status === 502 || r.status === 504) {
+        serverOffline = true;
+      }
       return result(
         "manifest",
         "Records feed",
@@ -144,7 +148,14 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
 
   await guard("catalog", "Catalog checksum", async () => {
     const m = manifest as Manifest | null;
-    if (!m?.catalog_url) return result("catalog", "Catalog checksum", "fail", "Skipped: no records feed.");
+    if (!m?.catalog_url) {
+      return result(
+        "catalog",
+        "Catalog checksum",
+        serverOffline ? "info" : "fail",
+        serverOffline ? "Skipped: server is offline; cached records still work." : "Skipped: no records feed.",
+      );
+    }
     const r = await getJson(deps, m.catalog_url);
     if (r.status !== 200) return result("catalog", "Catalog checksum", "fail", describeUpstreamHttpStatus("The catalog", r.status));
     catalogDocs = ((r.body as { documents?: CatalogDoc[] })?.documents ?? []).filter(Boolean);
