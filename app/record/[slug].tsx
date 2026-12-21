@@ -1012,7 +1012,7 @@ export default function RecordDetailScreen() {
             {(
               [
                 { key: "document" as const, label: "Document" },
-                { key: "text" as const, label: "Text" },
+                ...(hasOcrText ? [{ key: "text" as const, label: "Text" }] : []),
                 { key: "listen" as const, label: "Listen" },
               ] as const
             ).map((tab) => {

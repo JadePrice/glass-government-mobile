@@ -20,7 +20,7 @@ const SAMPLE_ICS = [
   "BEGIN:VEVENT",
   "UID:gg-meet-madison-28492@legiskit",
   "DTSTAMP:20261206T182207Z",
-  "DTSTART;TZID=America/Chicago:20261208T183000",
+  "DTSTART;TZID=America/Chicago:20991208T183000",
   "SUMMARY:Madison: COMMON COUNCIL (ICS)",
   "DESCRIPTION:Agenda: Approved",
   "URL:https://madison.legistar.com/MeetingDetail.aspx?LEGID=28492",
@@ -28,7 +28,7 @@ const SAMPLE_ICS = [
   "BEGIN:VEVENT",
   "UID:gg-meet-dane-11643@legiskit",
   "DTSTAMP:20261206T182207Z",
-  "DTSTART;TZID=America/Chicago:20261207T173000",
+  "DTSTART;TZID=America/Chicago:20991207T173000",
   "SUMMARY:Dane County: Personnel & Finance Committee",
   "DESCRIPTION:Agenda: Final",
   "URL:https://dane.legistar.com/MeetingDetail.aspx?LEGID=11643",
@@ -99,11 +99,19 @@ describe("MeetingsScreen live & fallback loading", () => {
               {
                 id: 28492,
                 body_name: "COMMON COUNCIL",
-                date: "2026-12-08",
+                date: "2099-12-08",
                 time: "6:30 PM",
                 agenda_status: "Approved",
                 official_url: "https://madison.legistar.com/MeetingDetail.aspx?LEGID=28492",
                 registration: { state: "open" },
+              },
+              {
+                id: 99901,
+                body_name: "OLD ARCHIVED COMMITTEE",
+                date: "2020-01-01",
+                time: "9:00 AM",
+                agenda_status: "Final",
+                official_url: "https://madison.legistar.com/MeetingDetail.aspx?LEGID=99901",
               },
             ],
             source: { mode: "live", retrieved_at: "2026-12-07T16:00:00Z" },
@@ -118,7 +126,7 @@ describe("MeetingsScreen live & fallback loading", () => {
               {
                 id: 12460,
                 body_name: "County Board",
-                date: "2026-12-11",
+                date: "2099-12-11",
                 time: "8:30 AM",
                 agenda_status: "Final",
                 official_url: "https://dane.legistar.com/MeetingDetail.aspx?LEGID=12460",
@@ -140,10 +148,11 @@ describe("MeetingsScreen live & fallback loading", () => {
     );
 
     expect(await screen.findByText("COMMON COUNCIL")).toBeTruthy();
+    expect(screen.queryByText("OLD ARCHIVED COMMITTEE")).toBeNull();
     expect(screen.getByText("Registration open")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("tab", { name: "Calendar view" }));
-    expect(await screen.findByText("Meetings on 2026-12-08 (1)")).toBeTruthy();
+    expect(await screen.findByText("Meetings on 2099-12-08 (1)")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("tab", { name: "List view" }));
     await fireEvent.press(screen.getByRole("button", { name: "Dane County" }));

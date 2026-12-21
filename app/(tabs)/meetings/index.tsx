@@ -463,7 +463,13 @@ export default function MeetingsScreen() {
   };
 
   const filteredEvents = useMemo(() => {
+    const now = new Date();
+    const todayIso = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
     return events.filter((ev) => {
+      const evDate = (ev.date ?? "").slice(0, 10);
+      if (evDate && /^\d{4}-\d{2}-\d{2}$/.test(evDate) && evDate < todayIso) {
+        return false;
+      }
       if (filter === "starred") {
         return starredBodies.has(ev.body.trim().toLowerCase());
       }
