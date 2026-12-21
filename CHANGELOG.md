@@ -7,6 +7,14 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 ## [Unreleased]
 
 ### Added
+- Meetings: adaptive side-by-side Calendar view on iPad and wide screens, plus a Week / Month toggle.
+- Meetings: quiet freshness note when showing cached or ICS meetings while the upstream records service is temporarily held.
+- Meetings & Matters: local **Comment notes** scratchpad on meeting detail screens, and **"Draft records request"** / **"Request records on this matter"** actions.
+- Records Requests (`/request/new`): zero-account Wisconsin open records request builder (Wis. Stat. §§ 19.31–19.39) that hands off to your own email app (`mailto:`) or Share sheet, schedules a 10-business-day local follow-up reminder, and lets you attach a response PDF under the Saved tab.
+- Saved / Search: **Watch** toggle for search queries with `"N new"` badges after catalog or meeting syncs, plus **Export Brief (.md)** for dossiers.
+- Reader: viewer-first layout, dual-page spread (`Two-page`) on wide screens, touch-scrollable PDF pages, keyboard zoom (`+` / `-` / `Cmd+0`), inline **Read Aloud** bar, **Full screen** toggle, and audio/video `MediaReader`.
+- Settings & Accessibility: clickable gold star buttons (`#d49b00`) for favorites and starred bodies, Okabe-Ito **Colorblind** palette option, civic color tokens, MacBook/wide-screen `1.12x` text scaling, keyboard/mouse navigation (`Cmd/Ctrl+F`, `Escape`, arrow keys), and an in-app **Privacy & Data** (`/privacy`) screen.
+- Self-Test & Dev Bridge: expanded self-test checks (meetings ICS/live status, allowlist, App Store readiness, accessibility) and an opt-in, localhost-only Developer Bridge (`tools/dev-bridge.mjs`) for automated UI testing.
 - Library search works like the website's: results are ranked, with the matching words in bold and the page they were found on. It shows 20 results at a time with Show more and a line like "12 of 489 records match". When fewer than 5 records have every word, it falls back as the website does: without filler words like "the" or "how", then records with some of the words (most words first), then a spelling fix from the library's own words, offered as "Did you mean" and never applied on its own. A note says which.
 - Library search suggestions: while you type, the top matches plus agencies, collections and record types that match, with counts; tap one to filter by it. With nothing typed, your recent searches (with Clear) and the newest records.
 - Library: a record type filter (from the suggestions), shown as a chip you tap to clear.

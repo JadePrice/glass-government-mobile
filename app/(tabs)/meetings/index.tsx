@@ -42,6 +42,8 @@ import {
 } from "../../../src/data/prefs";
 import { getStoredJurisdictionsFeed } from "../../../src/data/zipResolver";
 import { useFocusEffectSafe } from "../../../src/reader/nav";
+import { searchAll } from "../../../src/search/fts";
+import { refreshSavedSearchCounts } from "../../../src/data/savedSearches";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
 import type {
@@ -261,7 +263,14 @@ export default function MeetingsScreen() {
         const db = await getAppDb();
 
         // Non-blocking background sync for optional bulk feed + live jurisdiction list
-        void syncStaticLegistar(db).catch(() => {});
+        void syncStaticLegistar(db)
+          .then(() =>
+            refreshSavedSearchCounts(
+              db,
+              async (q, sc) => (await searchAll(db, { query: q, scope: sc, limit: 200 })).length,
+            ),
+          )
+          .catch(() => {});
         void fetchLiveJurisdictions(db)
           .then((jRes) => {
             if (seq === reqSeqRef.current && jRes.data?.jurisdictions?.length) {

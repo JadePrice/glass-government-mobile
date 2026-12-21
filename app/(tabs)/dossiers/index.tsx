@@ -36,6 +36,12 @@ import {
   markFoiaRequestSent,
   type FoiaRequestRow,
 } from "../../../src/data/foiaRequests";
+import {
+  clearSavedSearchBadge,
+  listSavedSearches,
+  toggleSavedSearch,
+  type SavedSearch,
+} from "../../../src/data/savedSearches";
 import { openRoute, useFocusEffectSafe } from "../../../src/reader/nav";
 import {
   minTouchTargetStyle,
@@ -125,6 +131,7 @@ export default function DossiersScreen() {
   const [downloadedRecords, setDownloadedRecords] = useState<StoredRecord[]>([]);
   const [favoriteRecords, setFavoriteRecords] = useState<StoredRecord[]>([]);
   const [foiaRequests, setFoiaRequests] = useState<FoiaRequestRow[]>([]);
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const [storageBytes, setStorageBytes] = useState<number>(0);
 
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -133,15 +140,17 @@ export default function DossiersScreen() {
     setLoading(true);
     try {
       const db = await getAppDb();
-      const [dosList, starredRaw, summary, allRecords, favRows, foiaRows] = await Promise.all([
+      const [dosList, starredRaw, summary, allRecords, favRows, foiaRows, savedSearchRows] = await Promise.all([
         listDossiers(db),
         listStarredBodies(db),
         getStorageSummary(db),
         listRecords(db),
         listFavorites(db).catch(() => []),
         listFoiaRequests(db).catch(() => []),
+        listSavedSearches(db).catch(() => []),
       ]);
       setFoiaRequests(Array.isArray(foiaRows) ? foiaRows : []);
+      setSavedSearches(Array.isArray(savedSearchRows) ? savedSearchRows : []);
 
       const dList = Array.isArray(dosList) ? dosList : [];
       setDossiers(dList);
@@ -985,6 +994,77 @@ export default function DossiersScreen() {
                     </Text>
                   </Pressable>
                 </View>
+              </View>
+            ))
+          )}
+        </View>
+
+        {/* Watched Searches */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.rule,
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <Text
+            accessibilityRole="header"
+            style={[styles.sectionHeading, { color: colors.ink, fontFamily: fontFamilies.display }]}
+          >
+            Watched Searches
+          </Text>
+          {savedSearches.length === 0 ? (
+            <GapBanner
+              kind="none_listed"
+              subject="Watched searches"
+              reason="No watched searches yet. Tap Watch next to any query on the Search tab."
+            />
+          ) : (
+            savedSearches.map((ws) => (
+              <View key={ws.query} style={[styles.starredRow, { borderBottomColor: colors.rule }]}>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open watched search ${ws.query}${ws.new_count > 0 ? `, ${ws.new_count} new` : ""}`}
+                  onPress={() => {
+                    void (async () => {
+                      const db = await getAppDb();
+                      await clearSavedSearchBadge(db, ws.query);
+                      openRoute(`/(tabs)/search?q=${encodeURIComponent(ws.query)}`);
+                    })();
+                  }}
+                  style={[styles.starredInfo, minTouchTargetStyle, { justifyContent: "center" }]}
+                >
+                  <Text style={[styles.starredName, { color: colors.ink, fontFamily: fontFamilies.body }]}>
+                    {ws.query}
+                    {ws.new_count > 0 ? ` · ${ws.new_count} new` : ""}
+                  </Text>
+                  <Text style={[styles.starredJur, { color: colors["ink-soft"], fontFamily: fontFamilies.display }]}>
+                    {`${ws.scope.toUpperCase()} · ${ws.last_count} matches`}
+                  </Text>
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Stop watching ${ws.query}`}
+                  onPress={() => {
+                    void (async () => {
+                      const db = await getAppDb();
+                      await toggleSavedSearch(db, ws.query, ws.scope);
+                      await loadAll();
+                    })();
+                  }}
+                  style={[
+                    styles.smallBtn,
+                    minTouchTargetStyle,
+                    { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius },
+                  ]}
+                >
+                  <Text style={[styles.smallBtnText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                    Unwatch
+                  </Text>
+                </Pressable>
               </View>
             ))
           )}

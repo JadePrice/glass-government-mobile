@@ -26,7 +26,7 @@ import {
   type SavedSearch,
 } from "../../../src/data/savedSearches";
 import { useKeyboardShortcut } from "../../../src/hooks/useKeyboardShortcut";
-import { useFocusEffectSafe } from "../../../src/reader/nav";
+import { useFocusEffectSafe, useRouteParams } from "../../../src/reader/nav";
 import { expandCivicQuery, searchAll } from "../../../src/search/fts";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
@@ -87,6 +87,7 @@ export default function SearchScreen() {
   const styles = useScaledStyles(baseStyles);
   const { colors, radii, fontFamilies, activeButtonStyle } = useTheme();
   const layout = useLayout();
+  const params = useRouteParams();
   const [query, setQuery] = useState("");
   const [scope, setScope] = useState<SearchScope>("all");
   const [selectedFilterPill, setSelectedFilterPill] = useState<string>("ALL");
@@ -117,6 +118,13 @@ export default function SearchScreen() {
       // Non-fatal in isolated tests without DB
     }
   }, []);
+
+  useEffect(() => {
+    const qParam = params.q?.trim();
+    if (qParam) {
+      setQuery(qParam);
+    }
+  }, [params.q]);
 
   useEffect(() => {
     void loadIdleSuggestions();
