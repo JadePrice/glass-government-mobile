@@ -2,7 +2,9 @@ import React, { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { ThemeProvider, useTheme, type ThemePrefs } from "../src/theme/ThemeContext";
 import { DevBridgeProvider } from "../src/dev/DevBridgeProvider";
+import { OnboardingModal } from "../src/components/OnboardingModal";
 import { getAppDb } from "../src/data/db";
+import { isOnboardingComplete } from "../src/data/onboarding";
 import { loadPrefs, savePrefs } from "../src/data/prefs";
 
 async function loadBundledFontsAsync(): Promise<boolean> {
@@ -138,12 +140,19 @@ export default function RootLayout() {
   }, []);
 
   const [prefs, setPrefs] = useState<ThemePrefs | null>(null);
+  const [showOnboarding, setShowOnboarding] = useState(false);
   useEffect(() => {
     let active = true;
     void getAppDb()
-      .then((db) => loadPrefs(db))
-      .then((p) => {
-        if (active) setPrefs(p);
+      .then(async (db) => {
+        const [p, done] = await Promise.all([
+          loadPrefs(db),
+          isOnboardingComplete(db).catch(() => true),
+        ]);
+        if (active) {
+          setPrefs(p);
+          if (!done) setShowOnboarding(true);
+        }
       })
       .catch(() => {
         // No database (tests) or a read error: keep the defaults.
@@ -162,6 +171,7 @@ export default function RootLayout() {
     <ThemeProvider fontsLoaded={fontsLoaded} loadedPrefs={prefs} onPrefsChange={persistPrefs}>
       <DevBridgeProvider>
         <RootNavigator />
+        <OnboardingModal visible={showOnboarding} onClose={() => setShowOnboarding(false)} />
       </DevBridgeProvider>
     </ThemeProvider>
   );

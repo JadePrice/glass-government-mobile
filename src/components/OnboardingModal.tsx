@@ -1,0 +1,340 @@
+import React, { useState } from "react";
+import { Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { getAppDb } from "../data/db";
+import { agendasAtomUrl } from "../data/feeds";
+import {
+  completeOnboarding,
+  ONBOARDING_PLACE_OPTIONS,
+  ONBOARDING_TOPICS,
+  type UserScope,
+} from "../data/onboarding";
+import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
+import { useLayout } from "../theme/useLayout";
+
+export interface OnboardingModalProps {
+  visible: boolean;
+  onClose: () => void;
+}
+
+const ICS_FEED_URL = "https://glassgovernment.org/feeds/madison-dane-meetings.ics";
+const EMAIL_UPDATES_URL =
+  "mailto:info@glassgovernment.org?subject=Glass%20Government%20Updates";
+
+export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
+  const styles = useScaledStyles(baseStyles);
+  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const layout = useLayout();
+
+  const [scope, setScope] = useState<UserScope>("madison-dane");
+  const [selectedTopics, setSelectedTopics] = useState<string[]>(["alpr", "pfas"]);
+  const [notifyEnabled, setNotifyEnabled] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const toggleTopic = (id: string) => {
+    setSelectedTopics((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
+    );
+  };
+
+  const handleToggleNotifications = async () => {
+    if (notifyEnabled) {
+      setNotifyEnabled(false);
+      return;
+    }
+    try {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const Notifications = require("expo-notifications") as {
+        requestPermissionsAsync?: () => Promise<{ status: string }>;
+      };
+      if (typeof Notifications?.requestPermissionsAsync === "function") {
+        const res = await Notifications.requestPermissionsAsync();
+        if (res.status !== "granted") {
+          setNotice("Notification permission was not granted; you can enable it later in Settings.");
+          return;
+        }
+      }
+      setNotifyEnabled(true);
+      setNotice("On-device notifications enabled for watched topics and reminders.");
+    } catch {
+      setNotifyEnabled(true);
+    }
+  };
+
+  const handleShareFeed = async (label: string, url: string) => {
+    setNotice(null);
+    try {
+      await Share.share({ message: url, title: label });
+    } catch {
+      setNotice(`${label}: ${url}`);
+    }
+  };
+
+  const handleEmailUpdates = async () => {
+    setNotice(null);
+    try {
+      await Linking.openURL(EMAIL_UPDATES_URL);
+    } catch {
+      setNotice("Email info@glassgovernment.org to subscribe to updates.");
+    }
+  };
+
+  const handleFinish = async (skip = false) => {
+    setSaving(true);
+    try {
+      const db = await getAppDb();
+      await completeOnboarding(db, {
+        scope: skip ? "madison-dane" : scope,
+        topicIds: skip ? [] : selectedTopics,
+        notifyWatched: skip ? false : notifyEnabled,
+      });
+    } finally {
+      setSaving(false);
+      onClose();
+    }
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" onRequestClose={() => void handleFinish(true)}>
+      <View style={[styles.root, { backgroundColor: colors["page-bg"] }]}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            { maxWidth: layout.proseMaxWidth, width: "100%", alignSelf: "center" },
+          ]}
+        >
+          <Text
+            accessibilityRole="header"
+            style={[styles.title, { color: colors.ink, fontFamily: fontFamilies.display }]}
+          >
+            Welcome to Glass Government
+          </Text>
+          <Text style={[styles.subtitle, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+            National public records archive &amp; open-records builder, with live local meeting tracking starting in Madison &amp; Dane County, WI. Zero accounts, zero tracking.
+          </Text>
+
+          <Text style={[styles.sectionHeading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+            1. Where are you watching?
+          </Text>
+          <View style={styles.list}>
+            {ONBOARDING_PLACE_OPTIONS.map((opt) => {
+              const active = scope === opt.id;
+              return (
+                <Pressable
+                  key={opt.id}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: active, checked: active }}
+                  onPress={() => setScope(opt.id)}
+                  style={[
+                    styles.optionCard,
+                    minTouchTargetStyle,
+                    active
+                      ? activeButtonStyle.container
+                      : { backgroundColor: colors.surface, borderColor: colors.rule },
+                    { borderRadius: radii.radius },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.optionTitle,
+                      active ? activeButtonStyle.text : { color: colors.ink },
+                      { fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {opt.label}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.optionDetail,
+                      active ? activeButtonStyle.text : { color: colors["ink-soft"] },
+                      { fontFamily: fontFamilies.body },
+                    ]}
+                  >
+                    {opt.detail}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.sectionHeading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+            2. What are you interested in?
+          </Text>
+          <Text style={[styles.helper, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+            Selected topics become local Watched Searches so new records and agendas stand out.
+          </Text>
+          <View style={styles.chips}>
+            {ONBOARDING_TOPICS.map((topic) => {
+              const active = selectedTopics.includes(topic.id);
+              return (
+                <Pressable
+                  key={topic.id}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: active }}
+                  onPress={() => toggleTopic(topic.id)}
+                  style={[
+                    styles.chip,
+                    minTouchTargetStyle,
+                    active
+                      ? activeButtonStyle.container
+                      : { backgroundColor: colors.surface, borderColor: colors.rule },
+                    { borderRadius: radii.radiusPill },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.chipText,
+                      active ? activeButtonStyle.text : { color: colors.ink },
+                      { fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {topic.label}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <Text style={[styles.sectionHeading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+            3. Optional update channels
+          </Text>
+          <View style={styles.chips}>
+            <Pressable
+              accessibilityRole="switch"
+              accessibilityState={{ checked: notifyEnabled }}
+              onPress={() => void handleToggleNotifications()}
+              style={[
+                styles.chip,
+                minTouchTargetStyle,
+                notifyEnabled
+                  ? activeButtonStyle.container
+                  : { backgroundColor: colors.surface, borderColor: colors.rule },
+                { borderRadius: radii.radiusPill },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  notifyEnabled ? activeButtonStyle.text : { color: colors.ink },
+                  { fontFamily: fontFamilies.display },
+                ]}
+              >
+                Phone Notifications: {notifyEnabled ? "On" : "Off"}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void handleShareFeed("Meetings Calendar (.ics)", ICS_FEED_URL)}
+              style={[
+                styles.chip,
+                minTouchTargetStyle,
+                { backgroundColor: colors.surface, borderColor: colors.rule, borderRadius: radii.radiusPill },
+              ]}
+            >
+              <Text style={[styles.chipText, { color: colors.link, fontFamily: fontFamilies.display }]}>
+                Calendar (.ics)
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void handleShareFeed("RSS / Atom Feed", agendasAtomUrl("madison"))}
+              style={[
+                styles.chip,
+                minTouchTargetStyle,
+                { backgroundColor: colors.surface, borderColor: colors.rule, borderRadius: radii.radiusPill },
+              ]}
+            >
+              <Text style={[styles.chipText, { color: colors.link, fontFamily: fontFamilies.display }]}>
+                RSS / Atom
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              onPress={() => void handleEmailUpdates()}
+              style={[
+                styles.chip,
+                minTouchTargetStyle,
+                { backgroundColor: colors.surface, borderColor: colors.rule, borderRadius: radii.radiusPill },
+              ]}
+            >
+              <Text style={[styles.chipText, { color: colors.link, fontFamily: fontFamilies.display }]}>
+                Email Updates
+              </Text>
+            </Pressable>
+          </View>
+
+          {notice ? (
+            <View
+              style={[
+                styles.noticeBox,
+                {
+                  backgroundColor: status["ok-bg"],
+                  borderColor: status["ok-border"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text style={{ color: status["ok-ink"], fontFamily: fontFamilies.body, fontSize: 13 }}>
+                {notice}
+              </Text>
+            </View>
+          ) : null}
+
+          <View style={styles.footerRow}>
+            <Pressable
+              accessibilityRole="button"
+              disabled={saving}
+              onPress={() => void handleFinish(false)}
+              style={[
+                styles.primaryBtn,
+                minTouchTargetStyle,
+                activeButtonStyle.container,
+                { borderRadius: radii.radius },
+              ]}
+            >
+              <Text style={[styles.primaryBtnText, activeButtonStyle.text, { fontFamily: fontFamilies.display }]}>
+                {saving ? "Saving..." : "Start using app"}
+              </Text>
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
+              disabled={saving}
+              onPress={() => void handleFinish(true)}
+              style={[
+                styles.secondaryBtn,
+                minTouchTargetStyle,
+                { backgroundColor: colors.surface, borderColor: colors.rule, borderRadius: radii.radius },
+              ]}
+            >
+              <Text style={[styles.secondaryBtnText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                Skip for now
+              </Text>
+            </Pressable>
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+const baseStyles = StyleSheet.create({
+  root: { flex: 1 },
+  scrollContent: { padding: 20, paddingBottom: 40 },
+  title: { fontSize: 24, fontWeight: "700", marginBottom: 8 },
+  subtitle: { fontSize: 14, lineHeight: 20, marginBottom: 16 },
+  sectionHeading: { fontSize: 16, fontWeight: "700", marginTop: 14, marginBottom: 8 },
+  helper: { fontSize: 13, lineHeight: 18, marginBottom: 8 },
+  list: { gap: 8 },
+  optionCard: { borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12 },
+  optionTitle: { fontSize: 14, fontWeight: "700" },
+  optionDetail: { fontSize: 13, marginTop: 2 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  chip: { borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, justifyContent: "center" },
+  chipText: { fontSize: 13, fontWeight: "600" },
+  noticeBox: { borderWidth: 1, padding: 10, marginTop: 12 },
+  footerRow: { flexDirection: "row", gap: 10, marginTop: 22 },
+  primaryBtn: { flex: 1, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, paddingVertical: 12 },
+  primaryBtnText: { fontSize: 15, fontWeight: "700" },
+  secondaryBtn: { alignItems: "center", justifyContent: "center", borderWidth: 1, paddingHorizontal: 16, paddingVertical: 12 },
+  secondaryBtnText: { fontSize: 14, fontWeight: "600" },
+});

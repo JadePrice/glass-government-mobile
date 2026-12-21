@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { appVersionLabel } from "../src/appInfo";
 import { BrandMark } from "../src/components/BrandMark";
 import { FeedsAndExportsSheet } from "../src/components/FeedsAndExportsSheet";
+import { OnboardingModal } from "../src/components/OnboardingModal";
 import { WebsiteLink } from "../src/components/WebsiteLink";
 import { WipeLocalDataSection } from "../src/components/WipeLocalDataSection";
 import { useDevBridge } from "../src/dev/DevBridgeProvider";
@@ -80,6 +81,7 @@ export default function SettingsScreen() {
   const { enabled: bridgeEnabled, status: bridgeStatus, url: bridgeUrl, setEnabled: setBridgeEnabled } =
     useDevBridge();
   const [feedsOpen, setFeedsOpen] = useState(false);
+  const [showSetup, setShowSetup] = useState(false);
   const [storageSummary, setStorageSummary] = useState<{ count: number; bytes: number } | null>(null);
 
   useEffect(() => {
@@ -330,15 +332,29 @@ export default function SettingsScreen() {
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
         Check the app
       </Text>
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel="Run the self-test"
-        accessibilityHint="Checks the feeds, the catalog, storage and a sample download."
-        onPress={() => openRoute("/self-test")}
-        style={chip(false)}
-      >
-        <Text style={[styles.chipText, { color: colors.ink, fontFamily: fontFamilies.display }]}>Run the self-test</Text>
-      </Pressable>
+      <View style={styles.row}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Run the self-test"
+          accessibilityHint="Checks the feeds, the catalog, storage and a sample download."
+          onPress={() => openRoute("/self-test")}
+          style={chip(false)}
+        >
+          <Text style={[styles.chipText, { color: colors.ink, fontFamily: fontFamilies.display }]}>Run the self-test</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Setup and interests"
+          accessibilityHint="Choose your place, watched topics, and update channels."
+          onPress={() => setShowSetup(true)}
+          style={chip(false)}
+        >
+          <Text style={[styles.chipText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+            Setup & interests
+          </Text>
+        </Pressable>
+      </View>
+      <OnboardingModal visible={showSetup} onClose={() => setShowSetup(false)} />
 
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
         About Glass Government
