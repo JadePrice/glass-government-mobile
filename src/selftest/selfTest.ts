@@ -91,6 +91,13 @@ async function getJson(deps: SelfTestDeps, url: string): Promise<{ status: numbe
 const NETWORK_ERR_RE =
   /UnknownHostException|Unable to resolve host|Network request failed|Failed to fetch|fetch failed|ECONNREFUSED|ENOTFOUND|AbortError|timed out/i;
 
+export function describeUpstreamHttpStatus(subject: string, status: number): string {
+  if (status === 530 || status === 502 || status === 504) {
+    return `${subject} is temporarily offline (HTTP ${status} — origin server unreachable; cached offline data still works).`;
+  }
+  return `${subject} answered ${status}.`;
+}
+
 export function friendlySelfTestError(error: unknown): string {
   const msg = error instanceof Error ? error.message : String(error);
   if (NETWORK_ERR_RE.test(msg)) {
@@ -118,7 +125,16 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
   let catalogDocs: CatalogDoc[] = [];
   await guard("manifest", "Records feed", async () => {
     const r = await getJson(deps, deps.manifestUrl);
-    if (r.status !== 200) return result("manifest", "Records feed", "fail", `The site answered ${r.status}. Library can't update.`);
+    if (r.status !== 200) {
+      return result(
+        "manifest",
+        "Records feed",
+        "fail",
+        r.status === 530 || r.status === 502 || r.status === 504
+          ? describeUpstreamHttpStatus("Records feed", r.status)
+          : `The site answered ${r.status}. Library can't update.`,
+      );
+    }
     manifest = r.body as Manifest;
     if (!manifest || manifest.schema_version !== 1 || !manifest.catalog_url) {
       return result("manifest", "Records feed", "fail", "The feed answered, but not in the format this app reads (schema 1).");
@@ -130,7 +146,7 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
     const m = manifest as Manifest | null;
     if (!m?.catalog_url) return result("catalog", "Catalog checksum", "fail", "Skipped: no records feed.");
     const r = await getJson(deps, m.catalog_url);
-    if (r.status !== 200) return result("catalog", "Catalog checksum", "fail", `The catalog answered ${r.status}.`);
+    if (r.status !== 200) return result("catalog", "Catalog checksum", "fail", describeUpstreamHttpStatus("The catalog", r.status));
     catalogDocs = ((r.body as { documents?: CatalogDoc[] })?.documents ?? []).filter(Boolean);
     const sha = await deps.sha256Text(r.text);
     if (sha === null) {
@@ -153,7 +169,7 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
       const r = await getJson(deps, url);
       if (r.status === 200 && r.body) return result(id, label, "pass", "Reachable.");
       if (r.status === 404) return result(id, label, "info", "Not published yet; agenda items are not available offline.");
-      return result(id, label, "fail", `The site answered ${r.status}.`);
+      return result(id, label, "fail", describeUpstreamHttpStatus("The site", r.status));
     });
   }
 
@@ -161,7 +177,7 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
   await guard("meetings_ics", "Meetings calendar feed", async () => {
     const res = await deps.fetchImpl(assertAllowedFetchUrl(icsUrl).toString(), { cache: "no-store" } as RequestInit);
     if (res.status !== 200) {
-      return result("meetings_ics", "Meetings calendar feed", "fail", `The calendar feed answered ${res.status}.`);
+      return result("meetings_ics", "Meetings calendar feed", "fail", describeUpstreamHttpStatus("The calendar feed", res.status));
     }
     const text = typeof res.text === "function" ? await res.text() : "";
     const parsed = parseUpstreamMeetingsIcs(text);
@@ -202,7 +218,7 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
         );
       }
     }
-    return result("meetings_live", "Live Legistar API", "fail", `Live Legistar API answered ${r.status}.`);
+    return result("meetings_live", "Live Legistar API", "fail", describeUpstreamHttpStatus("Live Legistar API", r.status));
   });
 
   // 5. What is on this device.
