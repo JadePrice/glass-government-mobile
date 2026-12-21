@@ -14,6 +14,7 @@ import { FreshnessLine } from "../../../src/components/FreshnessLine";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { isAllowedExternalUrl } from "../../../src/data/allowlist";
 import { getAppDb } from "../../../src/data/db";
+import { openRoute } from "../../../src/reader/nav";
 import {
   addToDossier,
   createDossier,
@@ -270,6 +271,34 @@ export default function MatterDetailScreen() {
                 ]}
               >
                 Save to Dossier
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Draft open records request for this matter"
+              onPress={() => {
+                openRoute(
+                  `/request/new?jurisdiction=${encodeURIComponent(jurisdiction)}&topic=${encodeURIComponent(matter.file || matter.title || "Legistar Matter")}&source=${encodeURIComponent(`matter:${jurisdiction}:${id}`)}`,
+                );
+              }}
+              style={[
+                styles.actionBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.actionBtnText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Draft records request
               </Text>
             </Pressable>
 
