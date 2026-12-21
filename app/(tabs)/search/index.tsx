@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
@@ -10,14 +10,50 @@ import {
   View,
 } from "react-native";
 import { GapBanner } from "../../../src/components/GapBanner";
+import { HighlightedSnippet } from "../../../src/components/HighlightedSnippet";
 import { getAppDb } from "../../../src/data/db";
+import {
+  clearRecentSearches,
+  loadRecentSearches,
+  rememberSearch,
+} from "../../../src/data/librarySearch";
 import { agencyParts } from "../../../src/data/libraryView";
+import { listRecords } from "../../../src/data/roomSync";
+import {
+  clearSavedSearchBadge,
+  listSavedSearches,
+  toggleSavedSearch,
+  type SavedSearch,
+} from "../../../src/data/savedSearches";
+import { useKeyboardShortcut } from "../../../src/hooks/useKeyboardShortcut";
+import { useFocusEffectSafe } from "../../../src/reader/nav";
 import { expandCivicQuery, searchAll } from "../../../src/search/fts";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
-import type { SearchHit } from "../../../src/types/contracts";
+import type { SearchHit, StoredRecord } from "../../../src/types/contracts";
 
 type SearchScope = "all" | "library" | "meetings";
+
+export const COMMON_SEARCH_SUGGESTIONS = [
+  "ALPR",
+  "FOIA",
+  "Body camera",
+  "Flock",
+  "Common Council",
+  "MOU",
+] as const;
+
+function navigateToRecord(slug: string) {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const { router } = require("expo-router") as {
+      router?: { push: (path: string) => void };
+    };
+    router?.push(`/record/${encodeURIComponent(slug)}`);
+  } catch {
+    // No-op outside router runtime
+  }
+}
 
 export function agencyLabelFromSubtitle(subtitle: string): string {
   return subtitle.split(/[•·]/)[0]?.trim() ?? "";
@@ -56,8 +92,41 @@ export default function SearchScreen() {
   const [selectedFilterPill, setSelectedFilterPill] = useState<string>("ALL");
   const [results, setResults] = useState<SearchHit[]>([]);
   const [expandedTerms, setExpandedTerms] = useState<string[]>([]);
+  const [recentSearches, setRecentSearches] = useState<string[]>([]);
+  const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
+  const [recentlyAdded, setRecentlyAdded] = useState<StoredRecord[]>([]);
   const [busy, setBusy] = useState(false);
   const [searched, setSearched] = useState(false);
+
+  const loadIdleSuggestions = useCallback(async () => {
+    try {
+      const db = await getAppDb();
+      const [recent, rows, watched] = await Promise.all([
+        loadRecentSearches(db).catch(() => [] as string[]),
+        listRecords(db).catch(() => [] as StoredRecord[]),
+        listSavedSearches(db).catch(() => [] as SavedSearch[]),
+      ]);
+      setRecentSearches(Array.isArray(recent) ? recent : []);
+      setSavedSearches(Array.isArray(watched) ? watched : []);
+      const sorted = [...(Array.isArray(rows) ? rows : [])]
+        .filter((r) => Boolean(r.added || r.date))
+        .sort((a, b) => (b.added || b.date).localeCompare(a.added || a.date))
+        .slice(0, 6);
+      setRecentlyAdded(sorted);
+    } catch {
+      // Non-fatal in isolated tests without DB
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadIdleSuggestions();
+  }, [loadIdleSuggestions]);
+
+  useFocusEffectSafe(
+    useCallback(() => {
+      void loadIdleSuggestions();
+    }, [loadIdleSuggestions]),
+  );
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -92,6 +161,11 @@ export default function SearchScreen() {
           if (!cancelled) {
             setResults(Array.isArray(hits) ? hits : []);
             setSearched(true);
+            void rememberSearch(db, trimmed)
+              .then((next) => {
+                if (!cancelled) setRecentSearches(next);
+              })
+              .catch(() => {});
           }
         } catch {
           if (!cancelled) {
@@ -174,12 +248,23 @@ export default function SearchScreen() {
     () => orderedHits.findIndex((hit) => Boolean(hit.loose)),
     [orderedHits],
   );
+  const searchInputRef = useRef<{ focus?: () => void } | null>(null);
+  useKeyboardShortcut({
+    onFind: useCallback(() => {
+      searchInputRef.current?.focus?.();
+    }, []),
+    onEscape: useCallback(() => {
+      setQuery("");
+      setSelectedFilterPill("ALL");
+    }, []),
+  });
 
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
       <View style={[styles.searchHeader, { borderBottomColor: colors.rule }]}>
         <View style={styles.inputRow}>
           <TextInput
+            ref={searchInputRef as never}
             value={query}
             onChangeText={(text) => {
               setQuery(text);
@@ -188,6 +273,17 @@ export default function SearchScreen() {
             placeholder="Search records, OCR pages, agendas…"
             placeholderTextColor={colors["ink-soft"]}
             returnKeyType="search"
+            onSubmitEditing={() => {
+              const trimmed = query.trim();
+              if (!trimmed) return;
+              void getAppDb()
+                .then((db) => searchAll(db, { query: trimmed, scope: "all" }))
+                .then((hits) => {
+                  setResults(Array.isArray(hits) ? hits : []);
+                  setSearched(true);
+                })
+                .catch(() => {});
+            }}
             accessibilityLabel="Search records and meetings"
             style={[
               styles.searchInput,
@@ -202,32 +298,78 @@ export default function SearchScreen() {
             ]}
           />
           {query.length > 0 ? (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Clear search"
-              onPress={() => {
-                setQuery("");
-                setSelectedFilterPill("ALL");
-              }}
-              style={[
-                styles.clearBtn,
-                minTouchTargetStyle,
-                {
-                  borderColor: colors.rule,
-                  backgroundColor: colors.surface,
-                  borderRadius: radii.radius,
-                },
-              ]}
-            >
-              <Text
+            <>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={
+                  savedSearches.some((s) => s.query.toLowerCase() === query.trim().toLowerCase())
+                    ? `Stop watching ${query.trim()}`
+                    : `Watch search ${query.trim()}`
+                }
+                onPress={() => {
+                  const q = query.trim();
+                  if (!q) return;
+                  void getAppDb()
+                    .then((db) =>
+                      toggleSavedSearch(db, q, scope, orderedHits.length).then(() =>
+                        listSavedSearches(db),
+                      ),
+                    )
+                    .then(setSavedSearches)
+                    .catch(() => {});
+                }}
                 style={[
-                  styles.clearText,
-                  { color: colors.ink, fontFamily: fontFamilies.display },
+                  styles.clearBtn,
+                  minTouchTargetStyle,
+                  {
+                    borderColor: savedSearches.some(
+                      (s) => s.query.toLowerCase() === query.trim().toLowerCase(),
+                    )
+                      ? "#d49b00"
+                      : colors.rule,
+                    backgroundColor: colors.surface,
+                    borderRadius: radii.radius,
+                  },
                 ]}
               >
-                Clear
-              </Text>
-            </Pressable>
+                <Text
+                  style={[
+                    styles.clearText,
+                    { color: colors.ink, fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  {savedSearches.some((s) => s.query.toLowerCase() === query.trim().toLowerCase())
+                    ? "Watching"
+                    : "Watch"}
+                </Text>
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Clear search"
+                onPress={() => {
+                  setQuery("");
+                  setSelectedFilterPill("ALL");
+                }}
+                style={[
+                  styles.clearBtn,
+                  minTouchTargetStyle,
+                  {
+                    borderColor: colors.rule,
+                    backgroundColor: colors.surface,
+                    borderRadius: radii.radius,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.clearText,
+                    { color: colors.ink, fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  Clear
+                </Text>
+              </Pressable>
+            </>
           ) : null}
         </View>
 
@@ -336,29 +478,247 @@ export default function SearchScreen() {
           <ActivityIndicator color={colors.ink} />
         </View>
       ) : !query.trim() ? (
-        <View
-          style={[
-            styles.promptBox,
-            { maxWidth: layout.proseMaxWidth, width: "100%", alignSelf: "center" },
+        <ScrollView
+          contentContainerStyle={[
+            styles.idleContainer,
+            { maxWidth: layout.contentMaxWidth, width: "100%", alignSelf: "center" },
           ]}
         >
-          <Text
-            style={[
-              styles.promptTitle,
-              { color: colors.ink, fontFamily: fontFamilies.body },
-            ]}
-          >
-            Offline Full-Text Search
-          </Text>
-          <Text
-            style={[
-              styles.promptBody,
-              { color: colors["ink-soft"], fontFamily: fontFamilies.body },
-            ]}
-          >
-            Search across synced Reading Room documents, OCR page text, and local meeting agendas. Civic acronyms such as ALPR, FOIA, and BWC expand automatically.
-          </Text>
-        </View>
+          <View style={styles.promptBox}>
+            <Text
+              style={[
+                styles.promptTitle,
+                { color: colors.ink, fontFamily: fontFamilies.body },
+              ]}
+            >
+              Offline Full-Text Search
+            </Text>
+            <Text
+              style={[
+                styles.promptBody,
+                { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+              ]}
+            >
+              Search across synced Reading Room documents, OCR page text, and local meeting agendas. Civic acronyms such as ALPR, FOIA, and BWC expand automatically.
+            </Text>
+          </View>
+
+          {savedSearches.length > 0 ? (
+            <View style={styles.idleSection}>
+              <Text
+                accessibilityRole="header"
+                style={[
+                  styles.idleHeading,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Watched searches
+              </Text>
+              <View style={styles.suggestionChips}>
+                {savedSearches.map((item) => (
+                  <Pressable
+                    key={`watch-${item.query}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Run watched search ${item.query}${item.new_count > 0 ? `, ${item.new_count} new` : ""}`}
+                    onPress={() => {
+                      setQuery(item.query);
+                      setScope(item.scope);
+                      setSelectedFilterPill("ALL");
+                      if (item.new_count > 0) {
+                        void getAppDb()
+                          .then((db) => clearSavedSearchBadge(db, item.query))
+                          .then(() =>
+                            setSavedSearches((prev) =>
+                              prev.map((s) => (s.query === item.query ? { ...s, new_count: 0 } : s)),
+                            ),
+                          )
+                          .catch(() => {});
+                      }
+                    }}
+                    style={[
+                      styles.suggestionChip,
+                      minTouchTargetStyle,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: item.new_count > 0 ? colors.accent : colors.rule,
+                        borderRadius: radii.radiusPill,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.suggestionChipText,
+                        { color: colors.ink, fontFamily: fontFamilies.display },
+                      ]}
+                    >
+                      {item.new_count > 0 ? `${item.query} (${item.new_count} new)` : item.query}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          {recentSearches.length > 0 ? (
+            <View style={styles.idleSection}>
+              <View style={styles.idleHeaderRow}>
+                <Text
+                  accessibilityRole="header"
+                  style={[
+                    styles.idleHeading,
+                    { color: colors.ink, fontFamily: fontFamilies.display },
+                  ]}
+                >
+                  Recent searches
+                </Text>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear recent searches"
+                  onPress={() => {
+                    setRecentSearches([]);
+                    void getAppDb()
+                      .then((db) => clearRecentSearches(db))
+                      .catch(() => {});
+                  }}
+                  style={[styles.clearRecentBtn, minTouchTargetStyle]}
+                >
+                  <Text
+                    style={[
+                      styles.clearRecentText,
+                      { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    Clear
+                  </Text>
+                </Pressable>
+              </View>
+              <View style={styles.suggestionChips}>
+                {recentSearches.map((term) => (
+                  <Pressable
+                    key={`recent-${term}`}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Search again for ${term}`}
+                    onPress={() => {
+                      setQuery(term);
+                      setSelectedFilterPill("ALL");
+                    }}
+                    style={[
+                      styles.suggestionChip,
+                      minTouchTargetStyle,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.rule,
+                        borderRadius: radii.radiusPill,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.suggestionChipText,
+                        { color: colors.ink, fontFamily: fontFamilies.display },
+                      ]}
+                    >
+                      {term}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
+
+          <View style={styles.idleSection}>
+            <Text
+              accessibilityRole="header"
+              style={[
+                styles.idleHeading,
+                { color: colors.ink, fontFamily: fontFamilies.display },
+              ]}
+            >
+              Common suggestions
+            </Text>
+            <View style={styles.suggestionChips}>
+              {COMMON_SEARCH_SUGGESTIONS.map((term) => (
+                <Pressable
+                  key={`common-${term}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Search for ${term}`}
+                  onPress={() => {
+                    setQuery(term);
+                    setSelectedFilterPill("ALL");
+                  }}
+                  style={[
+                    styles.suggestionChip,
+                    minTouchTargetStyle,
+                    {
+                      backgroundColor: colors.surface,
+                      borderColor: colors.rule,
+                      borderRadius: radii.radiusPill,
+                    },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.suggestionChipText,
+                      { color: colors.ink, fontFamily: fontFamilies.display },
+                    ]}
+                  >
+                    {term}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+
+          {recentlyAdded.length > 0 ? (
+            <View style={styles.idleSection}>
+              <Text
+                accessibilityRole="header"
+                style={[
+                  styles.idleHeading,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Recently added
+              </Text>
+              <View style={styles.recentList}>
+                {recentlyAdded.map((rec) => (
+                  <Pressable
+                    key={rec.slug}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Open recently added record ${rec.title}`}
+                    onPress={() => navigateToRecord(rec.slug)}
+                    style={[
+                      styles.hitRow,
+                      minTouchTargetStyle,
+                      {
+                        backgroundColor: colors.surface,
+                        borderColor: colors.rule,
+                        borderRadius: radii.radius,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.hitTitle,
+                        { color: colors.ink, fontFamily: fontFamilies.body },
+                      ]}
+                    >
+                      {rec.title}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.hitSubtitle,
+                        { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+                      ]}
+                    >
+                      {[rec.agency, rec.added || rec.date].filter(Boolean).join(" · ")}
+                    </Text>
+                  </Pressable>
+                ))}
+              </View>
+            </View>
+          ) : null}
+        </ScrollView>
       ) : (
         <FlatList
           key={`search-cols-${layout.columns}`}
@@ -443,17 +803,14 @@ export default function SearchScreen() {
                     {item.subtitle}
                   </Text>
                 ) : null}
-                {item.snippet ? (
-                  <Text
-                    numberOfLines={3}
-                    style={[
-                      styles.hitSnippet,
-                      { color: colors["ink-soft"], fontFamily: fontFamilies.body },
-                    ]}
-                  >
-                    {item.snippet}
-                  </Text>
-                ) : null}
+                <HighlightedSnippet
+                  snippet={item.snippet}
+                  numberOfLines={3}
+                  style={[
+                    styles.hitSnippet,
+                    { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+                  ]}
+                />
               </Pressable>
             </View>
           )}
@@ -543,9 +900,14 @@ const baseStyles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
+  idleContainer: {
+    padding: 14,
+    gap: 18,
+  },
   promptBox: {
-    padding: 20,
-    gap: 8,
+    paddingHorizontal: 6,
+    paddingTop: 6,
+    gap: 6,
   },
   promptTitle: {
     fontSize: 18,
@@ -554,6 +916,48 @@ const baseStyles = StyleSheet.create({
   promptBody: {
     fontSize: 15,
     lineHeight: 22,
+  },
+  idleSection: {
+    gap: 8,
+  },
+  idleHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+  },
+  idleHeading: {
+    fontSize: 14,
+    fontWeight: "700",
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
+  },
+  clearRecentBtn: {
+    paddingHorizontal: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  clearRecentText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  suggestionChips: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+  },
+  suggestionChip: {
+    borderWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  suggestionChipText: {
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  recentList: {
+    gap: 8,
   },
   resultsList: {
     padding: 14,

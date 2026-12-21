@@ -140,20 +140,34 @@ export function TabletNavRail({
           return (
             <Pressable
               key={item.key}
+              focusable
               accessibilityRole="tab"
               accessibilityLabel={item.accessibilityLabel}
               accessibilityState={{ selected }}
               onPress={() => onNavigate(item.route)}
-              style={[
-                styles.tabBtn,
-                isWide ? styles.tabBtnWide : styles.tabBtnMedium,
-                minTouchTargetStyle,
-                {
-                  borderRadius: radii.radius,
-                  borderColor: selected ? activeButtonStyle.container.borderColor : "transparent",
-                },
-                selected ? activeButtonStyle.container : null,
-              ]}
+              style={(state) => {
+                const { pressed, hovered, focused } = state as {
+                  pressed: boolean;
+                  hovered?: boolean;
+                  focused?: boolean;
+                };
+                return [
+                  styles.tabBtn,
+                  isWide ? styles.tabBtnWide : styles.tabBtnMedium,
+                  minTouchTargetStyle,
+                  {
+                    borderRadius: radii.radius,
+                    borderColor: selected
+                      ? activeButtonStyle.container.borderColor
+                      : focused
+                        ? colors.ink
+                        : "transparent",
+                    backgroundColor:
+                      !selected && (hovered || focused || pressed) ? colors["surface-sunk"] : undefined,
+                  },
+                  selected ? activeButtonStyle.container : null,
+                ];
+              }}
             >
               {renderNavIcon(
                 item.icon,
@@ -180,20 +194,28 @@ export function TabletNavRail({
       <View style={[styles.utilityGroup, { borderTopColor: colors.rule }]}>
         <NowReadingControls />
         <Pressable
+          focusable
           accessibilityRole="button"
           accessibilityLabel="Settings"
           accessibilityHint="Appearance, text size, layout and the self-test."
           onPress={() => onNavigate("/settings")}
-          style={[
-            styles.tabBtn,
-            isWide ? styles.tabBtnWide : styles.tabBtnMedium,
-            minTouchTargetStyle,
-            {
-              borderRadius: radii.radius,
-              borderColor: colors.rule,
-              backgroundColor: colors["surface-sunk"],
-            },
-          ]}
+          style={(state) => {
+            const { pressed, hovered, focused } = state as {
+              pressed: boolean;
+              hovered?: boolean;
+              focused?: boolean;
+            };
+            return [
+              styles.tabBtn,
+              isWide ? styles.tabBtnWide : styles.tabBtnMedium,
+              minTouchTargetStyle,
+              {
+                borderRadius: radii.radius,
+                borderColor: focused ? colors.ink : colors.rule,
+                backgroundColor: hovered || pressed ? colors["page-bg"] : colors["surface-sunk"],
+              },
+            ];
+          }}
         >
           {renderNavIcon("settings-outline", colors.ink, 20)}
           <Text

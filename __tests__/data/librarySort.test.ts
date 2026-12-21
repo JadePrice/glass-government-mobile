@@ -174,3 +174,22 @@ describe("catalog order through sync", () => {
     expect(meta.map((m) => m.key)).toEqual(["other"]);
   });
 });
+
+describe("collections, newest first, with the catalog's periods", () => {
+  it("places an undated collection by the last year of its period; a dated record wins over the period", () => {
+    const records = [
+      rec("cointel", { group: "COINTELPRO", date: "", catalog_n: 0 }),
+      rec("hoodwink", { group: "Hoodwink", date: "", catalog_n: 1 }),
+      rec("panthers", { group: "Panthers", date: "1966-10-15", catalog_n: 2 }),
+      rec("oim", { group: "OIM", date: "2026-11-19", catalog_n: 3 }),
+      rec("none", { group: "No period", date: "", catalog_n: 4 }),
+    ];
+    const upstream = [
+      { slug: "c", title: "COINTELPRO", years: "1968–1971" },
+      { slug: "h", title: "Hoodwink", years: "1966–1968" },
+      { slug: "p", title: "Panthers", years: "1966–1973" },
+      { slug: "o", title: "OIM", years: "2025–2026" },
+    ];
+    expect(orderGroupsNewestFirst(records, upstream)).toEqual(["OIM", "COINTELPRO", "Hoodwink", "Panthers", "No period"]);
+  });
+});

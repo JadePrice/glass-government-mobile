@@ -398,8 +398,26 @@ export async function wipeAllLocalData(
   deleteAllFiles?: () => Promise<void>,
   cancelReminders?: (db: SqliteAdapter) => Promise<unknown>,
 ): Promise<void> {
-  // Cancel the OS notifications first: their ids live in scheduled_reminders.
+  // Cancel the OS notifications first: their ids live in scheduled_reminders and foia_requests.
   await (cancelReminders ?? cancelAllMeetingReminders)(db).catch(() => {});
+  try {
+    const foiaNotifs = await db.getAllAsync<{ notification_id: string | null }>(
+      "SELECT notification_id FROM foia_requests WHERE notification_id IS NOT NULL",
+    );
+    if (foiaNotifs.length > 0) {
+      // eslint-disable-next-line @typescript-eslint/no-require-imports
+      const Notifications = require("expo-notifications") as {
+        cancelScheduledNotificationAsync?: (id: string) => Promise<void>;
+      };
+      for (const row of foiaNotifs) {
+        if (row.notification_id && typeof Notifications?.cancelScheduledNotificationAsync === "function") {
+          await Notifications.cancelScheduledNotificationAsync(row.notification_id).catch(() => {});
+        }
+      }
+    }
+  } catch {
+    // Best-effort cancellation
+  }
 
   await db.withTransactionAsync(async () => {
     await db.runAsync("DELETE FROM records_fts");
@@ -414,6 +432,9 @@ export async function wipeAllLocalData(
     await db.runAsync("DELETE FROM favorite_records");
     await db.runAsync("DELETE FROM power_maps");
     await db.runAsync("DELETE FROM scheduled_reminders");
+    await db.runAsync("DELETE FROM saved_searches").catch(() => {});
+    await db.runAsync("DELETE FROM meeting_notes").catch(() => {});
+    await db.runAsync("DELETE FROM foia_requests").catch(() => {});
     await db.runAsync("DELETE FROM sync_meta");
     await db.runAsync("DELETE FROM api_cache");
   });

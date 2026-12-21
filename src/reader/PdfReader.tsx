@@ -1,8 +1,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AccessibilityInfo, Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
 import { PageControls } from "./PageControls";
 import { clampPage, pageLabel, ZOOM_STEPS, zoomIn, zoomOut } from "./pageNav";
+import { SPREAD_MIN_WIDTH, spreadPagesFor } from "./contracts/spread";
 
 /**
  * Full-screen PDF on react-native-pdf. Local verified files only (the caller
@@ -65,11 +66,15 @@ export function PdfReader({
   jumpTo,
   PdfComponent,
 }: PdfReaderProps) {
-  const { colors, radii, fontFamilies, textScale } = useTheme();
+  const { colors, radii, fontFamilies, textScale, activeButtonStyle } = useTheme();
+  const { width } = useWindowDimensions();
+  const canSpread = width >= SPREAD_MIN_WIDTH;
   const Pdf = PdfComponent === undefined ? loadPdfComponent() : PdfComponent;
   const viewRef = useRef<PdfViewHandle | null>(null);
+  const rightViewRef = useRef<PdfViewHandle | null>(null);
   const [page, setPage] = useState(initialPage && initialPage > 0 ? initialPage : 1);
   const [total, setTotal] = useState(0);
+  const [spread, setSpread] = useState(false);
   // Two zoom values. `shownScale` is what the viewer reports (pinch or buttons);
   // `requestedScale` is the only one handed back to it, and only the + / -
   // buttons change it. Feeding every reported value back in made a loop: iOS
@@ -100,6 +105,42 @@ export function PdfReader({
     if (jumpTo && viewRef.current) viewRef.current.setPage(clampPage(jumpTo.page, total || jumpTo.page));
   }, [jumpTo, total]);
 
+  useEffect(() => {
+    const win =
+      typeof globalThis !== "undefined"
+        ? (globalThis as {
+            addEventListener?: (type: string, fn: (e: unknown) => void) => void;
+            removeEventListener?: (type: string, fn: (e: unknown) => void) => void;
+          })
+        : null;
+    if (!win || typeof win.addEventListener !== "function") return;
+    const onKeyDown = (raw: unknown) => {
+      const event = raw as {
+        key?: string;
+        metaKey?: boolean;
+        ctrlKey?: boolean;
+        preventDefault?: () => void;
+        target?: { tagName?: string };
+      } | null;
+      const tag = (event?.target?.tagName ?? "").toUpperCase();
+      if (tag === "INPUT" || tag === "TEXTAREA") return;
+      if (event?.key === "+" || event?.key === "=") {
+        event.preventDefault?.();
+        requestZoom(zoomIn(shownScale));
+      } else if (event?.key === "-") {
+        event.preventDefault?.();
+        requestZoom(zoomOut(shownScale));
+      } else if ((event?.metaKey || event?.ctrlKey) && event?.key === "0") {
+        event.preventDefault?.();
+        requestZoom(ZOOM_STEPS[0]);
+      }
+    };
+    win.addEventListener("keydown", onKeyDown);
+    return () => {
+      win.removeEventListener?.("keydown", onKeyDown);
+    };
+  }, [requestZoom, shownScale]);
+
   const goTo = useCallback(
     (n: number) => {
       const target = clampPage(n, total);
@@ -113,11 +154,15 @@ export function PdfReader({
   }
 
   const hasText = pagesWithText.has(page);
+  const useSpread = spread && canSpread;
+  const [leftSpreadPage, rightSpreadPage] = useSpread
+    ? spreadPagesFor(page, total || page, "record")
+    : [page, null];
 
   return (
     <View style={styles.fill}>
       <View
-        style={styles.fill}
+        style={[styles.fill, useSpread ? styles.spreadRow : null]}
         accessible
         accessibilityRole="image"
         accessibilityLabel={pageA11yLabel(page, total, hasText)}
@@ -126,12 +171,14 @@ export function PdfReader({
         <Pdf
           ref={viewRef}
           source={source}
-          page={initialPage && initialPage > 0 ? initialPage : 1}
+          page={useSpread && leftSpreadPage ? leftSpreadPage : initialPage && initialPage > 0 ? initialPage : 1}
           scale={requestedScale}
           minScale={ZOOM_STEPS[0]}
           maxScale={ZOOM_STEPS[ZOOM_STEPS.length - 1]}
           horizontal={false}
           enablePaging={false}
+          fitPolicy={0}
+          spacing={8}
           enableDoubleTapZoom={!reduceMotion}
           enableTextSelection={false}
           trustAllCerts={false}
@@ -145,25 +192,71 @@ export function PdfReader({
           onScaleChanged={(s: number) => setShownScale(s)}
           onError={() => onLoadError?.()}
         />
+        {useSpread && rightSpreadPage ? (
+          <Pdf
+            ref={rightViewRef}
+            source={source}
+            page={rightSpreadPage}
+            scale={requestedScale}
+            minScale={ZOOM_STEPS[0]}
+            maxScale={ZOOM_STEPS[ZOOM_STEPS.length - 1]}
+            horizontal={false}
+            enablePaging={false}
+            fitPolicy={0}
+            spacing={8}
+            enableDoubleTapZoom={!reduceMotion}
+            enableTextSelection={false}
+            trustAllCerts={false}
+            style={[styles.fill, { borderLeftWidth: 1, borderLeftColor: colors.rule }]}
+            onError={() => onLoadError?.()}
+          />
+        ) : null}
       </View>
-      {onShowText ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={hasText ? `Read page ${page} as text` : `Page ${page} has no text`}
-          accessibilityState={{ disabled: !hasText }}
-          disabled={!hasText}
-          onPress={() => onShowText(page)}
-          style={[
-            styles.textButton,
-            minTouchTargetStyle,
-            { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius, opacity: hasText ? 1 : 0.6 },
-          ]}
-        >
-          <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15 * textScale, fontWeight: "700" }}>
-            {hasText ? "Read this page as text" : "No text on this page"}
-          </Text>
-        </Pressable>
-      ) : null}
+      <View style={styles.actionRow}>
+        {onShowText ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={hasText ? `Read page ${page} as text` : `Page ${page} has no text`}
+            accessibilityState={{ disabled: !hasText }}
+            disabled={!hasText}
+            onPress={() => onShowText(page)}
+            style={[
+              styles.textButton,
+              minTouchTargetStyle,
+              { flex: 1, borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius, opacity: hasText ? 1 : 0.6 },
+            ]}
+          >
+            <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 15 * textScale, fontWeight: "700" }}>
+              {hasText ? "Read this page as text" : "No text on this page"}
+            </Text>
+          </Pressable>
+        ) : null}
+        {canSpread ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={useSpread ? "Switch to single page view" : "Switch to two-page spread view"}
+            accessibilityState={{ selected: useSpread }}
+            onPress={() => setSpread((v) => !v)}
+            style={[
+              styles.textButton,
+              minTouchTargetStyle,
+              useSpread
+                ? activeButtonStyle.container
+                : { borderColor: colors.rule, backgroundColor: colors.surface },
+              { borderRadius: radii.radius },
+            ]}
+          >
+            <Text
+              style={[
+                { fontFamily: fontFamilies.display, fontSize: 15 * textScale, fontWeight: "700" },
+                useSpread ? activeButtonStyle.text : { color: colors.ink },
+              ]}
+            >
+              {useSpread ? "Spread: On" : "Two-page"}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
       <PageControls
         page={page}
         total={total}
@@ -180,5 +273,7 @@ export function PdfReader({
 
 const styles = StyleSheet.create({
   fill: { flex: 1 },
-  textButton: { borderWidth: 1, marginHorizontal: 8, marginTop: 6, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },
+  spreadRow: { flexDirection: "row" },
+  actionRow: { flexDirection: "row", gap: 8, marginHorizontal: 8, marginTop: 6 },
+  textButton: { borderWidth: 1, paddingHorizontal: 12, justifyContent: "center", alignItems: "center" },
 });

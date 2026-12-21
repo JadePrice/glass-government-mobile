@@ -2,7 +2,17 @@ appId: org.glassgovernment.mobile
 ---
 - tapOn: "Search the library.*"
 - inputText: "ACLU"
-- hideKeyboard
+# Enter runs the search and closes the suggestions (hideKeyboard flaked on iPad).
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: "[0-9]+ of [0-9]+ records? match"
+    timeout: 20000
+# Results are ranked: every record that mentions ACLU, so one titled "ACLU..."
+# may sit below the first screen on a phone.
+- scrollUntilVisible:
+    element: "Open record ACLU.*"
+    direction: DOWN
+    timeout: 30000
 - tapOn: "Open record ACLU.*"
 - extendedWaitUntil:
     visible: "Official source|Agency: .*"

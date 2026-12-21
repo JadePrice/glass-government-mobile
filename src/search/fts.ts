@@ -155,6 +155,11 @@ export function buildTightFtsMatchQuery(query: string, expansions: string[]): st
   return clauses.join(" OR ");
 }
 
+/** The search vocabulary synced with the catalog, or null. */
+export async function loadSearchVocab(db: SqliteAdapter): Promise<SearchVocab | null> {
+  return resolveVocab(db);
+}
+
 async function resolveVocab(
   db: SqliteAdapter,
   vocab?: SearchVocab | null,

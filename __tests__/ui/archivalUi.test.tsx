@@ -96,6 +96,7 @@ import {
 } from "../../src/components/ZipFinderModal";
 import {
   resolveActiveButtonStyle,
+  resolveThemePalette,
   ThemeProvider,
   useTheme,
 } from "../../src/theme/ThemeContext";
@@ -209,7 +210,7 @@ describe("ThemeContext & GG-RRPM-02 contrast", () => {
     });
 
     expect(latestTheme!.isDark).toBe(true);
-    expect(latestTheme!.colors.accent).toBe(TOKENS.dark.accent);
+    expect(latestTheme!.colors.accent).toBe(resolveThemePalette("dark", "default").colors.accent);
     expect(latestTheme!.reduceMotion).toBe(true);
 
     const btn = findButtonByLabel(renderer.root, "Switch to light");
@@ -217,7 +218,7 @@ describe("ThemeContext & GG-RRPM-02 contrast", () => {
       btn.props.onPress();
     });
     expect(latestTheme!.isDark).toBe(false);
-    expect(latestTheme!.colors.accent).toBe(TOKENS.light.accent);
+    expect(latestTheme!.colors.accent).toBe(resolveThemePalette("light", "default").colors.accent);
     spy.mockRestore();
   });
 });

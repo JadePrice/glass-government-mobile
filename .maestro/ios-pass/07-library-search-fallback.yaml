@@ -1,0 +1,28 @@
+appId: org.glassgovernment.mobile
+name: "07 Library search falls back like the website: Did you mean, no results"
+---
+- runFlow: _wait-library.yaml
+- tapOn: "Search the library.*"
+# Suggestions with nothing typed.
+- extendedWaitUntil:
+    visible: "Recent documents|RECENT DOCUMENTS"
+    timeout: 10000
+- inputText: "survelliance"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: ".*Did you mean.*"
+    timeout: 20000
+- takeScreenshot: 07-library-did-you-mean
+- tapOn: "Search for surveillance"
+- extendedWaitUntil:
+    notVisible: ".*Did you mean.*"
+    timeout: 20000
+- assertVisible: "[0-9]+ of [0-9]+ records? match"
+- tapOn: "Search the library.*"
+- eraseText: 40
+- inputText: "zzqxjv"
+- pressKey: Enter
+- extendedWaitUntil:
+    visible: ".*No records match.*"
+    timeout: 20000
+- takeScreenshot: 07-library-no-results

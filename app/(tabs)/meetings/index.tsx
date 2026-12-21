@@ -19,6 +19,7 @@ import {
   isoDateParts,
   MeetingsCalendar,
 } from "../../../src/components/MeetingsCalendar";
+import { renderNavIcon } from "../../../src/components/TabletNavRail";
 import { ZipFinderModal } from "../../../src/components/ZipFinderModal";
 import { meetingsToCsv, shareExportText } from "../../../src/data/dataExport";
 import { getAppDb } from "../../../src/data/db";
@@ -204,7 +205,15 @@ export default function MeetingsScreen() {
   const [catalogVisible, setCatalogVisible] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [feedsVisible, setFeedsVisible] = useState(false);
-  const [viewMode, setViewMode] = useState<MeetingsViewMode>("list");
+  const [viewMode, setViewMode] = useState<MeetingsViewMode>(() =>
+    !layout.isCompact ? "calendar" : "list",
+  );
+  const userPickedViewRef = useRef(false);
+  useEffect(() => {
+    if (!userPickedViewRef.current && !layout.isCompact) {
+      setViewMode("calendar");
+    }
+  }, [layout.isCompact]);
   const [selectedDate, setSelectedDate] = useState<string | null>(() =>
     isoDateParts(new Date()).iso,
   );
@@ -318,11 +327,19 @@ export default function MeetingsScreen() {
         if (parsed.failed || liveRaw.data === null) {
           setLiveRegMap(new Map());
           setFreshnessMode(showedAny ? "cached" : "stale");
-          setLiveGap(
-            parsed.error ||
-              liveRaw.error ||
-              "Live registration status could not be refreshed; showing cached schedule.",
-          );
+          const detail = parsed.error || liveRaw.error;
+          if (icsRows.length > 0) {
+            setLiveGap(
+              detail
+                ? `Showing calendar schedule. ${detail}`
+                : "Showing calendar schedule; live Legistar updates could not be refreshed.",
+            );
+          } else {
+            setLiveGap(
+              detail ||
+                "Live registration status could not be refreshed; showing cached schedule.",
+            );
+          }
         } else {
           // A lean answer carries no registration; keep what we had and fill it in below.
           if (parsed.regMap.size > 0) setLiveRegMap(parsed.regMap);
@@ -534,6 +551,7 @@ export default function MeetingsScreen() {
           </Pressable>
 
           <Pressable
+            focusable
             accessibilityRole="button"
             accessibilityLabel={
               isStarred ? `Unstar ${item.body}` : `Star ${item.body}`
@@ -542,27 +560,24 @@ export default function MeetingsScreen() {
             onPress={() => {
               void handleToggleStar(item.body);
             }}
-            style={[
-              styles.starBtn,
-              minTouchTargetStyle,
-              isStarred
-                ? activeButtonStyle.container
-                : {
-                    backgroundColor: colors["surface-sunk"],
-                    borderColor: colors.rule,
-                  },
-              { borderRadius: radii.radiusPill },
-            ]}
+            style={(state) => {
+              const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
+              return [
+                styles.starBtn,
+                minTouchTargetStyle,
+                {
+                  backgroundColor: hovered ? colors.surface : colors["surface-sunk"],
+                  borderColor: focused ? colors.ink : isStarred ? "#d49b00" : colors.rule,
+                  borderRadius: radii.radiusPill,
+                },
+              ];
+            }}
           >
-            <Text
-              style={[
-                styles.starBtnText,
-                isStarred ? activeButtonStyle.text : { color: colors.ink },
-                { fontFamily: fontFamilies.display },
-              ]}
-            >
-              {isStarred ? "Starred" : "Star"}
-            </Text>
+            {renderNavIcon(
+              isStarred ? "star" : "star-outline",
+              isStarred ? "#d49b00" : colors["ink-soft"],
+              20,
+            )}
           </Pressable>
         </View>
 
@@ -794,6 +809,7 @@ export default function MeetingsScreen() {
                   accessibilityLabel={`${tab.label} view`}
                   accessibilityState={{ selected: active }}
                   onPress={() => {
+                    userPickedViewRef.current = true;
                     setViewMode(tab.key);
                     if (tab.key === "calendar" && filteredEvents.length > 0) {
                       const prefix = selectedDate?.slice(0, 10) ?? "";
@@ -890,7 +906,19 @@ export default function MeetingsScreen() {
         </View>
 
         {liveGap ? (
-          <GapBanner kind="unavailable" subject="Live status" reason={liveGap} />
+          events.length > 0 ? (
+            <Text
+              accessibilityRole="text"
+              style={[
+                styles.freshnessNote,
+                { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+              ]}
+            >
+              {liveGap}
+            </Text>
+          ) : (
+            <GapBanner kind="unavailable" subject="Live status" reason={liveGap} />
+          )
         ) : null}
       </View>
 
@@ -906,18 +934,19 @@ export default function MeetingsScreen() {
               maxWidth: layout.contentMaxWidth,
               width: "100%",
               alignSelf: "center",
-              flexDirection: layout.isWide ? "row" : "column",
+              flexDirection: !layout.isCompact ? "row" : "column",
+              alignItems: !layout.isCompact ? "flex-start" : "stretch",
             },
           ]}
         >
-          <View style={layout.isWide ? styles.calendarPaneWide : undefined}>
+          <View style={!layout.isCompact ? styles.calendarPaneWide : undefined}>
             <MeetingsCalendar
               events={filteredEvents}
               selectedDate={selectedDate}
               onSelectDate={(iso) => setSelectedDate(iso)}
             />
           </View>
-          <View style={[styles.calendarDayList, layout.isWide ? styles.calendarListWide : undefined]}>
+          <View style={[styles.calendarDayList, !layout.isCompact ? styles.calendarListWide : undefined]}>
             <Text
               accessibilityRole="header"
               style={[styles.calendarDayHead, { color: colors.ink, fontFamily: fontFamilies.display }]}
@@ -1096,6 +1125,10 @@ const baseStyles = StyleSheet.create({
   refreshText: {
     fontSize: 12,
     fontWeight: "700",
+  },
+  freshnessNote: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   listContent: {
     padding: 14,

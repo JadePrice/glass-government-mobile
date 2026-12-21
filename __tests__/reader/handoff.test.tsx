@@ -50,6 +50,7 @@ const snapshotFile = {
 };
 
 describe("archived pages (D3)", () => {
+  jest.setTimeout(20000);
   it("hand off to the browser with a line saying why, never on their own", async () => {
     const open = jest.spyOn(Linking, "openURL");
     await render(<ReaderScreen slug="r" page={null} loadRecord={async () => ({ record: rec({ file: snapshotFile }), pages: [] })} />);

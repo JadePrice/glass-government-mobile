@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { ThemeProvider, useTheme, type ThemePrefs } from "../src/theme/ThemeContext";
+import { DevBridgeProvider } from "../src/dev/DevBridgeProvider";
 import { getAppDb } from "../src/data/db";
 import { loadPrefs, savePrefs } from "../src/data/prefs";
 
@@ -159,7 +160,9 @@ export default function RootLayout() {
 
   return (
     <ThemeProvider fontsLoaded={fontsLoaded} loadedPrefs={prefs} onPrefsChange={persistPrefs}>
-      <RootNavigator />
+      <DevBridgeProvider>
+        <RootNavigator />
+      </DevBridgeProvider>
     </ThemeProvider>
   );
 }

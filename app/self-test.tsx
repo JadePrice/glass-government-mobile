@@ -1,20 +1,28 @@
-import React, { useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import React, { useMemo, useState } from "react";
+import { AccessibilityInfo, ActivityIndicator, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
 import { readAloudController } from "../src/audio/readAloudController";
 import { getAppDb } from "../src/data/db";
+import { wipeAllLocalData } from "../src/data/dossiers";
 import { defaultFileStore } from "../src/data/files";
-import { STATIC_JURISDICTIONS_URL, STATIC_MEETINGS_URL } from "../src/data/legisSync";
+import {
+  LEGIS_API_BASE,
+  STATIC_JURISDICTIONS_URL,
+  STATIC_MEETINGS_URL,
+  UPSTREAM_MEETINGS_ICS_URL,
+} from "../src/data/legisSync";
 import { MANIFEST_URL } from "../src/data/roomSync";
 import { sha256Text } from "../src/data/textHash";
 import { appVersionLabel } from "../src/appInfo";
 import { formatReport, runSelfTest, type CheckResult, type SelfTestDeps } from "../src/selftest/selfTest";
-import { minTouchTargetStyle, useScaledStyles, useTheme } from "../src/theme/ThemeContext";
+import { minTouchTargetStyle, TOUCH_TARGET_MIN, useScaledStyles, useTheme } from "../src/theme/ThemeContext";
 
 const deviceDeps: SelfTestDeps = {
   fetchImpl: (...args) => fetch(...args),
   manifestUrl: MANIFEST_URL,
   meetingsUrl: STATIC_MEETINGS_URL,
   jurisdictionsUrl: STATIC_JURISDICTIONS_URL,
+  meetingsIcsUrl: UPSTREAM_MEETINGS_ICS_URL,
+  liveUpcomingUrl: `${LEGIS_API_BASE}/upcoming?jurisdiction=madison&registration=0`,
   sha256Text: (text) => sha256Text(text),
   localCatalog: async () => {
     const db = await getAppDb();
@@ -45,11 +53,34 @@ const deviceDeps: SelfTestDeps = {
     }
   },
   voiceCount: async () => (await readAloudController.getVoices()).length,
+  appStoreCheck: async () => ({
+    versionLabel: appVersionLabel() ?? null,
+    bundleId: "org.glassgovernment.mobile",
+    wipeAvailable: typeof wipeAllLocalData === "function",
+  }),
 };
 
-export default function SelfTestScreen({ deps = deviceDeps }: { deps?: SelfTestDeps }) {
+export default function SelfTestScreen({ deps }: { deps?: SelfTestDeps }) {
   const styles = useScaledStyles(baseStyles);
-  const { colors, status, radii, fontFamilies } = useTheme();
+  const { colors, status, radii, fontFamilies, textScale } = useTheme();
+  const effectiveDeps = useMemo<SelfTestDeps>(() => {
+    if (deps) return deps;
+    return {
+      ...deviceDeps,
+      accessibilityCheck: async () => {
+        const [screenReaderEnabled, reduceMotionEnabled] = await Promise.all([
+          AccessibilityInfo.isScreenReaderEnabled().catch(() => false),
+          AccessibilityInfo.isReduceMotionEnabled().catch(() => false),
+        ]);
+        return {
+          screenReaderEnabled: Boolean(screenReaderEnabled),
+          reduceMotionEnabled: Boolean(reduceMotionEnabled),
+          textScale,
+          minTouchTarget: TOUCH_TARGET_MIN,
+        };
+      },
+    };
+  }, [deps, textScale]);
   const [results, setResults] = useState<CheckResult[]>([]);
   const [running, setRunning] = useState(false);
   const [finished, setFinished] = useState(false);
@@ -59,7 +90,7 @@ export default function SelfTestScreen({ deps = deviceDeps }: { deps?: SelfTestD
     setFinished(false);
     setResults([]);
     try {
-      await runSelfTest(deps, (r) => setResults((prev) => [...prev, r]));
+      await runSelfTest(effectiveDeps, (r) => setResults((prev) => [...prev, r]));
     } finally {
       setRunning(false);
       setFinished(true);
@@ -82,11 +113,23 @@ export default function SelfTestScreen({ deps = deviceDeps }: { deps?: SelfTestD
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onPress}
-      style={[
-        styles.button,
-        minTouchTargetStyle,
-        { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius, opacity: disabled ? 0.5 : 1 },
-      ]}
+      style={(state) => {
+        const { pressed, hovered, focused } = state as {
+          pressed: boolean;
+          hovered?: boolean;
+          focused?: boolean;
+        };
+        return [
+          styles.button,
+          minTouchTargetStyle,
+          {
+            borderColor: focused ? colors.ink : colors.rule,
+            backgroundColor: (hovered || pressed) && !disabled ? colors["surface-sunk"] : colors.surface,
+            borderRadius: radii.radius,
+            opacity: disabled ? 0.5 : 1,
+          },
+        ];
+      }}
     >
       <Text style={[styles.buttonText, { color: colors.ink, fontFamily: fontFamilies.display }]}>{label}</Text>
     </Pressable>

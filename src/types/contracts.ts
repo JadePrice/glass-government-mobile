@@ -69,6 +69,8 @@ export interface ReadingRoomCollectionMeta {
   title: string;
   blurb?: string;
   count?: string;
+  /** The collection's period on the website ("1968–1971"); orders undated collections. */
+  years?: string;
 }
 
 export interface MobileCatalog {

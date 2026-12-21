@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { StaticMeetingEvent } from "../types/contracts";
 import { minTouchTargetStyle, TOUCH_TARGET_MIN, useScaledStyles, useTheme } from "../theme/ThemeContext";
+import { useLayout } from "../theme/useLayout";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_NAMES = [
@@ -53,6 +54,24 @@ export function buildMonthCells(
   return cells;
 }
 
+export function buildWeekCells(
+  anchorIso: string,
+): Array<{ iso: string; day: number }> {
+  const parts = anchorIso.slice(0, 10).split("-").map(Number);
+  const base =
+    parts.length === 3 && parts.every((n) => Number.isFinite(n))
+      ? new Date(parts[0], parts[1] - 1, parts[2])
+      : new Date();
+  const sunday = new Date(base.getFullYear(), base.getMonth(), base.getDate() - base.getDay());
+  const out: Array<{ iso: string; day: number }> = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i);
+    const { iso } = isoDateParts(d);
+    out.push({ iso, day: d.getDate() });
+  }
+  return out;
+}
+
 export function MeetingsCalendar({
   events,
   selectedDate,
@@ -60,6 +79,8 @@ export function MeetingsCalendar({
 }: MeetingsCalendarProps) {
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const layout = useLayout();
+  const todayIso = useMemo(() => isoDateParts(new Date()).iso, []);
 
   const initialAnchor = useMemo(() => {
     if (selectedDate && /^\d{4}-\d{2}/.test(selectedDate)) {
@@ -76,6 +97,7 @@ export function MeetingsCalendar({
   }, [selectedDate, events]);
 
   const [cursor, setCursor] = useState(initialAnchor);
+  const [calMode, setCalMode] = useState<"month" | "week">("month");
 
   const countByDate = useMemo(() => {
     const map = new Map<string, number>();
@@ -89,15 +111,33 @@ export function MeetingsCalendar({
   }, [events]);
 
   const cells = useMemo(() => buildMonthCells(cursor.year, cursor.month), [cursor]);
+  const weekCells = useMemo(
+    () => buildWeekCells(selectedDate || todayIso),
+    [selectedDate, todayIso],
+  );
   const rows = useMemo(() => {
-    const out: Array<typeof cells> = [];
+    if (calMode === "week") {
+      return [weekCells];
+    }
+    const out: Array<Array<{ iso: string | null; day: number | null }>> = [];
     for (let i = 0; i < cells.length; i += 7) {
       out.push(cells.slice(i, i + 7));
     }
     return out;
-  }, [cells]);
+  }, [calMode, cells, weekCells]);
 
   const stepMonth = (delta: number) => {
+    if (calMode === "week") {
+      const anchor = (selectedDate || todayIso).slice(0, 10).split("-").map(Number);
+      const base =
+        anchor.length === 3 && anchor.every((n) => Number.isFinite(n))
+          ? new Date(anchor[0], anchor[1] - 1, anchor[2] + delta * 7)
+          : new Date();
+      const { year, month, iso } = isoDateParts(base);
+      setCursor({ year, month });
+      onSelectDate(iso);
+      return;
+    }
     const next = new Date(cursor.year, cursor.month + delta, 1);
     setCursor({ year: next.getFullYear(), month: next.getMonth() });
   };
@@ -143,6 +183,26 @@ export function MeetingsCalendar({
         </Text>
 
         <View style={styles.navRight}>
+          {!layout.isCompact ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={calMode === "month" ? "Switch to week view" : "Switch to month view"}
+              onPress={() => setCalMode((m) => (m === "month" ? "week" : "month"))}
+              style={[
+                styles.navBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text style={[styles.navText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                {calMode === "month" ? "Week" : "Month"}
+              </Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Jump to current month"
@@ -206,10 +266,12 @@ export function MeetingsCalendar({
               }
               const count = countByDate.get(cell.iso) ?? 0;
               const isSelected = selectedDate === cell.iso;
+              const isToday = cell.iso === todayIso;
               const label = `${MONTH_NAMES[cursor.month]} ${cell.day}, ${cursor.year}, ${count} ${count === 1 ? "meeting" : "meetings"}`;
               return (
                 <Pressable
                   key={cell.iso}
+                  focusable
                   accessibilityRole="button"
                   accessibilityLabel={label}
                   accessibilityState={{ selected: isSelected }}
@@ -218,7 +280,13 @@ export function MeetingsCalendar({
                     styles.dayCell,
                     minTouchTargetStyle,
                     {
-                      borderColor: isSelected ? colors.accent : colors.rule,
+                      minHeight: layout.isWide ? 72 : layout.isMedium ? 60 : TOUCH_TARGET_MIN,
+                      borderWidth: isToday || isSelected ? 2 : 1,
+                      borderColor: isSelected
+                        ? colors.accent
+                        : isToday
+                          ? colors.focus
+                          : colors.rule,
                       backgroundColor: isSelected
                         ? activeButtonStyle.container.backgroundColor
                         : count > 0
@@ -245,7 +313,7 @@ export function MeetingsCalendar({
                         { fontFamily: fontFamilies.mono },
                       ]}
                     >
-                      {count}
+                      {!layout.isCompact ? `${count} ${count === 1 ? "mtg" : "mtgs"}` : count}
                     </Text>
                   ) : null}
                 </Pressable>

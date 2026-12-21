@@ -39,6 +39,7 @@ Everything below is stored only on your phone or tablet, in the app's own storag
 - Meetings, agenda items and short-lived copies of live data
 - Saved: dossiers, favorites, starred public bodies, reminders
 - Your settings (text size, theme, jurisdiction)
+- Your last five Library searches, shown as suggestions. Searches never leave the device; **Clear** in the suggestion list forgets them.
 
 Dossier export makes a JSON file only when you tap Export, and you choose where it goes.
 

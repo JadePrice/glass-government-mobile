@@ -224,6 +224,8 @@ export function ZipFinderModal({
                 placeholder="e.g. 53703"
                 placeholderTextColor={colors["ink-soft"]}
                 keyboardType="number-pad"
+                returnKeyType="search"
+                onSubmitEditing={handleCheckZip}
                 maxLength={5}
                 accessibilityLabel="5-digit ZIP code"
                 style={[

@@ -6,6 +6,16 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Added
+- Library search works like the website's: results are ranked, with the matching words in bold and the page they were found on. It shows 20 results at a time with Show more and a line like "12 of 489 records match". When fewer than 5 records have every word, it falls back as the website does: without filler words like "the" or "how", then records with some of the words (most words first), then a spelling fix from the library's own words, offered as "Did you mean" and never applied on its own. A note says which.
+- Library search suggestions: while you type, the top matches plus agencies, collections and record types that match, with counts; tap one to filter by it. With nothing typed, your recent searches (with Clear) and the newest records.
+- Library: a record type filter (from the suggestions), shown as a chip you tap to clear.
+
+### Changed
+- Library lists show 20 records at a time with Show more, instead of every record at once.
+- Collections with no dated records (the older FBI files and COINTELPRO) now take their place by the years they cover, as on the website, once the website's catalog includes those years.
+- Search tab: excerpts show the matching words in bold instead of in [brackets].
+
 ### Changed
 - Library: a Sort row matches the website reading room: Collections, newest first (the default), Date (newest), Date (oldest) and Title (A-Z). Any sort but the default lists every matching record in one list.
 - Library: collections are in the website's order, newest first, instead of largest first. Records in a collection are in the website's order instead of alphabetical. The first sync after updating reloads the catalog to pick up this order.

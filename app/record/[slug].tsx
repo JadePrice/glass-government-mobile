@@ -30,6 +30,7 @@ import { resolveViewerSource } from "../../src/reader/viewerSource";
 import { savedCopyCheckLine, tidyRecordSummary } from "../../src/data/libraryView";
 import { getAppDb } from "../../src/data/db";
 import { isFavorite, toggleFavorite } from "../../src/data/favorites";
+import { renderNavIcon } from "../../src/components/TabletNavRail";
 import {
   addToDossier,
   createDossier,
@@ -864,6 +865,7 @@ export default function RecordDetailScreen() {
             ) : null}
 
             <Pressable
+              focusable
               accessibilityRole="switch"
               accessibilityLabel="Favorite"
               accessibilityHint={
@@ -873,23 +875,33 @@ export default function RecordDetailScreen() {
               onPress={() => {
                 void handleToggleFavorite();
               }}
-              style={[
-                styles.actionBtn,
-                minTouchTargetStyle,
-                favorite
-                  ? activeButtonStyle.container
-                  : { borderColor: colors.rule, backgroundColor: colors["surface-sunk"] },
-                { borderRadius: radii.radius },
-              ]}
+              style={(state) => {
+                const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
+                return [
+                  styles.actionBtn,
+                  minTouchTargetStyle,
+                  {
+                    flexDirection: "row",
+                    gap: 6,
+                    borderColor: focused ? colors.ink : favorite ? "#d49b00" : colors.rule,
+                    backgroundColor: hovered ? colors.surface : colors["surface-sunk"],
+                    borderRadius: radii.radius,
+                  },
+                ];
+              }}
             >
+              {renderNavIcon(
+                favorite ? "star" : "star-outline",
+                favorite ? "#d49b00" : colors["ink-soft"],
+                18,
+              )}
               <Text
                 style={[
                   styles.actionBtnText,
-                  favorite ? activeButtonStyle.text : { color: colors.ink },
-                  { fontFamily: fontFamilies.display },
+                  { color: colors.ink, fontFamily: fontFamilies.display },
                 ]}
               >
-                {favorite ? "\u2605 Favorited" : "\u2606 Favorite"}
+                {favorite ? "Favorited" : "Favorite"}
               </Text>
             </Pressable>
 
@@ -1114,7 +1126,16 @@ export default function RecordDetailScreen() {
                         Temporary preview: matches published SHA-256. Save Offline to keep it on this device.
                       </Text>
                     ) : null}
-                    <View style={[styles.pdfFrame, { height: Math.max(360, Math.round(windowHeight * 0.62)) }]}>
+                    <View
+                      style={[
+                        styles.pdfFrame,
+                        {
+                          height: layout.allowSplit
+                            ? Math.max(460, Math.round(windowHeight * 0.8))
+                            : Math.max(420, Math.round(windowHeight * 0.72)),
+                        },
+                      ]}
+                    >
                       <RecordPdfPreview
                         key={viewerSource.uri}
                         Pdf={PdfComponent}
@@ -1493,12 +1514,13 @@ export default function RecordDetailScreen() {
           >
             {metaColumn}
           </ScrollView>
-          <ScrollView style={styles.splitRight} contentContainerStyle={styles.content}>
+          <ScrollView nestedScrollEnabled style={styles.splitRight} contentContainerStyle={styles.content}>
             {viewerColumn}
           </ScrollView>
         </View>
       ) : (
         <ScrollView
+          nestedScrollEnabled
           contentContainerStyle={[
             styles.content,
             {
@@ -1508,8 +1530,8 @@ export default function RecordDetailScreen() {
             },
           ]}
         >
-          {metaColumn}
           {viewerColumn}
+          {metaColumn}
         </ScrollView>
       )}
 

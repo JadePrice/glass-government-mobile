@@ -492,15 +492,42 @@ export async function fetchLiveWithCache<T>(
       }
 
       if (!res.ok) {
-        lastError = `Upstream returned HTTP ${res.status}`;
+        let parsedMsg = "";
+        try {
+          const errBody = (await res.json()) as {
+            error?: { kind?: string; message?: string } | string;
+            message?: string;
+            detail?: string;
+          };
+          if (errBody && typeof errBody === "object") {
+            if (
+              errBody.error &&
+              typeof errBody.error === "object" &&
+              typeof errBody.error.message === "string"
+            ) {
+              parsedMsg = errBody.error.message;
+            } else if (typeof errBody.error === "string") {
+              parsedMsg = errBody.error;
+            } else if (typeof errBody.message === "string") {
+              parsedMsg = errBody.message;
+            } else if (typeof errBody.detail === "string") {
+              parsedMsg = errBody.detail;
+            }
+          }
+        } catch {
+          // Ignore non-JSON or empty error bodies
+        }
+        lastError = parsedMsg || `Upstream returned HTTP ${res.status}`;
         break;
       }
 
       const data = (await res.json()) as T;
+      const unavailableHeader = res.headers?.get?.("x-legiskit-unavailable") === "1";
+      const effectiveTtl = unavailableHeader ? 0 : Math.max(0, ttlSeconds);
       const nowMs = Date.now();
       const nowIso = new Date(nowMs).toISOString();
       const expiresIso = new Date(
-        nowMs + Math.max(0, ttlSeconds) * 1000,
+        nowMs + effectiveTtl * 1000,
       ).toISOString();
 
       await db.runAsync(

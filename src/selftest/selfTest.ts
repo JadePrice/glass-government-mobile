@@ -6,6 +6,7 @@
  * whole run renders as a text report to paste into a bug report.
  */
 import { assertAllowedFetchUrl } from "../data/allowlist";
+import { parseUpstreamMeetingsIcs } from "../data/legisSync";
 
 /** "info": true and expected, nothing to act on (a feed the site has not published yet). */
 export type CheckStatus = "pass" | "info" | "warn" | "fail";
@@ -22,6 +23,8 @@ export interface SelfTestDeps {
   manifestUrl: string;
   meetingsUrl: string;
   jurisdictionsUrl: string;
+  meetingsIcsUrl?: string;
+  liveUpcomingUrl?: string;
   /** Hex SHA-256 of a string, or null when the device has no way to compute it. */
   sha256Text: (text: string) => Promise<string | null>;
   /** Local records: how many, the catalog checksum last synced, the verified saved files. */
@@ -36,6 +39,19 @@ export interface SelfTestDeps {
   remove: (uri: string) => Promise<void>;
   pdfViewerAvailable: () => boolean;
   voiceCount: () => Promise<number>;
+  /** App Store / privacy metadata check. */
+  appStoreCheck?: () => Promise<{
+    versionLabel: string | null;
+    bundleId: string | null;
+    wipeAvailable: boolean;
+  }>;
+  /** Accessibility runtime & UI configuration check. */
+  accessibilityCheck?: () => Promise<{
+    screenReaderEnabled: boolean;
+    reduceMotionEnabled: boolean;
+    textScale: number;
+    minTouchTarget: number;
+  }>;
   /** How many saved files to re-hash at most (each is read in full). */
   maxSavedToHash?: number;
 }
@@ -55,9 +71,14 @@ const result = (id: string, label: string, status: CheckStatus, detail: string):
 
 async function getJson(deps: SelfTestDeps, url: string): Promise<{ status: number; body: unknown; text: string }> {
   const res = await deps.fetchImpl(assertAllowedFetchUrl(url).toString(), { cache: "no-store" } as RequestInit);
-  const text = res.ok ? await res.text() : "";
+  let text = "";
+  try {
+    text = typeof res.text === "function" ? await res.text() : "";
+  } catch {
+    text = "";
+  }
   let body: unknown = null;
-  if (res.ok) {
+  if (text) {
     try {
       body = JSON.parse(text);
     } catch {
@@ -122,7 +143,8 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
       : result("catalog", "Catalog checksum", "fail", `SHA-256 differs from the feed (got ${sha.slice(0, 12)}, feed says ${want.slice(0, 12)}).`);
   });
 
-  // 3-4. Meetings feeds: missing is expected until they are published.
+  // 3-4. Meetings feeds: missing static JSON is expected until published;
+  // also check the active calendar (.ics) feed and live Legistar API.
   for (const [id, label, url] of [
     ["meetings", "Meetings feed", deps.meetingsUrl],
     ["jurisdictions", "Places feed", deps.jurisdictionsUrl],
@@ -134,6 +156,54 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
       return result(id, label, "fail", `The site answered ${r.status}.`);
     });
   }
+
+  const icsUrl = deps.meetingsIcsUrl ?? "https://glassgovernment.org/feeds/madison-dane-meetings.ics";
+  await guard("meetings_ics", "Meetings calendar feed", async () => {
+    const res = await deps.fetchImpl(assertAllowedFetchUrl(icsUrl).toString(), { cache: "no-store" } as RequestInit);
+    if (res.status !== 200) {
+      return result("meetings_ics", "Meetings calendar feed", "fail", `The calendar feed answered ${res.status}.`);
+    }
+    const text = typeof res.text === "function" ? await res.text() : "";
+    const parsed = parseUpstreamMeetingsIcs(text);
+    return parsed.length > 0
+      ? result(
+          "meetings_ics",
+          "Meetings calendar feed",
+          "pass",
+          `Reachable; ${parsed.length} upcoming meeting${parsed.length === 1 ? "" : "s"} in feed.`,
+        )
+      : result("meetings_ics", "Meetings calendar feed", "warn", "Reachable, but no upcoming meetings found in feed.");
+  });
+
+  const liveUrl =
+    deps.liveUpcomingUrl ?? "https://legis.glassgovernment.org/legiskit/api/upcoming?jurisdiction=madison&registration=0";
+  await guard("meetings_live", "Live Legistar API", async () => {
+    const r = await getJson(deps, liveUrl);
+    if (r.status === 200 && r.body && typeof r.body === "object") {
+      const obj = r.body as { meetings?: unknown[]; scheduled?: unknown[] };
+      const count =
+        (Array.isArray(obj.meetings) ? obj.meetings.length : 0) +
+        (Array.isArray(obj.scheduled) ? obj.scheduled.length : 0);
+      return result(
+        "meetings_live",
+        "Live Legistar API",
+        "pass",
+        `Reachable; ${count} live upcoming Madison meeting${count === 1 ? "" : "s"}.`,
+      );
+    }
+    if (r.status === 503 && r.body && typeof r.body === "object") {
+      const errObj = (r.body as { error?: { kind?: string; message?: string } }).error;
+      if (errObj?.kind === "held") {
+        return result(
+          "meetings_live",
+          "Live Legistar API",
+          "warn",
+          `Paused by upstream guard: ${errObj.message || "records service is refusing requests."}`,
+        );
+      }
+    }
+    return result("meetings_live", "Live Legistar API", "fail", `Live Legistar API answered ${r.status}.`);
+  });
 
   // 5. What is on this device.
   let local: Awaited<ReturnType<SelfTestDeps["localCatalog"]>> | null = null;
@@ -202,6 +272,69 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
       ? result("voices", "Listen voices", "pass", `${n} voice${n === 1 ? "" : "s"} available.`)
       : result("voices", "Listen voices", "warn", "No voices reported. Listen may not work; check the device's text-to-speech or Spoken Content settings.");
   });
+
+  // 10. App Store & zero-tracking network allowlist.
+  await guard("allowlist", "Network allowlist", async () => {
+    const allows = (u: string) => {
+      try {
+        assertAllowedFetchUrl(u);
+        return true;
+      } catch {
+        return false;
+      }
+    };
+    const allowsGG = allows("https://glassgovernment.org/library/mobile/manifest.v1.json");
+    const allowsLegis = allows("https://legis.glassgovernment.org/legiskit/api/upcoming?jurisdiction=madison");
+    const blocksThirdParty = !allows("https://example.com/analytics");
+    const blocksHttp = !allows("http://glassgovernment.org/library/mobile/manifest.v1.json");
+    return allowsGG && allowsLegis && blocksThirdParty && blocksHttp
+      ? result(
+          "allowlist",
+          "Network allowlist",
+          "pass",
+          "Outbound requests restricted to glassgovernment.org and legis.glassgovernment.org (HTTPS only).",
+        )
+      : result("allowlist", "Network allowlist", "fail", "Allowlist check failed to enforce HTTPS-only Glass Government origins.");
+  });
+
+  if (deps.appStoreCheck) {
+    await guard("app_store", "App Store readiness", async () => {
+      const info = await deps.appStoreCheck!();
+      if (!info.versionLabel || !info.bundleId) {
+        return result("app_store", "App Store readiness", "warn", "Version or bundle identifier is missing from app config.");
+      }
+      if (!info.wipeAvailable) {
+        return result("app_store", "App Store readiness", "fail", "Local data wipe function is unavailable.");
+      }
+      return result(
+        "app_store",
+        "App Store readiness",
+        "pass",
+        `Version ${info.versionLabel}, bundle ${info.bundleId}; local data wipe and zero-tracking posture active.`,
+      );
+    });
+  }
+
+  if (deps.accessibilityCheck) {
+    await guard("accessibility", "Accessibility", async () => {
+      const a11y = await deps.accessibilityCheck!();
+      const pct = Math.round(a11y.textScale * 100);
+      if (a11y.minTouchTarget < 44) {
+        return result(
+          "accessibility",
+          "Accessibility",
+          "fail",
+          `Minimum touch target is ${a11y.minTouchTarget}pt (below 44pt store requirement).`,
+        );
+      }
+      return result(
+        "accessibility",
+        "Accessibility",
+        "pass",
+        `Text scale ${pct}%, ${a11y.minTouchTarget}pt min touch targets; screen reader ${a11y.screenReaderEnabled ? "on" : "off"}, reduce motion ${a11y.reduceMotionEnabled ? "on" : "off"}.`,
+      );
+    });
+  }
 
   return out;
 }

@@ -10,6 +10,7 @@
 #   tools/android-emulator.sh restart-metro    pick up new commits (Metro does not watch files here)
 #   tools/android-emulator.sh shot [file.png]  screenshot
 #   tools/android-emulator.sh labels           list on-screen text and accessibility labels
+#   tools/android-emulator.sh nodes            the same with each element's center: "x y<TAB>text<TAB>label"
 #   tools/android-emulator.sh tap "<label>"    tap the first element whose text or label matches exactly
 #   tools/android-emulator.sh back             Android back button (on Library it leaves the app)
 #   tools/android-emulator.sh launch           bring the app to the front
@@ -66,11 +67,21 @@ start_emulator() {
     # mint (Intel Iris Plus 655) a headless run with -gpu host dumped the
     # accessibility tree 40% faster and drew a third as many janky frames.
     # It needs the desktop's X server; without one, fall back to software.
+    # The socket alone is not enough: over SSH the desktop can refuse the
+    # connection (a stale ~/.Xauthority cookie), and -gpu host then crashes at
+    # boot. Use the host GPU only when the X server answers.
     local gpu=swiftshader_indirect
     if [ -S "/tmp/.X11-unix/X0" ]; then
       export DISPLAY="${DISPLAY:-:0}" XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}"
-      gpu=host
+      if command -v xset >/dev/null 2>&1 && xset q >/dev/null 2>&1; then
+        gpu=host
+      else
+        echo "note: the desktop's X server refused the connection; using software rendering" >&2
+      fi
     fi
+    # A crashed emulator leaves its lock behind and the next boot refuses to start.
+    local lock="$ANDROID_AVD_HOME/$AVD.avd/multiinstance.lock"
+    [ -e "$lock" ] && ! pgrep -f "[q]emu-system.*$AVD" >/dev/null && rm -f "$lock"
     if [ "${GG_WINDOW:-0}" = 1 ]; then
       opts+=(-gpu "${GG_GPU:-$gpu}")
     else
@@ -145,9 +156,15 @@ nodes() {
 import html, re, sys
 for m in re.finditer(r"<node [^>]*>", sys.stdin.read()):
     n = m.group(0)
+    # uiautomator writes an attribute in single quotes when its value holds a
+    # double quote (a text such as: No records match "x"), so read both forms.
+    # (No single quote may appear in this script: it sits in a shell string.)
     def attr(k):
-        a = re.search(k + r"=\"([^\"]*)\"", n)
-        return html.unescape(a.group(1)) if a else ""
+        for q in (chr(34), chr(39)):
+            a = re.search(" " + k + "=" + q + "([^" + q + "]*)" + q, n)
+            if a:
+                return html.unescape(a.group(1))
+        return ""
     t, d = attr("text"), attr("content-desc")
     if not (t or d):
         continue
@@ -232,6 +249,9 @@ case "${1:-status}" in
   labels)
     dismiss_anr
     nodes | cut -f2,3 ;;
+  nodes)
+    dismiss_anr
+    nodes ;;
   tap)
     tap "${2:?usage: tap \"<text or accessibility label>\"}" && echo "tapped: $2" ;;
   back)

@@ -275,10 +275,10 @@ export function sortRecordsFlat<T extends Orderable>(records: T[], how: LibraryS
 
 /**
  * Collection order for "Collections, newest first", as the website orders them
- * (roomkit view.py `_recency`): each collection by its newest record date,
- * newest first; ties keep the catalog's collection order. Collections with no
- * dated record go last (the website places those by a year the app's catalog
- * does not carry).
+ * (roomkit view.py `_recency`): each collection by its newest record date, or,
+ * with no dated record, the last year of its period from the catalog
+ * (`years`, "1968–1971"); newest first. Ties keep the catalog's collection
+ * order; a collection with neither goes last.
  */
 export function orderGroupsNewestFirst(
   records: Orderable[],
@@ -296,10 +296,19 @@ export function orderGroupsNewestFirst(
     if (!base.includes(g)) base.push(g);
   }
   const newest = new Map<string, string>();
+  for (const c of upstreamCollections) {
+    const t = c.title?.trim();
+    const end = (c.years ?? "").match(/\d{4}/g)?.pop();
+    if (t && end && !newest.has(t)) newest.set(t, end);
+  }
+  const dated = new Set<string>();
   for (const r of records) {
     const g = groupOf(r);
     const d = r.date ?? "";
-    if (d > (newest.get(g) ?? "")) newest.set(g, d);
+    if (!d) continue;
+    // A dated record replaces the period's year, as on the website.
+    if (!dated.has(g) || d > (newest.get(g) ?? "")) newest.set(g, d);
+    dated.add(g);
   }
   const rank = new Map(base.map((g, i) => [g, i]));
   return [...base].sort((a, b) => {
