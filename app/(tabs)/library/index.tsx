@@ -1277,6 +1277,9 @@ export default function LibraryScreen() {
           numColumns={layout.columns}
           keyExtractor={(item) => item.group}
           renderItem={renderCollectionCard}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={7}
           refreshing={refreshing}
           onRefresh={() => {
             void handleSync();
@@ -1498,6 +1501,9 @@ export default function LibraryScreen() {
           data={catalogRows}
           keyboardShouldPersistTaps="handled"
           keyExtractor={(item) => item.key}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={7}
           ListFooterComponent={
             shownCount < listTotal ? (
               <View style={styles.hubFooter}>

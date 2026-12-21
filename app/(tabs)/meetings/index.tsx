@@ -1008,6 +1008,9 @@ export default function MeetingsScreen() {
           data={filteredEvents}
           keyExtractor={(item) => `${item.jurisdiction}-${item.event_id}`}
           renderItem={renderEvent}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={7}
           refreshing={refreshing}
           onRefresh={() => {
             void refreshAll(jurisdiction);

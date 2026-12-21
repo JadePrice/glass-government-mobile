@@ -733,6 +733,9 @@ export default function SearchScreen() {
           numColumns={layout.columns}
           columnWrapperStyle={layout.columns > 1 ? styles.columnRow : undefined}
           data={orderedHits}
+          initialNumToRender={12}
+          maxToRenderPerBatch={10}
+          windowSize={7}
           keyExtractor={(item, idx) =>
             `${item.kind}-${item.key}-${item.page_n ?? "0"}-${idx}`
           }

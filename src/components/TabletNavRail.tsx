@@ -54,12 +54,13 @@ export const TAB_NAV_ITEMS: readonly TabNavItem[] = [
 
 export function renderNavIcon(name: string, color: string, size: number) {
   try {
+    // Direct subpath import avoids bundling 19 unused @expo/vector-icons font families (~4 MB).
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const icons = require("@expo/vector-icons") as {
-      Ionicons?: React.ComponentType<{ name: string; color: string; size: number }>;
-    };
-    if (icons?.Ionicons) {
-      const Ionicons = icons.Ionicons;
+    const mod = require("@expo/vector-icons/Ionicons") as
+      | React.ComponentType<{ name: string; color: string; size: number }>
+      | { default?: React.ComponentType<{ name: string; color: string; size: number }> };
+    const Ionicons = typeof mod === "function" ? mod : mod?.default;
+    if (Ionicons) {
       return <Ionicons name={name} color={color} size={size} />;
     }
   } catch {
