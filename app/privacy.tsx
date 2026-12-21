@@ -1,0 +1,105 @@
+import React from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
+import { WebsiteLink } from "../src/components/WebsiteLink";
+import { useScaledStyles, useTheme } from "../src/theme/ThemeContext";
+import { useLayout } from "../src/theme/useLayout";
+
+export default function PrivacyScreen() {
+  const styles = useScaledStyles(baseStyles);
+  const { colors, radii, fontFamilies } = useTheme();
+  const layout = useLayout();
+
+  const section = (title: string, bullets: string[]) => (
+    <View
+      key={title}
+      style={[
+        styles.card,
+        {
+          backgroundColor: colors.surface,
+          borderColor: colors.rule,
+          borderRadius: radii.radius,
+        },
+      ]}
+    >
+      <Text
+        accessibilityRole="header"
+        style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}
+      >
+        {title}
+      </Text>
+      {bullets.map((line) => (
+        <Text
+          key={line}
+          style={[styles.body, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
+        >
+          • {line}
+        </Text>
+      ))}
+    </View>
+  );
+
+  return (
+    <ScrollView
+      style={{ flex: 1, backgroundColor: colors["page-bg"] }}
+      contentContainerStyle={[
+        styles.container,
+        { maxWidth: layout.proseMaxWidth, width: "100%", alignSelf: "center" },
+      ]}
+    >
+      <Text
+        accessibilityRole="header"
+        style={[styles.title, { color: colors.ink, fontFamily: fontFamilies.display }]}
+      >
+        Privacy & Data
+      </Text>
+      <Text style={[styles.body, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+        Glass Government is built for civic research with no accounts, no analytics, and no tracking.
+      </Text>
+
+      {section("No accounts, no tracking", [
+        "There are no accounts and no sign-in.",
+        "The app has no analytics, crash reporting, advertising, or push-notification servers.",
+        "Like any website, our servers see the IP address of each request the app makes.",
+      ])}
+
+      {section("Where the app connects", [
+        "glassgovernment.org: Reading Room catalog and files, power maps, meeting feeds, and calendar feeds.",
+        "legis.glassgovernment.org: live meeting, agenda, vote, and legislation data.",
+        "Official external links (Legistar, city and county sites, archive.org, foiafriend.org) open in your browser.",
+      ])}
+
+      {section("Optional address lookup", [
+        "Find Your District works offline from your 5-digit ZIP code.",
+        "If you enter a street address instead, it is sent only when you ask to legis.glassgovernment.org/legiskit/wi-lookup and is never saved on your device.",
+      ])}
+
+      {section("Permissions", [
+        "Calendar: used only when you tap Add to calendar on a meeting.",
+        "Notifications: local-only meeting and 10-business-day open records follow-up reminders.",
+        "Background audio / media service: used only while Read Aloud is playing.",
+        "The app never asks for your location, contacts, camera, microphone, or photos.",
+      ])}
+
+      {section("What stays on your device", [
+        "Reading Room catalog, search index, and files you save offline.",
+        "Saved dossiers, favorites, starred bodies, watched searches, meeting comment notes, and open records request drafts.",
+        "Open records requests are handed off to your own email app or share sheet; nothing is stored on our servers.",
+        "The optional Developer bridge in Settings is off by default and connects only to localhost (127.0.0.1).",
+        "Settings -> Wipe all local data deletes the local database, saved files, reminders, and preferences.",
+      ])}
+
+      <View style={styles.linkWrap}>
+        <WebsiteLink label="Visit glassgovernment.org" />
+      </View>
+    </ScrollView>
+  );
+}
+
+const baseStyles = StyleSheet.create({
+  container: { padding: 16, gap: 12 },
+  title: { fontSize: 22, fontWeight: "700" },
+  card: { borderWidth: 1, padding: 14, gap: 8 },
+  heading: { fontSize: 17, fontWeight: "700" },
+  body: { fontSize: 15, lineHeight: 22 },
+  linkWrap: { marginTop: 4, alignItems: "flex-start" },
+});

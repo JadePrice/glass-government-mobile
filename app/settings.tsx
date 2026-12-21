@@ -361,6 +361,17 @@ export default function SettingsScreen() {
           <WebsiteLink label="Visit glassgovernment.org" />
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel="Privacy and data"
+            accessibilityHint="Shows what the app collects, sends, and keeps on this device."
+            onPress={() => openRoute("/privacy")}
+            style={chip(false)}
+          >
+            <Text style={[styles.chipText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+              Privacy & data
+            </Text>
+          </Pressable>
+          <Pressable
+            accessibilityRole="button"
             accessibilityLabel="Feeds and exports"
             accessibilityHint="Opens RSS feeds and local dossier export options."
             onPress={() => setFeedsOpen(true)}

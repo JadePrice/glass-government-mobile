@@ -37,9 +37,13 @@ Everything below is stored only on your phone or tablet, in the app's own storag
 
 - The Reading Room catalog, search index, and any records you save offline
 - Meetings, agenda items and short-lived copies of live data
-- Saved: dossiers, favorites, starred public bodies, reminders
-- Your settings (text size, theme, jurisdiction)
+- Saved: dossiers, favorites, starred public bodies, reminders, watched searches, local meeting comment notes, and open records request drafts/tracking (`foia_requests`)
+- Your settings (text size, theme, colorblind-safe palette, jurisdiction)
 - Your last five Library searches, shown as suggestions. Searches never leave the device; **Clear** in the suggestion list forgets them.
+
+Open records requests drafted in the app are handed off to your own email app (`mailto:`) or share sheet; nothing is sent through our servers.
+
+The optional **Developer bridge** in Settings is off by default and connects only to `ws://127.0.0.1:8765` on localhost for automated testing.
 
 Dossier export makes a JSON file only when you tap Export, and you choose where it goes.
 
