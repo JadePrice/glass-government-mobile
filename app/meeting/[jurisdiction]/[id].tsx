@@ -16,6 +16,7 @@ import { GapBanner } from "../../../src/components/GapBanner";
 import { isAllowedExternalUrl } from "../../../src/data/allowlist";
 import { getAppDb } from "../../../src/data/db";
 import { loadMeetingNote, saveMeetingNote } from "../../../src/data/meetingNotes";
+import { openRoute } from "../../../src/reader/nav";
 import {
   addToDossier,
   createDossier,
@@ -549,6 +550,34 @@ export default function MeetingDetailScreen() {
                 ]}
               >
                 Save to Dossier
+              </Text>
+            </Pressable>
+
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Draft open records request for this meeting"
+              onPress={() => {
+                openRoute(
+                  `/request/new?jurisdiction=${encodeURIComponent(jurisdiction)}&topic=${encodeURIComponent(liveDetail?.body_name || staticEvent?.body || "Public Meeting")}&source=${encodeURIComponent(`meeting:${jurisdiction}:${id}`)}`,
+                );
+              }}
+              style={[
+                styles.actionBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text
+                style={[
+                  styles.actionBtnText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                ]}
+              >
+                Draft records request
               </Text>
             </Pressable>
 

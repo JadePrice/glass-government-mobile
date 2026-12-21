@@ -1,0 +1,232 @@
+import { assertAllowedFetchUrl } from "./allowlist";
+import type { SqliteAdapter } from "./db";
+
+export const STATIC_FOIA_TEMPLATES_URL =
+  "https://glassgovernment.org/feeds/data/foia-templates.v1.json";
+
+export interface FoiaAgencyTemplate {
+  jurisdiction: string;
+  agency_slug: string;
+  agency_name: string;
+  custodian_email: string | null;
+  portal_url: string | null;
+  statute_cite: string;
+  response_business_days: number;
+  fee_waiver_clause: string;
+}
+
+export interface FoiaRequestRow {
+  id: string;
+  dossier_id: string | null;
+  jurisdiction: string;
+  agency_name: string;
+  custodian_email: string;
+  subject: string;
+  body: string;
+  source_context: string;
+  status: "draft" | "sent" | "responded" | "closed";
+  sent_at: string | null;
+  follow_up_at: string | null;
+  notification_id: string | null;
+  attached_pdf_uri: string | null;
+  created_at: string;
+}
+
+export const FALLBACK_FOIA_TEMPLATES: readonly FoiaAgencyTemplate[] = [
+  {
+    jurisdiction: "madison",
+    agency_slug: "city-of-madison-clerk",
+    agency_name: "City of Madison Clerk / Records Custodian",
+    custodian_email: "clerk@cityofmadison.com",
+    portal_url: "https://www.cityofmadison.com/clerk",
+    statute_cite: "Wis. Stat. §§ 19.31–19.39",
+    response_business_days: 10,
+    fee_waiver_clause:
+      "Because these records concern public oversight and governance, please waive fees or notify me before incurring charges exceeding $25. Please provide responsive records in electronic format.",
+  },
+  {
+    jurisdiction: "madison",
+    agency_slug: "mpd-records",
+    agency_name: "Madison Police Department Records",
+    custodian_email: "mpdrecords@cityofmadison.com",
+    portal_url: "https://www.cityofmadison.com/police",
+    statute_cite: "Wis. Stat. §§ 19.31–19.39",
+    response_business_days: 10,
+    fee_waiver_clause:
+      "Because these records concern public oversight and policing transparency, please waive fees or notify me before incurring charges exceeding $25. Please provide responsive records in electronic format.",
+  },
+  {
+    jurisdiction: "dane",
+    agency_slug: "dane-county-clerk",
+    agency_name: "Dane County Clerk / Records Custodian",
+    custodian_email: "clerk@danecounty.gov",
+    portal_url: "https://www.danecounty.gov",
+    statute_cite: "Wis. Stat. §§ 19.31–19.39",
+    response_business_days: 10,
+    fee_waiver_clause:
+      "Because these records concern public oversight and county governance, please waive fees or notify me before incurring charges exceeding $25. Please provide responsive records in electronic format.",
+  },
+];
+
+export async function fetchFoiaTemplates(
+  fetchImpl?: typeof fetch,
+): Promise<FoiaAgencyTemplate[]> {
+  try {
+    const fetcher = fetchImpl ?? fetch;
+    const url = assertAllowedFetchUrl(STATIC_FOIA_TEMPLATES_URL).toString();
+    const res = await fetcher(url, { cache: "no-store" });
+    if (!res.ok) return [...FALLBACK_FOIA_TEMPLATES];
+    const data = (await res.json()) as { templates?: FoiaAgencyTemplate[] };
+    if (Array.isArray(data?.templates) && data.templates.length > 0) {
+      return data.templates;
+    }
+    return [...FALLBACK_FOIA_TEMPLATES];
+  } catch {
+    return [...FALLBACK_FOIA_TEMPLATES];
+  }
+}
+
+export function buildRequestDraft(opts: {
+  template: FoiaAgencyTemplate;
+  topic: string;
+  dateFrom?: string;
+  dateTo?: string;
+  recordTypes?: string[];
+}): { subject: string; body: string } {
+  const topic = opts.topic.trim() || "public records";
+  const types =
+    opts.recordTypes && opts.recordTypes.length > 0
+      ? opts.recordTypes.join(", ")
+      : "emails, memos, contracts, and related records";
+  const dateRange =
+    opts.dateFrom || opts.dateTo
+      ? ` for the period ${opts.dateFrom || "earliest available"} through ${opts.dateTo || "present"}`
+      : "";
+  const subject = `Open Records Request (${opts.template.statute_cite}): ${topic}`;
+  const body = [
+    `Dear ${opts.template.agency_name},`,
+    "",
+    `Pursuant to the Wisconsin Open Records Law (${opts.template.statute_cite}), I am requesting copies of ${types} concerning ${topic}${dateRange}.`,
+    "",
+    opts.template.fee_waiver_clause,
+    "",
+    `Under Wis. Stat. § 19.35(4)(a), please respond as soon as practicable and without delay (typically within ${opts.template.response_business_days} business days). If any portion of this request is denied, please cite the specific statutory exemption in writing.`,
+    "",
+    "Thank you for your assistance.",
+  ].join("\n");
+  return { subject, body };
+}
+
+export function addBusinessDaysIso(from: Date, businessDays: number): string {
+  const d = new Date(from.getTime());
+  let remaining = Math.max(0, Math.floor(businessDays));
+  while (remaining > 0) {
+    d.setDate(d.getDate() + 1);
+    const dow = d.getDay();
+    if (dow !== 0 && dow !== 6) remaining--;
+  }
+  return d.toISOString();
+}
+
+export function buildMailtoUrl(to: string, subject: string, body: string): string {
+  const recipient = encodeURIComponent(to.trim());
+  const params = `subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
+  return `mailto:${recipient}?${params}`;
+}
+
+export async function createFoiaRequest(
+  db: SqliteAdapter,
+  input: {
+    id?: string;
+    dossier_id?: string | null;
+    jurisdiction: string;
+    agency_name: string;
+    custodian_email?: string;
+    subject: string;
+    body: string;
+    source_context?: string;
+    status?: FoiaRequestRow["status"];
+    follow_up_at?: string | null;
+    notification_id?: string | null;
+  },
+): Promise<FoiaRequestRow> {
+  const now = new Date().toISOString();
+  const row: FoiaRequestRow = {
+    id: input.id ?? `foia-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    dossier_id: input.dossier_id ?? null,
+    jurisdiction: input.jurisdiction,
+    agency_name: input.agency_name,
+    custodian_email: input.custodian_email ?? "",
+    subject: input.subject,
+    body: input.body,
+    source_context: input.source_context ?? "",
+    status: input.status ?? "draft",
+    sent_at: input.status === "sent" ? now : null,
+    follow_up_at: input.follow_up_at ?? null,
+    notification_id: input.notification_id ?? null,
+    attached_pdf_uri: null,
+    created_at: now,
+  };
+  await db.runAsync(
+    `INSERT INTO foia_requests (
+      id, dossier_id, jurisdiction, agency_name, custodian_email,
+      subject, body, source_context, status, sent_at, follow_up_at,
+      notification_id, attached_pdf_uri, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      row.id,
+      row.dossier_id,
+      row.jurisdiction,
+      row.agency_name,
+      row.custodian_email,
+      row.subject,
+      row.body,
+      row.source_context,
+      row.status,
+      row.sent_at,
+      row.follow_up_at,
+      row.notification_id,
+      row.attached_pdf_uri,
+      row.created_at,
+    ],
+  );
+  return row;
+}
+
+export async function listFoiaRequests(db: SqliteAdapter): Promise<FoiaRequestRow[]> {
+  try {
+    const rows = await db.getAllAsync<FoiaRequestRow>(
+      "SELECT * FROM foia_requests ORDER BY created_at DESC",
+    );
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+}
+
+export async function markFoiaRequestSent(
+  db: SqliteAdapter,
+  id: string,
+  followUpAt?: string | null,
+): Promise<void> {
+  const now = new Date().toISOString();
+  await db.runAsync(
+    "UPDATE foia_requests SET status = 'sent', sent_at = ?, follow_up_at = ? WHERE id = ?",
+    [now, followUpAt ?? null, id],
+  );
+}
+
+export async function attachFoiaResponsePdf(
+  db: SqliteAdapter,
+  id: string,
+  uri: string,
+): Promise<void> {
+  await db.runAsync(
+    "UPDATE foia_requests SET status = 'responded', attached_pdf_uri = ? WHERE id = ?",
+    [uri, id],
+  );
+}
+
+export async function deleteFoiaRequest(db: SqliteAdapter, id: string): Promise<void> {
+  await db.runAsync("DELETE FROM foia_requests WHERE id = ?", [id]);
+}

@@ -28,7 +28,15 @@ import { dossierToMarkdownBrief, shareExportText } from "../../../src/data/dataE
 import { deleteOfflineRecord, getStorageSummary } from "../../../src/data/downloader";
 import { listRecords } from "../../../src/data/roomSync";
 import { listFavorites, toggleFavorite } from "../../../src/data/favorites";
-import { useFocusEffectSafe } from "../../../src/reader/nav";
+import {
+  addBusinessDaysIso,
+  attachFoiaResponsePdf,
+  deleteFoiaRequest,
+  listFoiaRequests,
+  markFoiaRequestSent,
+  type FoiaRequestRow,
+} from "../../../src/data/foiaRequests";
+import { openRoute, useFocusEffectSafe } from "../../../src/reader/nav";
 import {
   minTouchTargetStyle,
   useTheme,
@@ -116,6 +124,7 @@ export default function DossiersScreen() {
   const [starred, setStarred] = useState<StarredBodyRow[]>([]);
   const [downloadedRecords, setDownloadedRecords] = useState<StoredRecord[]>([]);
   const [favoriteRecords, setFavoriteRecords] = useState<StoredRecord[]>([]);
+  const [foiaRequests, setFoiaRequests] = useState<FoiaRequestRow[]>([]);
   const [storageBytes, setStorageBytes] = useState<number>(0);
 
   const [feedback, setFeedback] = useState<string | null>(null);
@@ -124,13 +133,15 @@ export default function DossiersScreen() {
     setLoading(true);
     try {
       const db = await getAppDb();
-      const [dosList, starredRaw, summary, allRecords, favRows] = await Promise.all([
+      const [dosList, starredRaw, summary, allRecords, favRows, foiaRows] = await Promise.all([
         listDossiers(db),
         listStarredBodies(db),
         getStorageSummary(db),
         listRecords(db),
         listFavorites(db).catch(() => []),
+        listFoiaRequests(db).catch(() => []),
       ]);
+      setFoiaRequests(Array.isArray(foiaRows) ? foiaRows : []);
 
       const dList = Array.isArray(dosList) ? dosList : [];
       setDossiers(dList);
@@ -844,6 +855,136 @@ export default function DossiersScreen() {
                     Remove
                   </Text>
                 </Pressable>
+              </View>
+            ))
+          )}
+        </View>
+
+        {/* Records Requests */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.rule,
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+            <Text
+              accessibilityRole="header"
+              style={[styles.sectionHeading, { color: colors.ink, fontFamily: fontFamilies.display }]}
+            >
+              Records Requests
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="New open records request"
+              onPress={() => openRoute("/request/new")}
+              style={[
+                styles.smallBtn,
+                minTouchTargetStyle,
+                activeButtonStyle.container,
+                { borderRadius: radii.radius },
+              ]}
+            >
+              <Text style={[styles.smallBtnText, activeButtonStyle.text, { fontFamily: fontFamilies.display }]}>
+                New Request
+              </Text>
+            </Pressable>
+          </View>
+          {foiaRequests.length === 0 ? (
+            <GapBanner
+              kind="none_listed"
+              subject="Records requests"
+              reason="No open records requests drafted yet. Tap New Request or draft one from any meeting."
+            />
+          ) : (
+            foiaRequests.map((req) => (
+              <View key={req.id} style={[styles.starredRow, { borderBottomColor: colors.rule }]}>
+                <View style={styles.starredInfo}>
+                  <Text style={[styles.starredName, { color: colors.ink, fontFamily: fontFamilies.body }]}>
+                    {req.subject}
+                  </Text>
+                  <Text style={[styles.starredJur, { color: colors["ink-soft"], fontFamily: fontFamilies.display }]}>
+                    {[req.agency_name, req.status.toUpperCase(), req.follow_up_at ? `Follow up ${req.follow_up_at.slice(0, 10)}` : null]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </Text>
+                </View>
+                <View style={styles.dossierActions}>
+                  {req.status === "draft" ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Mark ${req.subject} as sent`}
+                      onPress={() => {
+                        void (async () => {
+                          const db = await getAppDb();
+                          await markFoiaRequestSent(db, req.id, addBusinessDaysIso(new Date(), 10));
+                          await loadAll();
+                        })();
+                      }}
+                      style={[
+                        styles.smallBtn,
+                        minTouchTargetStyle,
+                        { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius },
+                      ]}
+                    >
+                      <Text style={[styles.smallBtnText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                        Mark sent
+                      </Text>
+                    </Pressable>
+                  ) : null}
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Attach response PDF to ${req.subject}`}
+                    onPress={() => {
+                      void (async () => {
+                        try {
+                          // eslint-disable-next-line @typescript-eslint/no-require-imports
+                          const DocumentPicker = require("expo-document-picker") as typeof import("expo-document-picker");
+                          const picked = await DocumentPicker.getDocumentAsync({ type: ["application/pdf"], copyToCacheDirectory: true });
+                          if (picked.canceled || !picked.assets?.[0]?.uri) return;
+                          const db = await getAppDb();
+                          await attachFoiaResponsePdf(db, req.id, picked.assets[0].uri);
+                          await loadAll();
+                        } catch {
+                          // Ignore outside native picker
+                        }
+                      })();
+                    }}
+                    style={[
+                      styles.smallBtn,
+                      minTouchTargetStyle,
+                      { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius },
+                    ]}
+                  >
+                    <Text style={[styles.smallBtnText, { color: colors.link, fontFamily: fontFamilies.display }]}>
+                      {req.attached_pdf_uri ? "PDF attached" : "Attach PDF"}
+                    </Text>
+                  </Pressable>
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={`Delete request ${req.subject}`}
+                    onPress={() => {
+                      void (async () => {
+                        const db = await getAppDb();
+                        await deleteFoiaRequest(db, req.id);
+                        await loadAll();
+                      })();
+                    }}
+                    style={[
+                      styles.smallBtn,
+                      minTouchTargetStyle,
+                      { borderColor: status["bad-border"], backgroundColor: status["bad-bg"], borderRadius: radii.radius },
+                    ]}
+                  >
+                    <Text style={[styles.smallBtnText, { color: status["bad-ink"], fontFamily: fontFamilies.display }]}>
+                      Delete
+                    </Text>
+                  </Pressable>
+                </View>
               </View>
             ))
           )}

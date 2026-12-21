@@ -180,6 +180,23 @@ CREATE TABLE IF NOT EXISTS meeting_notes (
   updated_at TEXT NOT NULL,
   PRIMARY KEY (jurisdiction, event_id)
 );
+
+CREATE TABLE IF NOT EXISTS foia_requests (
+  id TEXT PRIMARY KEY,
+  dossier_id TEXT,
+  jurisdiction TEXT NOT NULL,
+  agency_name TEXT NOT NULL,
+  custodian_email TEXT NOT NULL DEFAULT '',
+  subject TEXT NOT NULL,
+  body TEXT NOT NULL,
+  source_context TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT 'draft',
+  sent_at TEXT,
+  follow_up_at TEXT,
+  notification_id TEXT,
+  attached_pdf_uri TEXT,
+  created_at TEXT NOT NULL
+);
 `;
 
 /**
