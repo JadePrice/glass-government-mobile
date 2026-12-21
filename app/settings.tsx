@@ -15,6 +15,7 @@ import {
   type CoverSizePref,
   type DefaultRecordViewPref,
   type LayoutModePref,
+  type PalettePref,
   type ThemeMode,
 } from "../src/theme/ThemeContext";
 import { useLayout } from "../src/theme/useLayout";
@@ -23,6 +24,15 @@ const MODES: { mode: ThemeMode; label: string; hint: string }[] = [
   { mode: "system", label: "Match device", hint: "Follows the device's Light or Dark setting." },
   { mode: "light", label: "Light", hint: "Always light." },
   { mode: "dark", label: "Dark", hint: "Always dark." },
+];
+
+const PALETTES: { value: PalettePref; label: string; hint: string }[] = [
+  { value: "default", label: "Standard palette", hint: "Uses the default editorial color palette." },
+  {
+    value: "colorblind",
+    label: "Colorblind-safe",
+    hint: "Uses high-contrast blue, amber, and plum colors that avoid red and green ambiguity.",
+  },
 ];
 
 const LAYOUT_MODES: { value: LayoutModePref; label: string; hint: string }[] = [
@@ -54,6 +64,8 @@ export default function SettingsScreen() {
     activeButtonStyle,
     mode,
     setMode,
+    palette,
+    setPalette,
     textScale,
     setTextScale,
     layoutMode,
@@ -140,6 +152,36 @@ export default function SettingsScreen() {
         })}
       </View>
 
+      <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+        Colorblind-safe palette
+      </Text>
+      <View style={styles.row} accessibilityRole="radiogroup" accessibilityLabel="Colorblind-safe palette">
+        {PALETTES.map((opt) => {
+          const selected = palette === opt.value;
+          return (
+            <Pressable
+              key={opt.value}
+              accessibilityRole="radio"
+              accessibilityLabel={opt.label}
+              accessibilityHint={opt.hint}
+              accessibilityState={{ selected, checked: selected }}
+              onPress={() => setPalette(opt.value)}
+              style={chip(selected)}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                  selected ? activeButtonStyle.text : null,
+                ]}
+              >
+                {opt.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
         Text size
       </Text>
@@ -150,6 +192,7 @@ export default function SettingsScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Smaller text, now ${textScaleLabel(textScale)}`}
+          accessibilityHint="Decreases app text size by one step."
           accessibilityState={{ disabled: !canSmaller }}
           disabled={!canSmaller}
           onPress={() => setTextScale(TEXT_SCALE_STEPS[step - 1])}
@@ -159,6 +202,7 @@ export default function SettingsScreen() {
         </Pressable>
         <Text
           accessibilityLiveRegion="polite"
+          accessibilityLabel={`Text size ${textScaleLabel(textScale)}`}
           style={[styles.scaleValue, { color: colors.ink, fontFamily: fontFamilies.display }]}
         >
           {Math.round(textScale * 100)}%
@@ -166,6 +210,7 @@ export default function SettingsScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Larger text, now ${textScaleLabel(textScale)}`}
+          accessibilityHint="Increases app text size by one step."
           accessibilityState={{ disabled: !canLarger }}
           disabled={!canLarger}
           onPress={() => setTextScale(TEXT_SCALE_STEPS[step + 1])}
@@ -314,6 +359,7 @@ export default function SettingsScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Feeds and exports"
+            accessibilityHint="Opens RSS feeds and local dossier export options."
             onPress={() => setFeedsOpen(true)}
             style={chip(false)}
           >

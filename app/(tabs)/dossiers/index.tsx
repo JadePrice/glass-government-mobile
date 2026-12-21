@@ -336,6 +336,10 @@ export default function DossiersScreen() {
               onChangeText={setNewName}
               placeholder="New dossier name"
               placeholderTextColor={colors["ink-soft"]}
+              returnKeyType="done"
+              onSubmitEditing={() => {
+                void handleCreate();
+              }}
               accessibilityLabel="New dossier name"
               style={[
                 styles.input,
@@ -354,6 +358,10 @@ export default function DossiersScreen() {
               onChangeText={setNewDesc}
               placeholder="Optional note or topic description"
               placeholderTextColor={colors["ink-soft"]}
+              returnKeyType="done"
+              onSubmitEditing={() => {
+                void handleCreate();
+              }}
               accessibilityLabel="Optional dossier description"
               style={[
                 styles.input,
@@ -508,6 +516,10 @@ export default function DossiersScreen() {
                       <TextInput
                         value={renameText}
                         onChangeText={setRenameText}
+                        returnKeyType="done"
+                        onSubmitEditing={() => {
+                          void handleRename(dossier.id);
+                        }}
                         accessibilityLabel="Rename dossier input"
                         style={[
                           styles.renameInput,

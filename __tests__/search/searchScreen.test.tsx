@@ -4,11 +4,31 @@ import TestRenderer, { act, type ReactTestInstance } from "react-test-renderer";
 import type { SearchHit } from "../../src/types/contracts";
 
 const mockSearchAll = jest.fn<Promise<SearchHit[]>, [unknown, unknown]>();
+const mockListRecords = jest.fn<Promise<unknown[]>, [unknown]>(async () => []);
 
 jest.mock(
   "../../src/data/db",
   () => ({
     getAppDb: async () => ({}),
+  }),
+  { virtual: true },
+);
+
+jest.mock(
+  "../../src/data/roomSync",
+  () => ({
+    listRecords: (db: unknown) => mockListRecords(db),
+  }),
+  { virtual: true },
+);
+
+jest.mock(
+  "../../src/data/librarySearch",
+  () => ({
+    ...jest.requireActual("../../src/data/librarySearch"),
+    loadRecentSearches: async () => [],
+    rememberSearch: async (_db: unknown, q: string) => [q],
+    clearRecentSearches: async () => {},
   }),
   { virtual: true },
 );
@@ -161,5 +181,46 @@ describe("SearchScreen tight vs loose grouping", () => {
     const filteredTexts = collectText(renderer.root);
     expect(filteredTexts).toContain("Madison ALPR Record");
     expect(filteredTexts).not.toContain("Bend Axon Record");
+  });
+
+  it("shows common suggestions and recently added records when query is empty", async () => {
+    mockListRecords.mockResolvedValueOnce([
+      {
+        slug: "recent-1",
+        title: "Newly Added Surveillance Contract",
+        agency: "City of Madison",
+        added: "2026-12-18",
+        date: "2026-12-18",
+      },
+    ]);
+    mockSearchAll.mockResolvedValue([]);
+
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <ThemeProvider initialMode="light">
+          <SearchScreen />
+        </ThemeProvider>,
+      );
+      await Promise.resolve();
+    });
+
+    const texts = collectText(renderer.root);
+    expect(texts).toContain("Common suggestions");
+    expect(texts).toContain("ALPR");
+    expect(texts).toContain("Recently added");
+    expect(texts).toContain("Newly Added Surveillance Contract");
+
+    const alprChip = renderer.root.findAllByType(Pressable).find(
+      (n) => n.props.accessibilityLabel === "Search for ALPR",
+    );
+    expect(alprChip).toBeDefined();
+    await act(async () => {
+      alprChip!.props.onPress();
+    });
+    const input = renderer.root.findByProps({
+      accessibilityLabel: "Search records and meetings",
+    });
+    expect(input.props.value).toBe("ALPR");
   });
 });

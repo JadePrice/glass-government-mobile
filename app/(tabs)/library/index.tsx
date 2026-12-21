@@ -63,7 +63,8 @@ import {
 import { useFocusEffectSafe } from "../../../src/reader/nav";
 import { listPowerMaps } from "../../../src/data/powerMaps";
 import type { PowerMap } from "../../../src/types/contracts";
-import { listFavoriteSlugs } from "../../../src/data/favorites";
+import { listFavoriteSlugs, toggleFavorite } from "../../../src/data/favorites";
+import { renderNavIcon } from "../../../src/components/TabletNavRail";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
 import type { ReadingRoomCollectionMeta, SearchHit, StoredRecord } from "../../../src/types/contracts";
@@ -694,24 +695,47 @@ export default function LibraryScreen() {
             </View>
           ) : null}
 
-          {isFav ? (
-            <View
-              style={[
+          <Pressable
+            focusable
+            accessibilityRole="button"
+            accessibilityLabel={
+              isFav ? `Remove ${rec.title} from Favorites` : `Add ${rec.title} to Favorites`
+            }
+            accessibilityState={{ selected: isFav }}
+            onPress={() => {
+              void getAppDb()
+                .then((db) => toggleFavorite(db, rec.slug))
+                .then((next) => {
+                  setFavoriteSlugs((prev) => {
+                    const copy = new Set(prev);
+                    if (next) copy.add(rec.slug);
+                    else copy.delete(rec.slug);
+                    return copy;
+                  });
+                })
+                .catch(() => {});
+            }}
+            style={(state) => {
+              const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
+              return [
                 styles.pill,
+                minTouchTargetStyle,
                 {
-                  borderColor: colors.rule,
-                  backgroundColor: colors["surface-sunk"],
+                  justifyContent: "center",
+                  alignItems: "center",
+                  borderColor: focused ? colors.ink : isFav ? "#d49b00" : colors.rule,
+                  backgroundColor: hovered ? colors["surface-sunk"] : colors.surface,
                   borderRadius: radii.radiusPill,
                 },
-              ]}
-            >
-              <Text
-                style={[styles.pillText, { color: colors.ink, fontFamily: fontFamilies.display }]}
-              >
-                {"\u2605 Favorite"}
-              </Text>
-            </View>
-          ) : null}
+              ];
+            }}
+          >
+            {renderNavIcon(
+              isFav ? "star" : "star-outline",
+              isFav ? "#d49b00" : colors["ink-soft"],
+              18,
+            )}
+          </Pressable>
 
           {isDownloaded ? (
             <View

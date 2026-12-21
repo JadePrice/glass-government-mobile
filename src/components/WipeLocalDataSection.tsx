@@ -50,6 +50,7 @@ export function WipeLocalDataSection() {
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Wipe all local data"
+        accessibilityHint="Opens a confirmation dialog to remove all saved dossiers, bookmarks, and offline files."
         onPress={() => setConfirmOpen(true)}
         style={[
           styles.button,
@@ -73,12 +74,16 @@ export function WipeLocalDataSection() {
       <Modal visible={confirmOpen} transparent animationType="fade" onRequestClose={() => setConfirmOpen(false)}>
         <View style={styles.backdrop}>
           <View
+            accessibilityViewIsModal
             style={[
               styles.modalCard,
               { backgroundColor: colors.surface, borderColor: colors.rule, borderRadius: radii.radius },
             ]}
           >
-            <Text style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+            <Text
+              accessibilityRole="header"
+              style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}
+            >
               Wipe all local data?
             </Text>
             <Text style={[styles.body, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
@@ -89,6 +94,7 @@ export function WipeLocalDataSection() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Cancel wipe"
+                accessibilityHint="Closes the dialog without deleting any local data."
                 onPress={() => setConfirmOpen(false)}
                 style={[
                   styles.button,
@@ -101,6 +107,7 @@ export function WipeLocalDataSection() {
               <Pressable
                 accessibilityRole="button"
                 accessibilityLabel="Confirm wipe all local data"
+                accessibilityHint="Permanently deletes all local dossiers, bookmarks, favorites, and offline files."
                 accessibilityState={{ disabled: busy }}
                 disabled={busy}
                 onPress={() => {

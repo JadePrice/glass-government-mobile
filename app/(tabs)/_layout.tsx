@@ -50,14 +50,33 @@ function readCurrentPathname(): string {
 }
 
 function SettingsButton() {
-  const { colors } = useTheme();
+  const { colors, radii } = useTheme();
   return (
     <Pressable
+      focusable
       accessibilityRole="button"
       accessibilityLabel="Settings"
       accessibilityHint="Appearance, text size and the self-test."
       onPress={() => openRoute("/settings")}
-      style={[minTouchTargetStyle, { justifyContent: "center", alignItems: "center", marginLeft: 8 }]}
+      style={(state) => {
+        const { pressed, hovered, focused } = state as {
+          pressed: boolean;
+          hovered?: boolean;
+          focused?: boolean;
+        };
+        return [
+          minTouchTargetStyle,
+          {
+            justifyContent: "center",
+            alignItems: "center",
+            marginLeft: 8,
+            borderRadius: radii.radius,
+            borderWidth: focused ? 1 : 0,
+            borderColor: focused ? colors.ink : "transparent",
+            backgroundColor: hovered || pressed ? colors["surface-sunk"] : "transparent",
+          },
+        ];
+      }}
     >
       {renderNavIcon("settings-outline", colors.ink, 22)}
     </Pressable>

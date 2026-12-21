@@ -30,6 +30,7 @@ import { resolveViewerSource } from "../../src/reader/viewerSource";
 import { savedCopyCheckLine, tidyRecordSummary } from "../../src/data/libraryView";
 import { getAppDb } from "../../src/data/db";
 import { isFavorite, toggleFavorite } from "../../src/data/favorites";
+import { renderNavIcon } from "../../src/components/TabletNavRail";
 import {
   addToDossier,
   createDossier,
@@ -864,6 +865,7 @@ export default function RecordDetailScreen() {
             ) : null}
 
             <Pressable
+              focusable
               accessibilityRole="switch"
               accessibilityLabel="Favorite"
               accessibilityHint={
@@ -873,23 +875,33 @@ export default function RecordDetailScreen() {
               onPress={() => {
                 void handleToggleFavorite();
               }}
-              style={[
-                styles.actionBtn,
-                minTouchTargetStyle,
-                favorite
-                  ? activeButtonStyle.container
-                  : { borderColor: colors.rule, backgroundColor: colors["surface-sunk"] },
-                { borderRadius: radii.radius },
-              ]}
+              style={(state) => {
+                const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
+                return [
+                  styles.actionBtn,
+                  minTouchTargetStyle,
+                  {
+                    flexDirection: "row",
+                    gap: 6,
+                    borderColor: focused ? colors.ink : favorite ? "#d49b00" : colors.rule,
+                    backgroundColor: hovered ? colors.surface : colors["surface-sunk"],
+                    borderRadius: radii.radius,
+                  },
+                ];
+              }}
             >
+              {renderNavIcon(
+                favorite ? "star" : "star-outline",
+                favorite ? "#d49b00" : colors["ink-soft"],
+                18,
+              )}
               <Text
                 style={[
                   styles.actionBtnText,
-                  favorite ? activeButtonStyle.text : { color: colors.ink },
-                  { fontFamily: fontFamilies.display },
+                  { color: colors.ink, fontFamily: fontFamilies.display },
                 ]}
               >
-                {favorite ? "\u2605 Favorited" : "\u2606 Favorite"}
+                {favorite ? "Favorited" : "Favorite"}
               </Text>
             </Pressable>
 

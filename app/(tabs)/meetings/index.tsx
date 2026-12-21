@@ -19,6 +19,7 @@ import {
   isoDateParts,
   MeetingsCalendar,
 } from "../../../src/components/MeetingsCalendar";
+import { renderNavIcon } from "../../../src/components/TabletNavRail";
 import { ZipFinderModal } from "../../../src/components/ZipFinderModal";
 import { meetingsToCsv, shareExportText } from "../../../src/data/dataExport";
 import { getAppDb } from "../../../src/data/db";
@@ -318,11 +319,19 @@ export default function MeetingsScreen() {
         if (parsed.failed || liveRaw.data === null) {
           setLiveRegMap(new Map());
           setFreshnessMode(showedAny ? "cached" : "stale");
-          setLiveGap(
-            parsed.error ||
-              liveRaw.error ||
-              "Live registration status could not be refreshed; showing cached schedule.",
-          );
+          const detail = parsed.error || liveRaw.error;
+          if (icsRows.length > 0) {
+            setLiveGap(
+              detail
+                ? `Showing calendar schedule. ${detail}`
+                : "Showing calendar schedule; live Legistar updates could not be refreshed.",
+            );
+          } else {
+            setLiveGap(
+              detail ||
+                "Live registration status could not be refreshed; showing cached schedule.",
+            );
+          }
         } else {
           // A lean answer carries no registration; keep what we had and fill it in below.
           if (parsed.regMap.size > 0) setLiveRegMap(parsed.regMap);
@@ -534,6 +543,7 @@ export default function MeetingsScreen() {
           </Pressable>
 
           <Pressable
+            focusable
             accessibilityRole="button"
             accessibilityLabel={
               isStarred ? `Unstar ${item.body}` : `Star ${item.body}`
@@ -542,27 +552,24 @@ export default function MeetingsScreen() {
             onPress={() => {
               void handleToggleStar(item.body);
             }}
-            style={[
-              styles.starBtn,
-              minTouchTargetStyle,
-              isStarred
-                ? activeButtonStyle.container
-                : {
-                    backgroundColor: colors["surface-sunk"],
-                    borderColor: colors.rule,
-                  },
-              { borderRadius: radii.radiusPill },
-            ]}
+            style={(state) => {
+              const { hovered, focused } = state as { hovered?: boolean; focused?: boolean };
+              return [
+                styles.starBtn,
+                minTouchTargetStyle,
+                {
+                  backgroundColor: hovered ? colors.surface : colors["surface-sunk"],
+                  borderColor: focused ? colors.ink : isStarred ? "#d49b00" : colors.rule,
+                  borderRadius: radii.radiusPill,
+                },
+              ];
+            }}
           >
-            <Text
-              style={[
-                styles.starBtnText,
-                isStarred ? activeButtonStyle.text : { color: colors.ink },
-                { fontFamily: fontFamilies.display },
-              ]}
-            >
-              {isStarred ? "Starred" : "Star"}
-            </Text>
+            {renderNavIcon(
+              isStarred ? "star" : "star-outline",
+              isStarred ? "#d49b00" : colors["ink-soft"],
+              20,
+            )}
           </Pressable>
         </View>
 
@@ -890,7 +897,11 @@ export default function MeetingsScreen() {
         </View>
 
         {liveGap ? (
-          <GapBanner kind="unavailable" subject="Live status" reason={liveGap} />
+          <GapBanner
+            kind="unavailable"
+            subject={events.length > 0 ? "Live Legistar updates" : "Live status"}
+            reason={liveGap}
+          />
         ) : null}
       </View>
 

@@ -8,7 +8,34 @@ import {
   savePrefs,
   saveSelectedJurisdiction,
 } from "../../src/data/prefs";
-import { clampTextScale, scaleStyles, ThemeProvider, type ThemePrefs } from "../../src/theme/ThemeContext";
+import {
+  clampTextScale,
+  resolveThemePalette,
+  scaleStyles,
+  ThemeProvider,
+  type ThemePrefs,
+} from "../../src/theme/ThemeContext";
+
+function hexToRgb(hex: string): [number, number, number] {
+  const clean = hex.replace("#", "");
+  const n = Number.parseInt(clean, 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+
+function relativeLuminance(hex: string): number {
+  const [r, g, b] = hexToRgb(hex).map((c) => {
+    const s = c / 255;
+    return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+function contrastRatio(a: string, b: string): number {
+  const l1 = relativeLuminance(a);
+  const l2 = relativeLuminance(b);
+  const [hi, lo] = l1 > l2 ? [l1, l2] : [l2, l1];
+  return (hi + 0.05) / (lo + 0.05);
+}
 
 function fakeDb() {
   const rows = new Map<string, string>();
@@ -29,6 +56,7 @@ describe("display preferences", () => {
     const db = fakeDb();
     expect(await loadPrefs(db as never)).toEqual({
       mode: "system",
+      palette: "default",
       textScale: 1.15,
       layoutMode: "auto",
       coverSize: "standard",
@@ -36,6 +64,7 @@ describe("display preferences", () => {
     });
     await savePrefs(db as never, {
       mode: "dark",
+      palette: "colorblind",
       textScale: 1.3,
       layoutMode: "split",
       coverSize: "large",
@@ -43,16 +72,19 @@ describe("display preferences", () => {
     });
     expect(await loadPrefs(db as never)).toEqual({
       mode: "dark",
+      palette: "colorblind",
       textScale: 1.3,
       layoutMode: "split",
       coverSize: "large",
       defaultRecordView: "text",
     });
     db.rows.set("pref_theme_mode", "sepia");
+    db.rows.set("pref_palette", "neon");
     db.rows.set("pref_text_scale", "9");
     db.rows.set("pref_layout_mode", "bogus");
     expect(await loadPrefs(db as never)).toEqual({
       mode: "system",
+      palette: "default",
       textScale: 2,
       layoutMode: "auto",
       coverSize: "large",
@@ -77,31 +109,58 @@ describe("display preferences", () => {
     expect(scaleStyles(base, 1)).toBe(base);
     expect(scaleStyles(base, 1.5).t).toEqual({ fontSize: 24, lineHeight: 36, padding: 10 });
   });
+
+  it("maintains WCAG AA contrast (>= 4.5:1) for colorblind-safe light and dark palettes", () => {
+    for (const scheme of ["light", "dark"] as const) {
+      const def = resolveThemePalette(scheme, "default");
+      const cb = resolveThemePalette(scheme, "colorblind");
+
+      expect(cb.colors.accent).not.toBe(def.colors.accent);
+      expect(cb.status["ok-ink"]).not.toBe(def.status["ok-ink"]);
+      expect(cb.status["bad-ink"]).not.toBe(def.status["bad-ink"]);
+
+      expect(contrastRatio(cb.colors.ink, cb.colors.surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(cb.colors.ink, cb.colors["page-bg"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(cb.colors.link, cb.colors.surface)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(cb.colors["on-accent"], cb.colors.accent)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(cb.status["ok-ink"], cb.status["ok-bg"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(cb.status["warn-ink"], cb.status["warn-bg"])).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(cb.status["bad-ink"], cb.status["bad-bg"])).toBeGreaterThanOrEqual(4.5);
+    }
+  });
 });
 
 describe("SettingsScreen", () => {
-  it("switches the theme and steps the text size, saving each change, and renders About Glass Government", async () => {
+  it("switches the theme, colorblind-safe palette, and steps the text size, saving each change, and renders About Glass Government", async () => {
     const saved: ThemePrefs[] = [];
     await render(
       <ThemeProvider onPrefsChange={(p) => saved.push(p)}>
         <SettingsScreen />
       </ThemeProvider>,
     );
-    expect(screen.getByRole("radio", { name: "Match device" }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByRole("radio", { name: "Match device" }).props.accessibilityState).toMatchObject({ selected: true, checked: true });
+    expect(screen.getByRole("radio", { name: "Standard palette" }).props.accessibilityState).toMatchObject({ selected: true, checked: true });
+    expect(screen.getByRole("radio", { name: "Colorblind-safe" }).props.accessibilityHint).toBeTruthy();
+    expect(screen.getByLabelText("Colorblind-safe palette").props.accessibilityRole).toBe("radiogroup");
+    expect(screen.getByLabelText("Text size 115 percent").props.accessibilityLiveRegion).toBe("polite");
     expect(screen.getByRole("link", { name: "Visit glassgovernment.org" })).toBeTruthy();
+
     await fireEvent.press(screen.getByRole("radio", { name: "Dark" }));
-    expect(screen.getByRole("radio", { name: "Dark" }).props.accessibilityState).toMatchObject({ selected: true });
+    expect(screen.getByRole("radio", { name: "Dark" }).props.accessibilityState).toMatchObject({ selected: true, checked: true });
+    await fireEvent.press(screen.getByRole("radio", { name: "Colorblind-safe" }));
+    expect(screen.getByRole("radio", { name: "Colorblind-safe" }).props.accessibilityState).toMatchObject({ selected: true, checked: true });
     await fireEvent.press(screen.getByRole("button", { name: "Larger text, now 115 percent" }));
     expect(screen.getByText("130%")).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: "Single column" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Large" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Text" }));
     expect(saved).toEqual([
-      { mode: "dark", textScale: 1.15, layoutMode: "auto", coverSize: "standard", defaultRecordView: "document" },
-      { mode: "dark", textScale: 1.3, layoutMode: "auto", coverSize: "standard", defaultRecordView: "document" },
-      { mode: "dark", textScale: 1.3, layoutMode: "single", coverSize: "standard", defaultRecordView: "document" },
-      { mode: "dark", textScale: 1.3, layoutMode: "single", coverSize: "large", defaultRecordView: "document" },
-      { mode: "dark", textScale: 1.3, layoutMode: "single", coverSize: "large", defaultRecordView: "text" },
+      { mode: "dark", palette: "default", textScale: 1.15, layoutMode: "auto", coverSize: "standard", defaultRecordView: "document" },
+      { mode: "dark", palette: "colorblind", textScale: 1.15, layoutMode: "auto", coverSize: "standard", defaultRecordView: "document" },
+      { mode: "dark", palette: "colorblind", textScale: 1.3, layoutMode: "auto", coverSize: "standard", defaultRecordView: "document" },
+      { mode: "dark", palette: "colorblind", textScale: 1.3, layoutMode: "single", coverSize: "standard", defaultRecordView: "document" },
+      { mode: "dark", palette: "colorblind", textScale: 1.3, layoutMode: "single", coverSize: "large", defaultRecordView: "document" },
+      { mode: "dark", palette: "colorblind", textScale: 1.3, layoutMode: "single", coverSize: "large", defaultRecordView: "text" },
     ]);
   });
 });

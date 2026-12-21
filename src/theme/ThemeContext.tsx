@@ -1,8 +1,9 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
-import { AccessibilityInfo, Platform, StyleSheet, useColorScheme } from "react-native";
+import { AccessibilityInfo, Platform, StyleSheet, useColorScheme, useWindowDimensions } from "react-native";
 import { TOKENS } from "./tokens";
 
 export type ThemeMode = "system" | "light" | "dark";
+export type PalettePref = "default" | "colorblind";
 export type ResolvedColorScheme = "light" | "dark";
 export type LayoutModePref = "auto" | "single" | "split";
 export type CoverSizePref = "standard" | "large";
@@ -28,6 +29,7 @@ export function clampTextScale(value: unknown): number {
 
 export interface ThemePrefs {
   mode: ThemeMode;
+  palette?: PalettePref;
   textScale: number;
   layoutMode?: LayoutModePref;
   coverSize?: CoverSizePref;
@@ -38,7 +40,9 @@ export type ThemeColors = {
   readonly [K in keyof typeof TOKENS.light]: string;
 };
 
-export type StatusColors = typeof TOKENS.status;
+export type StatusColors = {
+  readonly [K in keyof typeof TOKENS.status]: string;
+};
 
 export interface FontFamilies {
   body: string;
@@ -58,9 +62,11 @@ export interface ActiveButtonStyle {
 
 export interface ThemeContextValue {
   mode: ThemeMode;
+  palette: PalettePref;
   resolvedScheme: ResolvedColorScheme;
   isDark: boolean;
   setMode: (mode: ThemeMode) => void;
+  setPalette: (palette: PalettePref) => void;
   textScale: number;
   setTextScale: (scale: number) => void;
   layoutMode: LayoutModePref;
@@ -134,12 +140,95 @@ export function resolveActiveButtonStyle(colors: ThemeColors): ActiveButtonStyle
   };
 }
 
-export function resolveThemePalette(scheme: ResolvedColorScheme): {
+const COLORBLIND_LIGHT_COLORS: ThemeColors = {
+  ...TOKENS.light,
+  accent: "#004477",
+  focus: "#005288",
+  ink: "#1a1410",
+  "ink-soft": "#3d352e",
+  link: "#005288",
+  "on-accent": "#ffffff",
+  "page-ink": "#1a1410",
+  "page-ink-soft": "#3d352e",
+  "page-link": "#005288",
+  rule: "rgba(26, 20, 16, 0.55)",
+};
+
+const COLORBLIND_DARK_COLORS: ThemeColors = {
+  ...TOKENS.dark,
+  accent: "#7cc6fe",
+  focus: "#7cc6fe",
+  ink: "#f4f1ea",
+  "ink-soft": "#d2cdc4",
+  link: "#7cc6fe",
+  "on-accent": "#0d151d",
+  "page-ink": "#f4f1ea",
+  "page-ink-soft": "#d2cdc4",
+  "page-link": "#7cc6fe",
+  rule: "rgba(244, 241, 234, 0.5)",
+};
+
+// Okabe-Ito-inspired blue / amber / plum pairs (no red/green ambiguity, WCAG AA+ contrast).
+const COLORBLIND_LIGHT_STATUS: StatusColors = {
+  "ok-bg": "#e6f2fa",
+  "ok-border": "#005288",
+  "ok-ink": "#003c66",
+  "warn-bg": "#fff4d6",
+  "warn-border": "#946000",
+  "warn-ink": "#613e00",
+  "bad-bg": "#fceaf4",
+  "bad-border": "#8f2460",
+  "bad-ink": "#6b1345",
+};
+
+const COLORBLIND_DARK_STATUS: StatusColors = {
+  "ok-bg": "#0e2a3d",
+  "ok-border": "#56b4e9",
+  "ok-ink": "#b3e0fa",
+  "warn-bg": "#332200",
+  "warn-border": "#e69f00",
+  "warn-ink": "#ffd980",
+  "bad-bg": "#381226",
+  "bad-border": "#e082b4",
+  "bad-ink": "#fbd2e8",
+};
+
+const CIVIC_LIGHT_COLORS: ThemeColors = {
+  ...TOKENS.light,
+  accent: "#304B5D",
+  "on-accent": "#fdfcf9",
+  focus: "#0E5A9D",
+  link: "#7B3D32",
+  "page-link": "#7B3D32",
+};
+
+const CIVIC_DARK_COLORS: ThemeColors = {
+  ...TOKENS.dark,
+  accent: "#7ab3d6",
+  "on-accent": "#121b22",
+  focus: "#7ab3d6",
+  link: "#eb8376",
+  "page-link": "#eb8376",
+};
+
+export function resolveThemePalette(
+  scheme: ResolvedColorScheme,
+  palette: PalettePref = "default",
+): {
   colors: ThemeColors;
   status: StatusColors;
   activeButtonStyle: ActiveButtonStyle;
 } {
-  const colors: ThemeColors = scheme === "dark" ? TOKENS.dark : TOKENS.light;
+  if (palette === "colorblind") {
+    const colors = scheme === "dark" ? COLORBLIND_DARK_COLORS : COLORBLIND_LIGHT_COLORS;
+    const status = scheme === "dark" ? COLORBLIND_DARK_STATUS : COLORBLIND_LIGHT_STATUS;
+    return {
+      colors,
+      status,
+      activeButtonStyle: resolveActiveButtonStyle(colors),
+    };
+  }
+  const colors: ThemeColors = scheme === "dark" ? CIVIC_DARK_COLORS : CIVIC_LIGHT_COLORS;
   return {
     colors,
     status: TOKENS.status,
@@ -147,13 +236,15 @@ export function resolveThemePalette(scheme: ResolvedColorScheme): {
   };
 }
 
-const DEFAULT_PALETTE = resolveThemePalette("light");
+const DEFAULT_PALETTE = resolveThemePalette("light", "default");
 
 const DEFAULT_CONTEXT: ThemeContextValue = {
   mode: "system",
+  palette: "default",
   resolvedScheme: "light",
   isDark: false,
   setMode: () => {},
+  setPalette: () => {},
   textScale: DEFAULT_TEXT_SCALE,
   setTextScale: () => {},
   layoutMode: "auto",
@@ -194,6 +285,7 @@ export function ThemeProvider({
 }: ThemeProviderProps) {
   const systemScheme = useColorScheme();
   const [mode, setModeState] = useState<ThemeMode>(initialMode);
+  const [palette, setPaletteState] = useState<PalettePref>("default");
   const [textScale, setTextScaleState] = useState<number>(DEFAULT_TEXT_SCALE);
   const [layoutMode, setLayoutModeState] = useState<LayoutModePref>("auto");
   const [coverSize, setCoverSizeState] = useState<CoverSizePref>("standard");
@@ -202,6 +294,7 @@ export function ThemeProvider({
   useEffect(() => {
     if (!loadedPrefs) return;
     setModeState(loadedPrefs.mode);
+    if (loadedPrefs.palette) setPaletteState(loadedPrefs.palette);
     setTextScaleState(clampTextScale(loadedPrefs.textScale));
     if (loadedPrefs.layoutMode) setLayoutModeState(loadedPrefs.layoutMode);
     if (loadedPrefs.coverSize) setCoverSizeState(loadedPrefs.coverSize);
@@ -234,10 +327,11 @@ export function ThemeProvider({
     mode === "system" ? (systemScheme === "dark" ? "dark" : "light") : mode;
 
   const value = useMemo<ThemeContextValue>(() => {
-    const palette = resolveThemePalette(resolvedScheme);
+    const resolvedPalette = resolveThemePalette(resolvedScheme, palette);
     const emitPrefs = (overrides: Partial<ThemePrefs>) => {
       const next: ThemePrefs = {
         mode: overrides.mode ?? mode,
+        palette: overrides.palette ?? palette,
         textScale: overrides.textScale ?? textScale,
         layoutMode: overrides.layoutMode ?? layoutMode,
         coverSize: overrides.coverSize ?? coverSize,
@@ -247,11 +341,16 @@ export function ThemeProvider({
     };
     return {
       mode,
+      palette,
       resolvedScheme,
       isDark: resolvedScheme === "dark",
       setMode: (next: ThemeMode) => {
         setModeState(next);
         emitPrefs({ mode: next });
+      },
+      setPalette: (next: PalettePref) => {
+        setPaletteState(next);
+        emitPrefs({ palette: next });
       },
       textScale,
       setTextScale: (next: number) => {
@@ -274,17 +373,17 @@ export function ThemeProvider({
         setDefaultRecordViewState(next);
         emitPrefs({ defaultRecordView: next });
       },
-      colors: palette.colors,
-      status: palette.status,
+      colors: resolvedPalette.colors,
+      status: resolvedPalette.status,
       radii: {
         radius: parsePx(TOKENS.radii.radius, 6),
         radiusPill: parsePx(TOKENS.radii["radius-pill"], 4),
       },
       fontFamilies: fontsLoaded ? getBundledFontFamilies() : getPlatformFontFamilies(),
       reduceMotion,
-      activeButtonStyle: palette.activeButtonStyle,
+      activeButtonStyle: resolvedPalette.activeButtonStyle,
     };
-  }, [mode, resolvedScheme, reduceMotion, fontsLoaded, textScale, layoutMode, coverSize, defaultRecordView, onPrefsChange]);
+  }, [mode, palette, resolvedScheme, reduceMotion, fontsLoaded, textScale, layoutMode, coverSize, defaultRecordView, onPrefsChange]);
 
   return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
@@ -316,5 +415,8 @@ export function scaleStyles<T extends NamedStyles>(styles: T, scale: number): T 
  */
 export function useScaledStyles<T extends NamedStyles>(styles: T): T {
   const { textScale } = useTheme();
-  return useMemo(() => scaleStyles(styles, textScale), [styles, textScale]);
+  const { width } = useWindowDimensions();
+  const desktopBoost = width >= 768 ? 1.12 : 1;
+  const effectiveScale = Math.round(textScale * desktopBoost * 100) / 100;
+  return useMemo(() => scaleStyles(styles, effectiveScale), [styles, effectiveScale]);
 }
