@@ -897,11 +897,19 @@ export default function MeetingsScreen() {
         </View>
 
         {liveGap ? (
-          <GapBanner
-            kind="unavailable"
-            subject={events.length > 0 ? "Live Legistar updates" : "Live status"}
-            reason={liveGap}
-          />
+          events.length > 0 ? (
+            <Text
+              accessibilityRole="text"
+              style={[
+                styles.freshnessNote,
+                { color: colors["ink-soft"], fontFamily: fontFamilies.body },
+              ]}
+            >
+              {liveGap}
+            </Text>
+          ) : (
+            <GapBanner kind="unavailable" subject="Live status" reason={liveGap} />
+          )
         ) : null}
       </View>
 
@@ -1107,6 +1115,10 @@ const baseStyles = StyleSheet.create({
   refreshText: {
     fontSize: 12,
     fontWeight: "700",
+  },
+  freshnessNote: {
+    fontSize: 13,
+    lineHeight: 18,
   },
   listContent: {
     padding: 14,
