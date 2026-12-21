@@ -3,6 +3,7 @@ import {
   completeOnboarding,
   isOnboardingComplete,
   loadUserScope,
+  USER_ZIP_KEY,
 } from "../../src/data/onboarding";
 import { listSavedSearches } from "../../src/data/savedSearches";
 import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
@@ -18,10 +19,16 @@ describe("onboarding", () => {
       scope: "us-other",
       topicIds: ["alpr", "pfas"],
       notifyWatched: true,
+      zip: "60601",
     });
 
     expect(await isOnboardingComplete(db)).toBe(true);
     expect(await loadUserScope(db)).toBe("us-other");
+    const zipRow = await db.getFirstAsync<{ value: string }>(
+      "SELECT value FROM sync_meta WHERE key = ?",
+      [USER_ZIP_KEY],
+    );
+    expect(zipRow?.value).toBe("60601");
 
     const watched = await listSavedSearches(db);
     expect(watched.map((w) => w.query).sort()).toEqual(["ALPR", "PFAS"]);

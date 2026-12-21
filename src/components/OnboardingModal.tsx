@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { getAppDb } from "../data/db";
 import { agendasAtomUrl } from "../data/feeds";
 import {
@@ -8,6 +8,7 @@ import {
   ONBOARDING_TOPICS,
   type UserScope,
 } from "../data/onboarding";
+import { resolveZip } from "../data/zipResolver";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
 import { useLayout } from "../theme/useLayout";
 
@@ -26,10 +27,32 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
   const layout = useLayout();
 
   const [scope, setScope] = useState<UserScope>("madison-dane");
+  const [zipInput, setZipInput] = useState("");
   const [selectedTopics, setSelectedTopics] = useState<string[]>(["alpr", "pfas"]);
   const [notifyEnabled, setNotifyEnabled] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+
+  const handleZipLookup = async () => {
+    setNotice(null);
+    const clean = zipInput.trim();
+    try {
+      const res = resolveZip(clean);
+      if (!res.valid) {
+        setNotice("Enter a 5-digit U.S. ZIP code (offline lookup; no GPS used).");
+        return;
+      }
+      if (res.found) {
+        setScope("madison-dane");
+        setNotice(res.message);
+      } else {
+        setScope("us-other");
+        setNotice(`ZIP ${res.zip} is outside Dane County — set place to Elsewhere in the U.S.`);
+      }
+    } catch {
+      setNotice("Could not resolve ZIP offline.");
+    }
+  };
 
   const toggleTopic = (id: string) => {
     setSelectedTopics((prev) =>
@@ -87,6 +110,7 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
         scope: skip ? "madison-dane" : scope,
         topicIds: skip ? [] : selectedTopics,
         notifyWatched: skip ? false : notifyEnabled,
+        zip: skip ? undefined : zipInput.trim(),
       });
     } finally {
       setSaving(false);
@@ -133,6 +157,48 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
           <Text style={[styles.sectionHeading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
             1. Where are you watching?
           </Text>
+          <View style={styles.zipRow}>
+            <TextInput
+              value={zipInput}
+              onChangeText={setZipInput}
+              placeholder="Optional 5-digit ZIP (offline, no GPS)"
+              placeholderTextColor={colors["ink-soft"]}
+              keyboardType="number-pad"
+              maxLength={5}
+              returnKeyType="search"
+              onSubmitEditing={() => void handleZipLookup()}
+              accessibilityLabel="5-digit ZIP code"
+              style={[
+                styles.zipInput,
+                minTouchTargetStyle,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.rule,
+                  color: colors.ink,
+                  borderRadius: radii.radius,
+                  fontFamily: fontFamilies.body,
+                },
+              ]}
+            />
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Match ZIP code"
+              onPress={() => void handleZipLookup()}
+              style={[
+                styles.zipBtn,
+                minTouchTargetStyle,
+                {
+                  backgroundColor: colors.surface,
+                  borderColor: colors.rule,
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text style={[styles.chipText, { color: colors.link, fontFamily: fontFamilies.display }]}>
+                Match ZIP
+              </Text>
+            </Pressable>
+          </View>
           <View style={styles.list}>
             {ONBOARDING_PLACE_OPTIONS.map((opt) => {
               const active = scope === opt.id;
@@ -345,6 +411,9 @@ const baseStyles = StyleSheet.create({
   sectionHeading: { fontSize: 16, fontWeight: "700", marginTop: 14, marginBottom: 8 },
   helper: { fontSize: 13, lineHeight: 18, marginBottom: 8 },
   list: { gap: 8 },
+  zipRow: { flexDirection: "row", gap: 8, marginBottom: 10, alignItems: "center" },
+  zipInput: { flex: 1, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8, fontSize: 14 },
+  zipBtn: { borderWidth: 1, paddingHorizontal: 14, paddingVertical: 8, justifyContent: "center" },
   optionCard: { borderWidth: 1, paddingHorizontal: 14, paddingVertical: 12 },
   optionTitle: { fontSize: 14, fontWeight: "700" },
   optionDetail: { fontSize: 13, marginTop: 2 },

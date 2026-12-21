@@ -6,6 +6,7 @@ export type UserScope = "madison-dane" | "us-other" | "national";
 
 export const ONBOARDING_DONE_KEY = "pref_onboarding_done";
 export const USER_SCOPE_KEY = "pref_user_scope";
+export const USER_ZIP_KEY = "pref_user_zip";
 export const NOTIFY_WATCHED_KEY = "pref_notify_watched_enabled";
 
 export interface OnboardingPlaceOption {
@@ -87,11 +88,15 @@ export async function completeOnboarding(
     scope: UserScope;
     topicIds: string[];
     notifyWatched?: boolean;
+    zip?: string;
   },
 ): Promise<void> {
   await setMeta(db, ONBOARDING_DONE_KEY, "1");
   await setMeta(db, USER_SCOPE_KEY, opts.scope);
   await setMeta(db, NOTIFY_WATCHED_KEY, opts.notifyWatched ? "1" : "0");
+  if (opts.zip && /^\d{5}$/.test(opts.zip.trim())) {
+    await setMeta(db, USER_ZIP_KEY, opts.zip.trim());
+  }
 
   if (opts.scope === "madison-dane") {
     await saveSelectedJurisdiction(db, "madison").catch(() => {});
