@@ -1,6 +1,6 @@
 # Privacy
 
-This is what the Glass Government app collects, sends and keeps, checked against the code. The public privacy page on glassgovernment.org (MVP plan Task 5) must say the same thing. If you change what the app sends or asks for, update this file and that page in the same change.
+This is what the Glass Government app collects, sends and keeps, checked against the code. The in-app **Privacy & Data** screen (`app/privacy.tsx`) and the public privacy page at `https://glassgovernment.org/privacy` (`plugins/gg-homepage/render/privacy.php`) must say the same thing. If you change what the app sends or asks for, update this file and those pages in the same change.
 
 ## No accounts, no tracking
 

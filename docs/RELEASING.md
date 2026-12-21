@@ -1,6 +1,6 @@
 # Releasing
 
-Every build that leaves CI for testers or users is a numbered release: a git tag `vX.Y.Z`, a CHANGELOG entry, and a GitHub release with the Android APK, the iOS IPA and their SHA-256 sums. Testers report against a version ("0.2.0 (build 3)" in Settings and in the self-test report), not a CI run number.
+Every build that leaves CI for testers or users is a numbered release: a git tag `vX.Y.Z`, a CHANGELOG entry, and a GitHub release with the Android APK and AAB, the iOS IPA and their SHA-256 sums. Testers report against a version ("0.2.0 (build 3)" in Settings and in the self-test report), not a CI run number.
 
 ## Numbers
 
@@ -28,9 +28,9 @@ git push origin HEAD && git push origin v0.2.0
 Pushing the tag runs `.github/workflows/release.yml`:
 
 1. **verify**: the tag matches `package.json`, `app.json` and a dated CHANGELOG section; typecheck and tests.
-2. **android**: release APK with the JS bundle embedded (it runs with no dev server), signed with the release key; the signature and bundle are checked.
-3. **ios**: unsigned Release IPA for sideloading; the version inside it is checked against the tag.
-4. **draft-release**: a **draft** GitHub release (prerelease for `0.x`) with `glass-government-X.Y.Z.apk`, `glass-government-X.Y.Z-unsigned.ipa`, `SHA256SUMS.txt`, and the CHANGELOG notes plus install steps.
+2. **android**: signed release APK (for direct install/testing) and signed Android App Bundle `.aab` (for Google Play), both with the JS bundle embedded and signature-checked.
+3. **ios**: unsigned Release IPA for sideloading; the version inside it is checked against the tag (`app.json` also sets `ITSAppUsesNonExemptEncryption: false` for App Store Connect / TestFlight readiness).
+4. **draft-release**: a **draft** GitHub release (prerelease for `0.x`) with `glass-government-X.Y.Z.apk`, `glass-government-X.Y.Z.aab`, `glass-government-X.Y.Z-unsigned.ipa`, `SHA256SUMS.txt`, and the CHANGELOG notes plus install steps.
 
 The owner reads the draft and presses **Publish**. Nothing is public until then. If a job fails, fix it on the branch and cut the next patch version; never move or reuse a tag.
 
