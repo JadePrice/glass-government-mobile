@@ -54,6 +54,24 @@ export function buildMonthCells(
   return cells;
 }
 
+export function buildWeekCells(
+  anchorIso: string,
+): Array<{ iso: string; day: number }> {
+  const parts = anchorIso.slice(0, 10).split("-").map(Number);
+  const base =
+    parts.length === 3 && parts.every((n) => Number.isFinite(n))
+      ? new Date(parts[0], parts[1] - 1, parts[2])
+      : new Date();
+  const sunday = new Date(base.getFullYear(), base.getMonth(), base.getDate() - base.getDay());
+  const out: Array<{ iso: string; day: number }> = [];
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(sunday.getFullYear(), sunday.getMonth(), sunday.getDate() + i);
+    const { iso } = isoDateParts(d);
+    out.push({ iso, day: d.getDate() });
+  }
+  return out;
+}
+
 export function MeetingsCalendar({
   events,
   selectedDate,
@@ -79,6 +97,7 @@ export function MeetingsCalendar({
   }, [selectedDate, events]);
 
   const [cursor, setCursor] = useState(initialAnchor);
+  const [calMode, setCalMode] = useState<"month" | "week">("month");
 
   const countByDate = useMemo(() => {
     const map = new Map<string, number>();
@@ -92,15 +111,33 @@ export function MeetingsCalendar({
   }, [events]);
 
   const cells = useMemo(() => buildMonthCells(cursor.year, cursor.month), [cursor]);
+  const weekCells = useMemo(
+    () => buildWeekCells(selectedDate || todayIso),
+    [selectedDate, todayIso],
+  );
   const rows = useMemo(() => {
-    const out: Array<typeof cells> = [];
+    if (calMode === "week") {
+      return [weekCells];
+    }
+    const out: Array<Array<{ iso: string | null; day: number | null }>> = [];
     for (let i = 0; i < cells.length; i += 7) {
       out.push(cells.slice(i, i + 7));
     }
     return out;
-  }, [cells]);
+  }, [calMode, cells, weekCells]);
 
   const stepMonth = (delta: number) => {
+    if (calMode === "week") {
+      const anchor = (selectedDate || todayIso).slice(0, 10).split("-").map(Number);
+      const base =
+        anchor.length === 3 && anchor.every((n) => Number.isFinite(n))
+          ? new Date(anchor[0], anchor[1] - 1, anchor[2] + delta * 7)
+          : new Date();
+      const { year, month, iso } = isoDateParts(base);
+      setCursor({ year, month });
+      onSelectDate(iso);
+      return;
+    }
     const next = new Date(cursor.year, cursor.month + delta, 1);
     setCursor({ year: next.getFullYear(), month: next.getMonth() });
   };
@@ -146,6 +183,26 @@ export function MeetingsCalendar({
         </Text>
 
         <View style={styles.navRight}>
+          {!layout.isCompact ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={calMode === "month" ? "Switch to week view" : "Switch to month view"}
+              onPress={() => setCalMode((m) => (m === "month" ? "week" : "month"))}
+              style={[
+                styles.navBtn,
+                minTouchTargetStyle,
+                {
+                  borderColor: colors.rule,
+                  backgroundColor: colors["surface-sunk"],
+                  borderRadius: radii.radius,
+                },
+              ]}
+            >
+              <Text style={[styles.navText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                {calMode === "month" ? "Week" : "Month"}
+              </Text>
+            </Pressable>
+          ) : null}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Jump to current month"

@@ -1,5 +1,6 @@
 import {
   dossierToMarkdown,
+  dossierToMarkdownBrief,
   escapeCsvCell,
   meetingsToCsv,
   recordsToCsv,
@@ -99,5 +100,25 @@ describe("dataExport", () => {
     );
     expect(dosMd).toContain("# Dossier: Audit");
     expect(dosMd).toContain("- [record] Flock MSA (p. 3) (flock-msa)");
+
+    const brief = dossierToMarkdownBrief(
+      { id: "d1", name: "Audit", description: "ALPR audit", created_at: "", updated_at: "" },
+      [
+        {
+          id: "i1",
+          dossier_id: "d1",
+          kind: "record",
+          target_key: "flock-msa",
+          title_snapshot: "Flock MSA",
+          page_n: 3,
+          created_at: "",
+        },
+      ],
+      new Map([[rec.slug, rec]]),
+    );
+    expect(brief).toContain("# Audit");
+    expect(brief).toContain("## Flock MSA (p. 3)");
+    expect(brief).toContain("- Citation: MLA Form.");
+    expect(brief).toContain(`- SHA-256: \`${"a".repeat(64)}\``);
   });
 });

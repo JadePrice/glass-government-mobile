@@ -118,6 +118,44 @@ export function dossierToMarkdown(dossier: Dossier, items: DossierItem[]): strin
   return `${lines.join("\n")}\n`;
 }
 
+/**
+ * Richer Markdown citation brief for journalists, attorneys, and public commenters:
+ * includes agency, canonical archive URL, preferred citation, and SHA-256 provenance.
+ */
+export function dossierToMarkdownBrief(
+  dossier: Dossier,
+  items: DossierItem[],
+  recordsBySlug: ReadonlyMap<string, StoredRecord> | Record<string, StoredRecord>,
+): string {
+  const lookup = (slug: string): StoredRecord | undefined =>
+    recordsBySlug instanceof Map
+      ? recordsBySlug.get(slug)
+      : (recordsBySlug as Record<string, StoredRecord>)[slug];
+  const lines: string[] = [`# ${dossier.name}`, ""];
+  if (dossier.description) {
+    lines.push(dossier.description, "");
+  }
+  lines.push(`Items: ${items.length}`, "");
+  for (const item of items) {
+    const rec = item.kind === "record" ? lookup(item.target_key) : undefined;
+    const pagePart = item.page_n ? ` (p. ${item.page_n})` : "";
+    lines.push(`## ${item.title_snapshot || rec?.title || item.target_key}${pagePart}`);
+    if (item.tombstone) {
+      lines.push(`- Status: Retracted (${item.tombstone})`);
+    }
+    if (rec?.agency || rec?.date) {
+      lines.push(`- Agency / Date: ${[rec.agency, rec.date].filter(Boolean).join(" | ")}`);
+    }
+    const cite =
+      rec?.citations?.mla || rec?.citations?.chicago || rec?.citations?.apa || rec?.citation;
+    if (cite) lines.push(`- Citation: ${cite}`);
+    if (rec?.archive_url) lines.push(`- Source URL: ${rec.archive_url}`);
+    if (rec?.file?.sha256) lines.push(`- SHA-256: \`${rec.file.sha256}\``);
+    lines.push("");
+  }
+  return `${lines.join("\n")}\n`;
+}
+
 export async function shareExportText(
   filename: string,
   content: string,

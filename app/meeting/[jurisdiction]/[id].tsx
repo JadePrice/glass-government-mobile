@@ -15,6 +15,7 @@ import { FreshnessLine } from "../../../src/components/FreshnessLine";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { isAllowedExternalUrl } from "../../../src/data/allowlist";
 import { getAppDb } from "../../../src/data/db";
+import { loadMeetingNote, saveMeetingNote } from "../../../src/data/meetingNotes";
 import {
   addToDossier,
   createDossier,
@@ -138,6 +139,22 @@ export default function MeetingDetailScreen() {
   const [feedsModalOpen, setFeedsModalOpen] = useState(false);
   const [dossiers, setDossiers] = useState<Dossier[]>([]);
   const [newDossierName, setNewDossierName] = useState("");
+  const [commentNote, setCommentNote] = useState("");
+  const [noteSavedMsg, setNoteSavedMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!id) return;
+    let active = true;
+    void getAppDb()
+      .then((db) => loadMeetingNote(db, jurisdiction, id))
+      .then((txt) => {
+        if (active) setCommentNote(txt);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [jurisdiction, id]);
 
   const loadMeeting = useCallback(async () => {
     if (!id) {
@@ -726,6 +743,75 @@ export default function MeetingDetailScreen() {
               ) : null}
             </View>
           )}
+        </View>
+
+        {/* Local Public Comment Scratchpad */}
+        <View
+          style={[
+            styles.card,
+            {
+              backgroundColor: colors.surface,
+              borderColor: colors.rule,
+              borderRadius: radii.radius,
+            },
+          ]}
+        >
+          <Text
+            accessibilityRole="header"
+            style={[styles.sectionHeading, { color: colors.ink, fontFamily: fontFamilies.display }]}
+          >
+            Comment notes (local only)
+          </Text>
+          <TextInput
+            value={commentNote}
+            onChangeText={(txt) => {
+              setCommentNote(txt);
+              setNoteSavedMsg(null);
+            }}
+            multiline
+            placeholder="Draft speaking points or questions for this meeting (stored only on this device)…"
+            placeholderTextColor={colors["ink-soft"]}
+            accessibilityLabel="Local public comment notes"
+            style={[
+              styles.dossierInput,
+              {
+                minHeight: 88,
+                textAlignVertical: "top",
+                color: colors.ink,
+                borderColor: colors.rule,
+                backgroundColor: colors["surface-sunk"],
+                borderRadius: radii.radius,
+                fontFamily: fontFamilies.body,
+              },
+            ]}
+          />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Save comment notes"
+              onPress={() => {
+                void getAppDb()
+                  .then((db) => saveMeetingNote(db, jurisdiction, id, commentNote))
+                  .then(() => setNoteSavedMsg("Saved on this device."))
+                  .catch(() => {});
+              }}
+              style={[
+                styles.actionBtn,
+                minTouchTargetStyle,
+                activeButtonStyle.container,
+                { borderRadius: radii.radius },
+              ]}
+            >
+              <Text style={[styles.actionBtnText, activeButtonStyle.text, { fontFamily: fontFamilies.display }]}>
+                Save notes
+              </Text>
+            </Pressable>
+            {noteSavedMsg ? (
+              <Text style={{ color: status["ok-ink"], fontFamily: fontFamilies.display, fontSize: 13 }}>
+                {noteSavedMsg}
+              </Text>
+            ) : null}
+          </View>
         </View>
 
         {/* Full Ordered Agenda */}

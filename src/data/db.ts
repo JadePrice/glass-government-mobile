@@ -164,6 +164,22 @@ CREATE TABLE IF NOT EXISTS api_cache (
   retrieved_at TEXT NOT NULL,
   expires_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS saved_searches (
+  query TEXT PRIMARY KEY,
+  scope TEXT NOT NULL DEFAULT 'all',
+  last_checked_at TEXT NOT NULL,
+  last_count INTEGER NOT NULL DEFAULT 0,
+  new_count INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS meeting_notes (
+  jurisdiction TEXT NOT NULL,
+  event_id TEXT NOT NULL,
+  note TEXT NOT NULL DEFAULT '',
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY (jurisdiction, event_id)
+);
 `;
 
 /**

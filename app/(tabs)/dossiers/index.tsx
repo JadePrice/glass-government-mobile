@@ -24,6 +24,7 @@ import {
   renameDossier,
   toggleStarredBody,
 } from "../../../src/data/dossiers";
+import { dossierToMarkdownBrief, shareExportText } from "../../../src/data/dataExport";
 import { deleteOfflineRecord, getStorageSummary } from "../../../src/data/downloader";
 import { listRecords } from "../../../src/data/roomSync";
 import { listFavorites, toggleFavorite } from "../../../src/data/favorites";
@@ -456,6 +457,39 @@ export default function DossiersScreen() {
                     </Pressable>
 
                     <View style={styles.dossierActions}>
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Export brief for ${dossier.name}`}
+                        onPress={() => {
+                          void (async () => {
+                            const db = await getAppDb();
+                            const allRecs = await listRecords(db).catch(() => []);
+                            const bySlug = new Map(allRecs.map((r) => [r.slug, r]));
+                            const md = dossierToMarkdownBrief(dossier, items, bySlug);
+                            const safeName = dossier.name.toLowerCase().replace(/[^a-z0-9]+/g, "-") || "dossier";
+                            await shareExportText(`${safeName}-brief.md`, md, "text/markdown", dossier.name);
+                          })();
+                        }}
+                        style={[
+                          styles.smallBtn,
+                          minTouchTargetStyle,
+                          {
+                            borderColor: colors.rule,
+                            backgroundColor: colors.surface,
+                            borderRadius: radii.radius,
+                          },
+                        ]}
+                      >
+                        <Text
+                          style={[
+                            styles.smallBtnText,
+                            { color: colors.link, fontFamily: fontFamilies.display },
+                          ]}
+                        >
+                          Export Brief
+                        </Text>
+                      </Pressable>
+
                       <Pressable
                         accessibilityRole="button"
                         accessibilityLabel={`Rename ${dossier.name}`}
