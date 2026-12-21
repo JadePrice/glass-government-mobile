@@ -1,7 +1,9 @@
 import { initDatabase } from "../../src/data/db";
+import { NOTIFY_WATCHED_KEY } from "../../src/data/onboarding";
 import {
   clearSavedSearchBadge,
   listSavedSearches,
+  notifyWatchedSearchMatches,
   refreshSavedSearchCounts,
   toggleSavedSearch,
 } from "../../src/data/savedSearches";
@@ -26,5 +28,60 @@ describe("savedSearches", () => {
 
     expect(await toggleSavedSearch(db, "ALPR", "all", 7)).toBe(false);
     expect(await listSavedSearches(db)).toHaveLength(0);
+  });
+
+  it("notifies watched search matches only when enabled and new_count > 0", async () => {
+    const db = new InMemorySqliteAdapter();
+    await initDatabase(db);
+
+    const scheduleFn = jest.fn().mockResolvedValue("notif-1");
+    const withNew = [
+      {
+        query: "ALPR",
+        scope: "all" as const,
+        last_checked_at: "2026-12-21T00:00:00.000Z",
+        last_count: 5,
+        new_count: 3,
+      },
+      {
+        query: "PFAS",
+        scope: "library" as const,
+        last_checked_at: "2026-12-21T00:00:00.000Z",
+        last_count: 2,
+        new_count: 0,
+      },
+    ];
+
+    // Disabled by default (no key in sync_meta)
+    expect(await notifyWatchedSearchMatches(db, withNew, scheduleFn)).toBe(false);
+    expect(scheduleFn).not.toHaveBeenCalled();
+
+    // Explicitly disabled ("0")
+    await db.runAsync(
+      "INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [NOTIFY_WATCHED_KEY, "0"],
+    );
+    expect(await notifyWatchedSearchMatches(db, withNew, scheduleFn)).toBe(false);
+    expect(scheduleFn).not.toHaveBeenCalled();
+
+    // Enabled ("1") but all new_count === 0
+    await db.runAsync(
+      "INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [NOTIFY_WATCHED_KEY, "1"],
+    );
+    const noNew = withNew.map((item) => ({ ...item, new_count: 0 }));
+    expect(await notifyWatchedSearchMatches(db, noNew, scheduleFn)).toBe(false);
+    expect(scheduleFn).not.toHaveBeenCalled();
+
+    // Enabled ("1") and new_count > 0
+    expect(await notifyWatchedSearchMatches(db, withNew, scheduleFn)).toBe(true);
+    expect(scheduleFn).toHaveBeenCalledTimes(1);
+    expect(scheduleFn).toHaveBeenCalledWith({
+      content: {
+        title: "New matches for watched searches",
+        body: "ALPR (3)",
+      },
+      trigger: null,
+    });
   });
 });

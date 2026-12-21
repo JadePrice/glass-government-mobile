@@ -60,7 +60,10 @@ import {
   listRecords,
   syncReadingRoom,
 } from "../../../src/data/roomSync";
-import { refreshSavedSearchCounts } from "../../../src/data/savedSearches";
+import {
+  notifyWatchedSearchMatches,
+  refreshSavedSearchCounts,
+} from "../../../src/data/savedSearches";
 import { searchAll } from "../../../src/search/fts";
 import { useFocusEffectSafe } from "../../../src/reader/nav";
 import { listPowerMaps } from "../../../src/data/powerMaps";
@@ -167,7 +170,9 @@ export default function LibraryScreen() {
       void refreshSavedSearchCounts(
         db,
         async (q, sc) => (await searchAll(db, { query: q, scope: sc, limit: 200 })).length,
-      ).catch(() => {});
+      )
+        .then((updated) => notifyWatchedSearchMatches(db, updated))
+        .catch(() => {});
       await loadLocal();
     } catch {
       setSyncError("Could not reach Reading Room catalog; showing local offline records.");

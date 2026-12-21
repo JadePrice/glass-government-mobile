@@ -103,12 +103,29 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
             { maxWidth: layout.proseMaxWidth, width: "100%", alignSelf: "center" },
           ]}
         >
-          <Text
-            accessibilityRole="header"
-            style={[styles.title, { color: colors.ink, fontFamily: fontFamilies.display }]}
-          >
-            Welcome to Glass Government
-          </Text>
+          <View style={styles.headerRow}>
+            <Text
+              accessibilityRole="header"
+              style={[styles.title, { color: colors.ink, fontFamily: fontFamilies.display }]}
+            >
+              Welcome to Glass Government
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Skip setup"
+              disabled={saving}
+              onPress={() => void handleFinish(true)}
+              style={[
+                styles.headerSkipBtn,
+                minTouchTargetStyle,
+                { backgroundColor: colors.surface, borderColor: colors.rule, borderRadius: radii.radius },
+              ]}
+            >
+              <Text style={[styles.headerSkipText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+                Skip
+              </Text>
+            </Pressable>
+          </View>
           <Text style={[styles.subtitle, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
             National public records archive &amp; open-records builder, with live local meeting tracking starting in Madison &amp; Dane County, WI. Zero accounts, zero tracking.
           </Text>
@@ -320,7 +337,10 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
 const baseStyles = StyleSheet.create({
   root: { flex: 1 },
   scrollContent: { padding: 20, paddingBottom: 40 },
-  title: { fontSize: 24, fontWeight: "700", marginBottom: 8 },
+  headerRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 12, marginBottom: 8 },
+  title: { flex: 1, fontSize: 24, fontWeight: "700" },
+  headerSkipBtn: { alignItems: "center", justifyContent: "center", borderWidth: 1, paddingHorizontal: 12, paddingVertical: 8 },
+  headerSkipText: { fontSize: 14, fontWeight: "600" },
   subtitle: { fontSize: 14, lineHeight: 20, marginBottom: 16 },
   sectionHeading: { fontSize: 16, fontWeight: "700", marginTop: 14, marginBottom: 8 },
   helper: { fontSize: 13, lineHeight: 18, marginBottom: 8 },

@@ -15,6 +15,7 @@ import {
 import { FreshnessLine } from "../../../src/components/FreshnessLine";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { LegistarCatalogSheet } from "../../../src/components/LegistarCatalogSheet";
+import { LocalityFallbackCard } from "../../../src/components/LocalityFallbackCard";
 import {
   isoDateParts,
   MeetingsCalendar,
@@ -41,9 +42,13 @@ import {
   saveSelectedJurisdiction,
 } from "../../../src/data/prefs";
 import { getStoredJurisdictionsFeed } from "../../../src/data/zipResolver";
-import { useFocusEffectSafe } from "../../../src/reader/nav";
+import { FALLBACK_FOIA_TEMPLATES } from "../../../src/data/foiaRequests";
+import { openRoute, useFocusEffectSafe } from "../../../src/reader/nav";
 import { searchAll } from "../../../src/search/fts";
-import { refreshSavedSearchCounts } from "../../../src/data/savedSearches";
+import {
+  notifyWatchedSearchMatches,
+  refreshSavedSearchCounts,
+} from "../../../src/data/savedSearches";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
 import type {
@@ -270,6 +275,7 @@ export default function MeetingsScreen() {
               async (q, sc) => (await searchAll(db, { query: q, scope: sc, limit: 200 })).length,
             ),
           )
+          .then((updated) => notifyWatchedSearchMatches(db, updated))
           .catch(() => {});
         void fetchLiveJurisdictions(db)
           .then((jRes) => {
@@ -995,17 +1001,39 @@ export default function MeetingsScreen() {
             },
           ]}
           ListEmptyComponent={
-            <GapBanner
-              kind="none_listed"
-              subject="Meetings"
-              reason={
-                filter === "starred"
-                  ? "No upcoming or recent meetings match your starred bodies."
-                  : filter === "open_reg"
-                    ? "No meetings currently list open registration."
-                    : "No meetings are listed in the current schedule window."
-              }
-            />
+            <View style={{ gap: 12 }}>
+              <GapBanner
+                kind="none_listed"
+                subject="Meetings"
+                reason={
+                  filter === "starred"
+                    ? "No upcoming or recent meetings match your starred bodies."
+                    : filter === "open_reg"
+                      ? "No meetings currently list open registration."
+                      : "No meetings are listed in the current schedule window."
+                }
+              />
+              {events.length === 0 ? (
+                (() => {
+                  const tpl =
+                    FALLBACK_FOIA_TEMPLATES.find((t) => t.jurisdiction === jurisdiction) ??
+                    FALLBACK_FOIA_TEMPLATES[0];
+                  const portal =
+                    catalogEntries.find((e) => e.slug === jurisdiction)?.portalUrl ??
+                    tpl.portal_url;
+                  return (
+                    <LocalityFallbackCard
+                      jurisdiction={jurisdiction}
+                      template={tpl}
+                      portalUrl={portal}
+                      onDraftRequest={() =>
+                        openRoute(`/request/new?jurisdiction=${encodeURIComponent(jurisdiction)}`)
+                      }
+                    />
+                  );
+                })()
+              ) : null}
+            </View>
           }
         />
       )}
