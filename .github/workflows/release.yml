@@ -67,7 +67,7 @@ jobs:
       - run: npm ci
       - run: CI=1 npx expo prebuild --platform android --clean
 
-      - name: Build and sign the release APK
+      - name: Build and sign the release APK and AAB
         env:
           KEYSTORE_B64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEYSTORE_PASSWORD }}
@@ -81,7 +81,7 @@ jobs:
           KS="$RUNNER_TEMP/release.p12"
           printf '%s' "$KEYSTORE_B64" | base64 -d > "$KS"
           cd android
-          ./gradlew assembleRelease --no-daemon \
+          ./gradlew assembleRelease bundleRelease --no-daemon \
             -Pandroid.injected.signing.store.file="$KS" \
             -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
             -Pandroid.injected.signing.key.alias=gg-release \
@@ -91,16 +91,22 @@ jobs:
       - name: Check the signature and the embedded JS bundle
         run: |
           APK=android/app/build/outputs/apk/release/app-release.apk
+          AAB=android/app/build/outputs/bundle/release/app-release.aab
           unzip -l "$APK" | grep -q "assets/index.android.bundle"
+          unzip -l "$AAB" | grep -q "base/assets/index.android.bundle"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK" | tee signer.txt
           grep -q "CN=Glass Government Mobile" signer.txt
+          jarsigner -verify -strict "$AAB"
           cp "$APK" "glass-government-${{ needs.verify.outputs.version }}.apk"
+          cp "$AAB" "glass-government-${{ needs.verify.outputs.version }}.aab"
 
       - uses: actions/upload-artifact@v7
         with:
           name: release-android
-          path: glass-government-${{ needs.verify.outputs.version }}.apk
+          path: |
+            glass-government-${{ needs.verify.outputs.version }}.apk
+            glass-government-${{ needs.verify.outputs.version }}.aab
 
   ios:
     name: iOS unsigned IPA
