@@ -2,6 +2,7 @@ import React, { useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { StaticMeetingEvent } from "../types/contracts";
 import { minTouchTargetStyle, TOUCH_TARGET_MIN, useScaledStyles, useTheme } from "../theme/ThemeContext";
+import { useLayout } from "../theme/useLayout";
 
 const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"] as const;
 const MONTH_NAMES = [
@@ -60,6 +61,8 @@ export function MeetingsCalendar({
 }: MeetingsCalendarProps) {
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const layout = useLayout();
+  const todayIso = useMemo(() => isoDateParts(new Date()).iso, []);
 
   const initialAnchor = useMemo(() => {
     if (selectedDate && /^\d{4}-\d{2}/.test(selectedDate)) {
@@ -206,10 +209,12 @@ export function MeetingsCalendar({
               }
               const count = countByDate.get(cell.iso) ?? 0;
               const isSelected = selectedDate === cell.iso;
+              const isToday = cell.iso === todayIso;
               const label = `${MONTH_NAMES[cursor.month]} ${cell.day}, ${cursor.year}, ${count} ${count === 1 ? "meeting" : "meetings"}`;
               return (
                 <Pressable
                   key={cell.iso}
+                  focusable
                   accessibilityRole="button"
                   accessibilityLabel={label}
                   accessibilityState={{ selected: isSelected }}
@@ -218,7 +223,13 @@ export function MeetingsCalendar({
                     styles.dayCell,
                     minTouchTargetStyle,
                     {
-                      borderColor: isSelected ? colors.accent : colors.rule,
+                      minHeight: layout.isWide ? 72 : layout.isMedium ? 60 : TOUCH_TARGET_MIN,
+                      borderWidth: isToday || isSelected ? 2 : 1,
+                      borderColor: isSelected
+                        ? colors.accent
+                        : isToday
+                          ? colors.focus
+                          : colors.rule,
                       backgroundColor: isSelected
                         ? activeButtonStyle.container.backgroundColor
                         : count > 0
@@ -245,7 +256,7 @@ export function MeetingsCalendar({
                         { fontFamily: fontFamilies.mono },
                       ]}
                     >
-                      {count}
+                      {!layout.isCompact ? `${count} ${count === 1 ? "mtg" : "mtgs"}` : count}
                     </Text>
                   ) : null}
                 </Pressable>

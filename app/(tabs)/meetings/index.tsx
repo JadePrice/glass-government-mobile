@@ -205,7 +205,15 @@ export default function MeetingsScreen() {
   const [catalogVisible, setCatalogVisible] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [feedsVisible, setFeedsVisible] = useState(false);
-  const [viewMode, setViewMode] = useState<MeetingsViewMode>("list");
+  const [viewMode, setViewMode] = useState<MeetingsViewMode>(() =>
+    !layout.isCompact ? "calendar" : "list",
+  );
+  const userPickedViewRef = useRef(false);
+  useEffect(() => {
+    if (!userPickedViewRef.current && !layout.isCompact) {
+      setViewMode("calendar");
+    }
+  }, [layout.isCompact]);
   const [selectedDate, setSelectedDate] = useState<string | null>(() =>
     isoDateParts(new Date()).iso,
   );
@@ -801,6 +809,7 @@ export default function MeetingsScreen() {
                   accessibilityLabel={`${tab.label} view`}
                   accessibilityState={{ selected: active }}
                   onPress={() => {
+                    userPickedViewRef.current = true;
                     setViewMode(tab.key);
                     if (tab.key === "calendar" && filteredEvents.length > 0) {
                       const prefix = selectedDate?.slice(0, 10) ?? "";
@@ -925,18 +934,19 @@ export default function MeetingsScreen() {
               maxWidth: layout.contentMaxWidth,
               width: "100%",
               alignSelf: "center",
-              flexDirection: layout.isWide ? "row" : "column",
+              flexDirection: !layout.isCompact ? "row" : "column",
+              alignItems: !layout.isCompact ? "flex-start" : "stretch",
             },
           ]}
         >
-          <View style={layout.isWide ? styles.calendarPaneWide : undefined}>
+          <View style={!layout.isCompact ? styles.calendarPaneWide : undefined}>
             <MeetingsCalendar
               events={filteredEvents}
               selectedDate={selectedDate}
               onSelectDate={(iso) => setSelectedDate(iso)}
             />
           </View>
-          <View style={[styles.calendarDayList, layout.isWide ? styles.calendarListWide : undefined]}>
+          <View style={[styles.calendarDayList, !layout.isCompact ? styles.calendarListWide : undefined]}>
             <Text
               accessibilityRole="header"
               style={[styles.calendarDayHead, { color: colors.ink, fontFamily: fontFamilies.display }]}
