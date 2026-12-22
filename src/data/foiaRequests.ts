@@ -131,7 +131,7 @@ export const FOIA_SCENARIO_TEMPLATES: readonly FoiaScenarioTemplate[] = [
 ];
 
 export const WI_OPEN_RECORDS_BEST_PRACTICE =
-  "Keep a dated copy of this request. You can ask in writing or in person, and you never have to say why you want the records (Wis. Stat. § 19.35(1)(i)). If a written request is denied, even in part, the denial must be in writing and give specific reasons (§ 19.35(4)(b)).";
+  "Keep a dated copy of this request. You can ask in writing or orally, and in general a custodian cannot refuse because you will not give your name or say why you want the records (Wis. Stat. § 19.35(1)(i)). If a written request is denied, even in part, the denial must be in writing and give specific reasons (§ 19.35(4)(b)).";
 
 export async function fetchFoiaTemplates(
   fetchImpl?: typeof fetch,
