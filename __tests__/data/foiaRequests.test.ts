@@ -66,3 +66,29 @@ describe("foiaRequests", () => {
     expect(await listFoiaRequests(db)).toHaveLength(0);
   });
 });
+
+describe("FALLBACK_FOIA_TEMPLATES contacts", () => {
+  // Every address here was checked against a primary source (an agency page or a
+  // reply received from that address). Do not add one that was not.
+  const VERIFIED_EMAILS = new Set([
+    "clerk@cityofmadison.com",
+    "record.request@danecounty.gov",
+    "sheriff.records@danesheriff.com",
+  ]);
+
+  it("uses only verified custodian emails", () => {
+    for (const t of FALLBACK_FOIA_TEMPLATES) {
+      if (t.custodian_email) {
+        expect(VERIFIED_EMAILS.has(t.custodian_email)).toBe(true);
+      }
+    }
+  });
+
+  it("gives every template without an email a portal to use instead", () => {
+    for (const t of FALLBACK_FOIA_TEMPLATES) {
+      if (!t.custodian_email) {
+        expect(t.portal_url).toMatch(/^https:\/\//);
+      }
+    }
+  });
+});

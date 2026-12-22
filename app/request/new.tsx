@@ -399,20 +399,40 @@ export default function NewFoiaRequestScreen() {
       ) : null}
 
       <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Send via Email"
-          onPress={() => {
-            const url = buildMailtoUrl(selectedTemplate.custodian_email ?? "", subject, body);
-            void Linking.openURL(url).catch(() => {});
-            void saveDraft("sent");
-          }}
-          style={[styles.btn, minTouchTargetStyle, activeButtonStyle.container, { borderRadius: radii.radius }]}
-        >
-          <Text style={[styles.btnText, activeButtonStyle.text, { fontFamily: fontFamilies.display }]}>
-            Send via Mail & Track
-          </Text>
-        </Pressable>
+        {!selectedTemplate.custodian_email?.trim() && selectedTemplate.portal_url?.trim() ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open the agency's request form"
+            onPress={() => {
+              void Linking.openURL(selectedTemplate.portal_url!.trim()).catch(() => {});
+              void saveDraft("draft").then(() =>
+                setFeedback(
+                  "This agency takes requests through its own form. Use Share / Copy to paste your letter there. Saved as a draft.",
+                ),
+              );
+            }}
+            style={[styles.btn, minTouchTargetStyle, activeButtonStyle.container, { borderRadius: radii.radius }]}
+          >
+            <Text style={[styles.btnText, activeButtonStyle.text, { fontFamily: fontFamilies.display }]}>
+              Open Request Form
+            </Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Send via Email"
+            onPress={() => {
+              const url = buildMailtoUrl(selectedTemplate.custodian_email ?? "", subject, body);
+              void Linking.openURL(url).catch(() => {});
+              void saveDraft("sent");
+            }}
+            style={[styles.btn, minTouchTargetStyle, activeButtonStyle.container, { borderRadius: radii.radius }]}
+          >
+            <Text style={[styles.btnText, activeButtonStyle.text, { fontFamily: fontFamilies.display }]}>
+              Send via Mail & Track
+            </Text>
+          </Pressable>
+        )}
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Share or copy request"

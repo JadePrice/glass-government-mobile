@@ -48,8 +48,9 @@ export const FALLBACK_FOIA_TEMPLATES: readonly FoiaAgencyTemplate[] = [
     jurisdiction: "madison",
     agency_slug: "mpd-records",
     agency_name: "Madison Police Department Records",
-    custodian_email: "mpdrecords@cityofmadison.com",
-    portal_url: "https://www.cityofmadison.com/police",
+    // MPD requests go through the City of Madison GovQA portal; no verified email.
+    custodian_email: null,
+    portal_url: "https://cityofmadison.govqa.us/WEBAPP/_rs/supporthome.aspx",
     statute_cite: "Wis. Stat. §§ 19.31–19.39",
     response_business_days: 10,
     fee_waiver_clause:
@@ -58,8 +59,9 @@ export const FALLBACK_FOIA_TEMPLATES: readonly FoiaAgencyTemplate[] = [
   {
     jurisdiction: "dane",
     agency_slug: "dane-county-clerk",
-    agency_name: "Dane County Clerk / Records Custodian",
-    custodian_email: "clerk@danecounty.gov",
+    agency_name: "Dane County Records Custodian",
+    // Address Dane County answered a records request from (2026-07-07).
+    custodian_email: "record.request@danecounty.gov",
     portal_url: "https://www.danecounty.gov",
     statute_cite: "Wis. Stat. §§ 19.31–19.39",
     response_business_days: 10,
@@ -70,8 +72,10 @@ export const FALLBACK_FOIA_TEMPLATES: readonly FoiaAgencyTemplate[] = [
     jurisdiction: "dane",
     agency_slug: "dane-county-sheriff",
     agency_name: "Dane County Sheriff's Office Records",
-    custodian_email: "records@danesheriff.com",
-    portal_url: "https://www.danesheriff.com",
+    // Published on the Sheriff's Records page (checked 2026-07-29); the online
+    // form is the designated channel, the email is the paper trail.
+    custodian_email: "sheriff.records@danesheriff.com",
+    portal_url: "https://danesheriff.com/records/request",
     statute_cite: "Wis. Stat. §§ 19.31–19.39",
     response_business_days: 10,
     fee_waiver_clause:
@@ -81,7 +85,9 @@ export const FALLBACK_FOIA_TEMPLATES: readonly FoiaAgencyTemplate[] = [
     jurisdiction: "state",
     agency_slug: "wi-doj-open-gov",
     agency_name: "Wisconsin DOJ Office of Open Government",
-    custodian_email: "openrecords@doj.state.wi.us",
+    // The Office of Open Government advises on the law; it is not a custodian
+    // for other agencies' records, and we have no verified address for it.
+    custodian_email: null,
     portal_url: "https://www.doj.state.wi.us/office-open-government",
     statute_cite: "Wis. Stat. §§ 19.31–19.39",
     response_business_days: 10,
