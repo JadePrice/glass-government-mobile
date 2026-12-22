@@ -10,6 +10,7 @@ import {
   FOIA_SCENARIO_TEMPLATES,
   listFoiaRequests,
   markFoiaRequestSent,
+  WI_OPEN_RECORDS_BEST_PRACTICE,
 } from "../../src/data/foiaRequests";
 import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
 
@@ -64,5 +65,38 @@ describe("foiaRequests", () => {
 
     await deleteFoiaRequest(db, row.id);
     expect(await listFoiaRequests(db)).toHaveLength(0);
+  });
+});
+
+describe("FALLBACK_FOIA_TEMPLATES contacts", () => {
+  // Every address here was checked against a primary source (an agency page or a
+  // reply received from that address). Do not add one that was not.
+  const VERIFIED_EMAILS = new Set([
+    "clerk@cityofmadison.com",
+    "record.request@danecounty.gov",
+    "sheriff.records@danesheriff.com",
+  ]);
+
+  it("uses only verified custodian emails", () => {
+    for (const t of FALLBACK_FOIA_TEMPLATES) {
+      if (t.custodian_email) {
+        expect(VERIFIED_EMAILS.has(t.custodian_email)).toBe(true);
+      }
+    }
+  });
+
+  it("gives every template without an email a portal to use instead", () => {
+    for (const t of FALLBACK_FOIA_TEMPLATES) {
+      if (!t.custodian_email) {
+        expect(t.portal_url).toMatch(/^https:\/\//);
+      }
+    }
+  });
+});
+
+describe("WI_OPEN_RECORDS_BEST_PRACTICE", () => {
+  it("makes no promise about attorney fees", () => {
+    expect(WI_OPEN_RECORDS_BEST_PRACTICE).not.toMatch(/attorney fees/i);
+    expect(WI_OPEN_RECORDS_BEST_PRACTICE).toContain("§ 19.35(1)(i)");
   });
 });
