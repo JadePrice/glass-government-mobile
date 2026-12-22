@@ -10,6 +10,7 @@ import {
   FOIA_SCENARIO_TEMPLATES,
   listFoiaRequests,
   markFoiaRequestSent,
+  WI_OPEN_RECORDS_BEST_PRACTICE,
 } from "../../src/data/foiaRequests";
 import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
 
@@ -90,5 +91,12 @@ describe("FALLBACK_FOIA_TEMPLATES contacts", () => {
         expect(t.portal_url).toMatch(/^https:\/\//);
       }
     }
+  });
+});
+
+describe("WI_OPEN_RECORDS_BEST_PRACTICE", () => {
+  it("makes no promise about attorney fees", () => {
+    expect(WI_OPEN_RECORDS_BEST_PRACTICE).not.toMatch(/attorney fees/i);
+    expect(WI_OPEN_RECORDS_BEST_PRACTICE).toContain("§ 19.35(1)(i)");
   });
 });

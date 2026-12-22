@@ -88,7 +88,7 @@ export const FALLBACK_FOIA_TEMPLATES: readonly FoiaAgencyTemplate[] = [
     // The Office of Open Government advises on the law; it is not a custodian
     // for other agencies' records, and we have no verified address for it.
     custodian_email: null,
-    portal_url: "https://www.doj.state.wi.us/office-open-government",
+    portal_url: "https://www.wisdoj.gov/Pages/AboutUs/office-of-open-government.aspx",
     statute_cite: "Wis. Stat. §§ 19.31–19.39",
     response_business_days: 10,
     fee_waiver_clause:
@@ -131,7 +131,7 @@ export const FOIA_SCENARIO_TEMPLATES: readonly FoiaScenarioTemplate[] = [
 ];
 
 export const WI_OPEN_RECORDS_BEST_PRACTICE =
-  "Keep a dated copy of this request. Wisconsin law allows verbal or written requests and provides mandatory attorney fees for prevailing requesters under Wis. Stat. § 19.37(2).";
+  "Keep a dated copy of this request. You can ask in writing or in person, and you never have to say why you want the records (Wis. Stat. § 19.35(1)(i)). If a written request is denied, even in part, the denial must be in writing and give specific reasons (§ 19.35(4)(b)).";
 
 export async function fetchFoiaTemplates(
   fetchImpl?: typeof fetch,
