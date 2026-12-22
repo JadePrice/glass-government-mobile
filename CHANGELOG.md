@@ -23,6 +23,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Library lists show 20 records at a time with Show more, instead of every record at once.
 - Collections with no dated records (the older FBI files and COINTELPRO) now take their place by the years they cover, as on the website, once the website's catalog includes those years.
 - Search tab: excerpts show the matching words in bold instead of in [brackets].
+- Settings: store builds no longer include the Developer testing section. The developer bridge is only in development builds and in test builds made on purpose (see docs/DEV_BRIDGE.md).
+- Records Requests: the built-in Madison Police, Dane County, Sheriff and state DOJ contacts are replaced with checked ones. Agencies that take requests only through a form get an Open Request Form button instead of a blank email.
 
 ### Changed
 - Library: a Sort row matches the website reading room: Collections, newest first (the default), Date (newest), Date (oldest) and Title (A-Z). Any sort but the default lists every matching record in one list.

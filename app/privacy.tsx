@@ -85,7 +85,7 @@ export default function PrivacyScreen() {
         "Reading Room catalog, search index, and files you save offline.",
         "Saved dossiers, favorites, starred bodies, watched searches, meeting comment notes, and open records request drafts.",
         "Open records requests are handed off to your own email app or share sheet; nothing is stored on our servers.",
-        "The optional Developer bridge in Settings is off by default and connects only to localhost (127.0.0.1).",
+        "Store builds have no developer bridge. Test builds can include one, off by default, that connects only to this device (127.0.0.1).",
         "Settings -> Wipe all local data deletes the local database, saved files, reminders, and preferences.",
       ])}
 
