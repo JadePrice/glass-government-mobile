@@ -14,6 +14,8 @@ import type { SqliteAdapter } from "./db";
 import { clearViewerCache, isViewerCacheFile } from "../reader/viewerSource";
 
 export const RECORDS_DIR_NAME = "gg-records";
+/** Response PDFs attached to records requests. */
+export const ATTACHMENTS_DIR_NAME = "gg-attachments";
 export const PREVIEW_DIR_NAME = "gg-preview";
 export const EXPORTS_DIR_NAME = "gg-exports";
 /** Where expo-document-picker copies picked files (attached PDFs, imported dossiers). */
@@ -80,6 +82,26 @@ export function findOrphans(listed: string[], keep: Iterable<string | null | und
   return listed.filter((uri) => !keepSet.has(uri)).sort();
 }
 
+const fileName = (uri: string) => uri.slice(uri.lastIndexOf("/") + 1);
+
+/**
+ * iOS can move the app's folder when the app updates, so a stored full path
+ * can go stale while the file is still there. Point each such record at the
+ * file by name; without this the next step would delete it as an orphan.
+ */
+async function repointMovedFiles(db: SqliteAdapter, listed: string[], stored: string[]): Promise<string[]> {
+  const byName = new Map(listed.map((uri) => [fileName(uri), uri]));
+  const out: string[] = [];
+  for (const old of stored) {
+    const now = listed.includes(old) ? old : byName.get(fileName(old));
+    if (now && now !== old) {
+      await db.runAsync("UPDATE records SET local_pdf_path = ? WHERE local_pdf_path = ?", [now, old]);
+    }
+    out.push(now ?? old);
+  }
+  return out;
+}
+
 export async function removeOrphanFiles(db: SqliteAdapter, store: FileStore = defaultFileStore): Promise<string[]> {
   const rows = await db.getAllAsync<{ local_pdf_path: string | null }>(
     "SELECT local_pdf_path FROM records WHERE download_state = 'verified' AND local_pdf_path IS NOT NULL",
@@ -90,10 +112,12 @@ export async function removeOrphanFiles(db: SqliteAdapter, store: FileStore = de
   } catch {
     return [];
   }
-  const orphans = findOrphans(
+  const kept = await repointMovedFiles(
+    db,
     listed,
-    rows.map((r) => r.local_pdf_path),
+    rows.map((r) => r.local_pdf_path).filter((p): p is string => Boolean(p)),
   );
+  const orphans = findOrphans(listed, kept);
   for (const uri of orphans) {
     await store.remove(uri);
   }
@@ -277,6 +301,7 @@ export const defaultFileStore: FileStore = {
       if (dir.exists) dir.delete();
     };
     await step(RECORDS_DIR_NAME, dropDir(Paths.document, RECORDS_DIR_NAME));
+    await step(ATTACHMENTS_DIR_NAME, dropDir(Paths.document, ATTACHMENTS_DIR_NAME));
     await step(PREVIEW_DIR_NAME, dropDir(Paths.cache, PREVIEW_DIR_NAME));
     await step(EXPORTS_DIR_NAME, dropDir(Paths.cache, EXPORTS_DIR_NAME));
     await step(PICKER_DIR_NAME, dropDir(Paths.cache, PICKER_DIR_NAME));
@@ -325,6 +350,38 @@ export async function writeExportText(name: string, text: string): Promise<strin
   f.create();
   await f.write(text);
   return f.uri;
+}
+
+/**
+ * Keep a picked PDF with its records request. The picker's own copy sits in the
+ * cache, which the system can clear. Returns a file name, not a path, because
+ * iOS can move the app's folder.
+ */
+export async function saveAttachment(pickedUri: string, requestId: string): Promise<string> {
+  const { Directory, File, Paths } = await fs();
+  const dir = new Directory(Paths.document, ATTACHMENTS_DIR_NAME);
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+  const name = `${safeName(requestId)}.pdf`;
+  const dest = new File(dir, name);
+  if (dest.exists) dest.delete();
+  const picked = new File(pickedUri);
+  await picked.copy(dest);
+  if (picked.exists) picked.delete();
+  return name;
+}
+
+/** The attachment's current URI, or null when the file is gone. Older builds stored a full path. */
+export async function attachmentUri(stored: string): Promise<string | null> {
+  const { File, Paths } = await fs();
+  const f = stored.startsWith("file://")
+    ? new File(stored)
+    : new File(Paths.document, ATTACHMENTS_DIR_NAME, stored);
+  return f.exists ? f.uri : null;
+}
+
+export async function deleteAttachment(stored: string): Promise<void> {
+  const uri = await attachmentUri(stored).catch(() => null);
+  if (uri) await defaultFileStore.remove(uri);
 }
 
 /** Read a text file the user picked (import). */

@@ -19,6 +19,7 @@ import {
 } from "../../../src/data/librarySearch";
 import { agencyParts } from "../../../src/data/libraryView";
 import { listRecords } from "../../../src/data/roomSync";
+import { jurisdictionName, jurisdictionShortName } from "../../../src/data/jurisdictionName";
 import {
   clearSavedSearchBadge,
   listSavedSearches,
@@ -204,7 +205,7 @@ export default function SearchScreen() {
     const pills = new Set<string>();
     for (const hit of scopeFiltered) {
       if (hit.kind === "meeting" && hit.jurisdiction) {
-        pills.add(hit.jurisdiction === "dane" ? "Dane County" : "City of Madison");
+        pills.add(jurisdictionName(hit.jurisdiction));
       } else if (hit.kind === "record" && hit.subtitle) {
         for (const agency of agenciesFromSubtitle(hit.subtitle)) pills.add(agency);
       }
@@ -215,19 +216,10 @@ export default function SearchScreen() {
   const finalHits = useMemo(() => {
     if (selectedFilterPill === "ALL") return scopeFiltered;
     return scopeFiltered.filter((hit) => {
-      if (selectedFilterPill === "City of Madison") {
-        return (
-          (hit.kind === "meeting" && hit.jurisdiction === "madison") ||
-          (hit.kind === "record" && agenciesFromSubtitle(hit.subtitle).includes("City of Madison"))
-        );
+      if (hit.kind === "meeting") {
+        return Boolean(hit.jurisdiction) && jurisdictionName(hit.jurisdiction!) === selectedFilterPill;
       }
-      if (selectedFilterPill === "Dane County") {
-        return (
-          (hit.kind === "meeting" && hit.jurisdiction === "dane") ||
-          (hit.kind === "record" && agenciesFromSubtitle(hit.subtitle).includes("Dane County"))
-        );
-      }
-      return hit.kind === "record" && agenciesFromSubtitle(hit.subtitle).includes(selectedFilterPill);
+      return agenciesFromSubtitle(hit.subtitle).includes(selectedFilterPill);
     });
   }, [scopeFiltered, selectedFilterPill]);
 
@@ -790,7 +782,7 @@ export default function SearchScreen() {
                         ? item.page_n
                           ? `Record • p. ${item.page_n}`
                           : "Record"
-                        : `Meeting • ${item.jurisdiction === "dane" ? "Dane County" : "Madison"}`}
+                        : `Meeting • ${jurisdictionShortName(item.jurisdiction ?? "")}`}
                     </Text>
                   </View>
                 </View>

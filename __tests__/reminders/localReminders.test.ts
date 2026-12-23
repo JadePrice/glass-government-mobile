@@ -1,10 +1,11 @@
+import { readFileSync } from "fs";
+import { join } from "path";
 import {
   addMeetingToCalendar,
   buildMeetingReminderContent,
   cancelMeetingReminder,
   scheduleMeetingReminder,
   syncStarredBodyReminders,
-  type CalendarAdapter,
   type CalendarEventDetails,
   type NotificationsAdapter,
   type SqliteAdapter,
@@ -164,35 +165,16 @@ function createMockNotifications(permissionStatus = "granted") {
   };
 }
 
-function createMockCalendar(permissionStatus = "granted") {
-  const createdEvents: Array<{ calendarId: string; details: CalendarEventDetails }> =
-    [];
-
-  const adapter: CalendarAdapter = {
-    EntityTypes: { EVENT: "event" },
-    async requestCalendarPermissionsAsync() {
-      return { status: permissionStatus };
-    },
-    async getCalendarsAsync() {
-      return [
-        {
-          id: "cal-primary",
-          title: "Personal",
-          isPrimary: true,
-          allowsModifications: true,
-        },
-      ];
-    },
-    async createEventAsync(calendarId, details) {
-      createdEvents.push({ calendarId, details });
-      return "cal-event-1";
-    },
+function createMockCalendar(action = "saved", permissionStatus = "granted") {
+  const createdEvents: CalendarEventDetails[] = [];
+  const adapter = {
+    requestCalendarPermissionsAsync: jest.fn(async () => ({ status: permissionStatus })),
+    createEventInCalendarAsync: jest.fn(async (details: CalendarEventDetails) => {
+      createdEvents.push(details);
+      return { action };
+    }),
   };
-
-  return {
-    adapter,
-    getCreatedEvents: () => createdEvents,
-  };
+  return { adapter, getCreatedEvents: () => createdEvents };
 }
 
 const UPCOMING_MADISON_EVENT: StaticMeetingEvent = {
@@ -376,20 +358,17 @@ describe("localReminders", () => {
       UPCOMING_MADISON_EVENT,
       "City of Madison",
       registrationUrl,
-      { calendar: calendar.adapter }
+      { calendar: calendar.adapter, platform: { OS: "ios", Version: "26.0" } }
     );
 
-    expect(staticResult).toEqual({
-      added: true,
-      calendarEventId: "cal-event-1",
-    });
+    expect(staticResult).toBe("saved");
+    expect(calendar.adapter.requestCalendarPermissionsAsync).not.toHaveBeenCalled();
 
     const created = calendar.getCreatedEvents()[0];
-    expect(created.calendarId).toBe("cal-primary");
-    expect(created.details.title).toBe("City of Madison: COMMON COUNCIL");
-    expect(created.details.notes).toContain(UPCOMING_MADISON_EVENT.source_url);
-    expect(created.details.notes).toContain(UPCOMING_MADISON_EVENT.agenda_url);
-    expect(created.details.notes).toContain(registrationUrl);
+    expect(created.title).toBe("City of Madison: COMMON COUNCIL");
+    expect(created.notes).toContain(UPCOMING_MADISON_EVENT.source_url);
+    expect(created.notes).toContain(UPCOMING_MADISON_EVENT.agenda_url);
+    expect(created.notes).toContain(registrationUrl);
 
     const liveEvent: LiveMeetingDetail = {
       id: 5001,
@@ -410,12 +389,41 @@ describe("localReminders", () => {
     });
 
     const liveCreated = calendar.getCreatedEvents()[1];
-    expect(liveCreated.details.location).toBe("City-County Building Room 357");
-    expect(liveCreated.details.notes).toContain(
+    expect(liveCreated.location).toBe("City-County Building Room 357");
+    expect(liveCreated.notes).toContain(
       "https://dane.legistar.com/MeetingDetail.aspx?ID=5001"
     );
-    expect(liveCreated.details.notes).toContain(
+    expect(liveCreated.notes).toContain(
       "https://board.danecounty.gov/attend-meeting"
     );
+  });
+
+  it("asks for calendar permission only on iOS 16, and never claims an Android event was saved", async () => {
+    const denied = createMockCalendar("saved", "denied");
+    expect(
+      await addMeetingToCalendar(UPCOMING_MADISON_EVENT, "City of Madison", null, {
+        calendar: denied.adapter,
+        platform: { OS: "ios", Version: "16.4" },
+      }),
+    ).toBe("permission-denied");
+    expect(denied.getCreatedEvents()).toHaveLength(0);
+
+    const android = createMockCalendar("done", "denied");
+    expect(
+      await addMeetingToCalendar(UPCOMING_MADISON_EVENT, "City of Madison", null, {
+        calendar: android.adapter,
+        platform: { OS: "android", Version: 36 },
+      }),
+    ).toBe("opened");
+  });
+
+  it("loads the calendar functions from an entry where they are real, not stubs that throw", () => {
+    const root = join(__dirname, "../..");
+    const src = readFileSync(join(root, "src/reminders/localReminders.ts"), "utf8");
+    expect(src).toContain('require("expo-calendar/legacy")');
+    const lib = readFileSync(join(root, "node_modules/expo-calendar/build/legacy/Calendar.js"), "utf8");
+    expect(lib).toContain("export async function createEventInCalendarAsync");
+    expect(lib).toContain("requestCalendarPermissionsAsync");
+    expect(lib).not.toContain("errorOnLegacyMethodUse");
   });
 });

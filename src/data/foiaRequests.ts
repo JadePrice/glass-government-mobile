@@ -144,6 +144,11 @@ export const FOIA_SCENARIO_TEMPLATES: readonly FoiaScenarioTemplate[] = [
 export const WI_OPEN_RECORDS_BEST_PRACTICE =
   "Keep a dated copy of this request. You can ask in writing or orally, and in general a custodian cannot refuse because you will not give your name or say why you want the records (Wis. Stat. § 19.35(1)(i)). If a written request is denied, even in part, the denial must be in writing and give specific reasons (§ 19.35(4)(b)).";
 
+function isUsableTemplate(t: FoiaAgencyTemplate | null): boolean {
+  const text = [t?.agency_slug, t?.agency_name, t?.jurisdiction, t?.statute_cite, t?.fee_waiver_clause];
+  return text.every((v) => typeof v === "string" && v.trim() !== "") && Number(t?.response_business_days) > 0;
+}
+
 export async function fetchFoiaTemplates(
   fetchImpl?: typeof fetch,
 ): Promise<FoiaAgencyTemplate[]> {
@@ -153,9 +158,9 @@ export async function fetchFoiaTemplates(
     const res = await fetcher(url, { cache: "no-store" });
     if (!res.ok) return [...FALLBACK_FOIA_TEMPLATES];
     const data = (await res.json()) as { templates?: FoiaAgencyTemplate[] };
-    if (Array.isArray(data?.templates) && data.templates.length > 0) {
-      return data.templates;
-    }
+    // A template with a missing part would show "undefined" in someone's letter.
+    const usable = Array.isArray(data?.templates) ? data.templates.filter(isUsableTemplate) : [];
+    if (usable.length > 0) return usable;
     return [...FALLBACK_FOIA_TEMPLATES];
   } catch {
     return [...FALLBACK_FOIA_TEMPLATES];
@@ -196,6 +201,21 @@ export function buildRequestDraft(opts: {
     "Thank you for your assistance.",
   ];
   return { subject, body: parts.join("\n\n") };
+}
+
+/**
+ * Move a hand-edited letter to another agency: its greeting and fee paragraph.
+ * `ok` is false when the old agency is still named, so the screen can say so.
+ */
+export function retargetLetter(
+  body: string,
+  from: FoiaAgencyTemplate,
+  to: FoiaAgencyTemplate,
+): { body: string; ok: boolean } {
+  const next = body
+    .split(from.agency_name).join(to.agency_name)
+    .split(from.fee_waiver_clause).join(to.fee_waiver_clause);
+  return { body: next, ok: next.includes(to.agency_name) };
 }
 
 export function addBusinessDaysIso(from: Date, businessDays: number): string {
@@ -274,6 +294,21 @@ export async function createFoiaRequest(
   return row;
 }
 
+/** Save new text for a request already on the device. False when it is gone. */
+export async function updateFoiaRequestText(
+  db: SqliteAdapter,
+  id: string,
+  input: Pick<FoiaRequestRow, "jurisdiction" | "agency_name" | "custodian_email" | "subject" | "body">,
+): Promise<boolean> {
+  const row = await db.getFirstAsync<{ id: string }>("SELECT id FROM foia_requests WHERE id = ?", [id]);
+  if (!row) return false;
+  await db.runAsync(
+    "UPDATE foia_requests SET jurisdiction = ?, agency_name = ?, custodian_email = ?, subject = ?, body = ? WHERE id = ?",
+    [input.jurisdiction, input.agency_name, input.custodian_email, input.subject, input.body, id],
+  );
+  return true;
+}
+
 export async function listFoiaRequests(db: SqliteAdapter): Promise<FoiaRequestRow[]> {
   try {
     const rows = await db.getAllAsync<FoiaRequestRow>(
@@ -289,11 +324,12 @@ export async function markFoiaRequestSent(
   db: SqliteAdapter,
   id: string,
   followUpAt?: string | null,
+  notificationId?: string | null,
 ): Promise<void> {
   const now = new Date().toISOString();
   await db.runAsync(
-    "UPDATE foia_requests SET status = 'sent', sent_at = ?, follow_up_at = ? WHERE id = ?",
-    [now, followUpAt ?? null, id],
+    "UPDATE foia_requests SET status = 'sent', sent_at = ?, follow_up_at = ?, notification_id = ? WHERE id = ?",
+    [now, followUpAt ?? null, notificationId ?? null, id],
   );
 }
 

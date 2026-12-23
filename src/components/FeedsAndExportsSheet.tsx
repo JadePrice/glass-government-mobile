@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Modal, Pressable, ScrollView, Share, StyleSheet, Text, View } from "react-native";
+import { jurisdictionShortName } from "../data/jurisdictionName";
 import {
   agendasAtomUrl,
   bodyAtomUrl,
@@ -40,7 +41,7 @@ export function FeedsAndExportsSheet({
   const feeds: UpstreamFeedDescriptor[] = [
     {
       id: `agendas-${jurisdiction}`,
-      title: `${jurisdiction === "dane" ? "Dane County" : "Madison"} Agendas Feed (Atom)`,
+      title: `${jurisdictionShortName(jurisdiction)} Agendas Feed (Atom)`,
       kind: "atom",
       url: agendasAtomUrl(jurisdiction),
       summary: "Live Atom feed of new and revised meeting agendas.",

@@ -77,7 +77,7 @@ export default function PrivacyScreen() {
       ])}
 
       {section("Permissions", [
-        "Calendar: used only when you tap Add to calendar on a meeting.",
+        "Calendar: Add to calendar opens your phone's own new event form. The app does not read your calendar.",
         "Notifications: meeting reminders you turn on, new matches for watched searches if you turn that on, and a follow-up reminder when you email a records request. They are scheduled on your device.",
         "Background audio / media service: used only while Read Aloud is playing.",
         "The app never asks for your location, contacts, camera, microphone, or photos.",

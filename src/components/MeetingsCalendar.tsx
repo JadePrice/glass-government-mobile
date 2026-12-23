@@ -158,7 +158,7 @@ export function MeetingsCalendar({
       <View style={styles.navRow}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Previous month"
+          accessibilityLabel={calMode === "week" ? "Previous week" : "Previous month"}
           onPress={() => stepMonth(-1)}
           style={[
             styles.navBtn,
@@ -227,7 +227,7 @@ export function MeetingsCalendar({
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Next month"
+            accessibilityLabel={calMode === "week" ? "Next week" : "Next month"}
             onPress={() => stepMonth(1)}
             style={[
               styles.navBtn,
@@ -267,7 +267,9 @@ export function MeetingsCalendar({
               const count = countByDate.get(cell.iso) ?? 0;
               const isSelected = selectedDate === cell.iso;
               const isToday = cell.iso === todayIso;
-              const label = `${MONTH_NAMES[cursor.month]} ${cell.day}, ${cursor.year}, ${count} ${count === 1 ? "meeting" : "meetings"}`;
+              // A week can span two months, so read the date from the cell, not the title.
+              const [cy, cm] = cell.iso.split("-").map(Number);
+              const label = `${MONTH_NAMES[cm - 1]} ${cell.day}, ${cy}, ${count} ${count === 1 ? "meeting" : "meetings"}`;
               return (
                 <Pressable
                   key={cell.iso}

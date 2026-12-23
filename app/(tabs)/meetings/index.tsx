@@ -326,7 +326,11 @@ export default function MeetingsScreen() {
           if (merged[0]?.date) {
             setSelectedDate((cur) => {
               const hasCur = cur && merged.some((e) => (e.date ?? "").slice(0, 10) === cur);
-              return hasCur ? cur : merged[0].date.slice(0, 10);
+              if (hasCur) return cur;
+              // Stored rows include past meetings, which this screen hides: open on the next one.
+              const today = isoDateParts(new Date()).iso;
+              const next = merged.find((e) => (e.date ?? "").slice(0, 10) >= today);
+              return next ? next.date.slice(0, 10) : cur;
             });
           }
         } else {

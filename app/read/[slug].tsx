@@ -136,7 +136,8 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [ttsRate, setTtsRate] = useState(1.0);
   const [ttsVoices, setTtsVoices] = useState<ReadAloudVoiceOption[]>([]);
-  const [ttsVoiceName, setTtsVoiceName] = useState<string | null>(null);
+  const [ttsVoiceId, setTtsVoiceId] = useState<string | null>(null);
+  const ttsVoiceName = ttsVoices.find((v) => v.identifier === ttsVoiceId)?.name ?? null;
   const [highlight, setHighlight] = useState<string | null>(null);
   const [jumpTo, setJumpTo] = useState<{ page: number; seq: number } | null>(null);
   const [cite, setCite] = useState<PageCite | null>(null);
@@ -246,11 +247,12 @@ export default function ReaderScreen(props: ReaderScreenProps) {
 
   useEffect(() => {
     return readAloudController.subscribe((snap) => {
-      setIsPlaying(snap.status === "playing");
+      // Another record may be the one playing.
+      setIsPlaying(snap.status === "playing" && (!snap.slug || snap.slug === slug));
       setTtsRate(snap.rate);
-      setTtsVoiceName(snap.voiceId);
+      setTtsVoiceId(snap.voiceId);
     });
-  }, []);
+  }, [slug]);
 
   useEffect(() => {
     void readAloudController
@@ -320,7 +322,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
     return () => {
       win.removeEventListener?.("keydown", onKeyDown);
     };
-  }, [cite, searchOpen, goBack, currentPage, knownTotalPages]);
+  }, [cite, searchOpen, listenOpen, fullScreen, goBack, currentPage, knownTotalPages]);
 
   const header = (
     <View testID="reader-header" style={[styles.header, { borderColor: colors.rule, backgroundColor: colors.surface, paddingTop: 8 + insets.top }]}>
@@ -560,7 +562,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
             void readAloudController.setRate(r);
           }}
           onSelectVoice={(identifier) => {
-            setTtsVoiceName(identifier);
+            setTtsVoiceId(identifier);
             void readAloudController.setVoice(identifier);
           }}
         />

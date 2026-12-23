@@ -1,3 +1,4 @@
+import { Platform } from "react-native";
 import type { LiveMeetingDetail, StaticMeetingEvent } from "../types/contracts";
 
 export interface SqliteAdapter {
@@ -34,13 +35,6 @@ export interface NotificationsAdapter {
   };
 }
 
-export interface CalendarInfo {
-  id: string;
-  title?: string;
-  isPrimary?: boolean;
-  allowsModifications?: boolean;
-}
-
 export interface CalendarEventDetails {
   title: string;
   startDate: Date;
@@ -51,21 +45,16 @@ export interface CalendarEventDetails {
   timeZone?: string;
 }
 
+/** The phone's own "new event" form (expo-calendar/legacy). */
 export interface CalendarAdapter {
+  createEventInCalendarAsync(details: CalendarEventDetails): Promise<{ action: string }>;
   requestCalendarPermissionsAsync(): Promise<{ status: string }>;
-  getCalendarsAsync(entityType?: unknown): Promise<CalendarInfo[]>;
-  createEventAsync(
-    calendarId: string,
-    details: CalendarEventDetails
-  ): Promise<string>;
-  EntityTypes?: {
-    EVENT: unknown;
-  };
 }
 
 export interface ReminderDeps {
   notifications?: NotificationsAdapter;
   calendar?: CalendarAdapter;
+  platform?: { OS: string; Version: string | number };
   now?: () => number;
 }
 
@@ -112,11 +101,11 @@ export interface SyncRemindersResult {
   skipped: number;
 }
 
-export interface CalendarAddResult {
-  added: boolean;
-  calendarEventId: string | null;
-  reason?: "permission-denied" | "invalid-date" | "no-calendar";
-}
+/**
+ * What the event form reported. Android never says whether the person saved,
+ * so there the answer is "opened".
+ */
+export type CalendarAddResult = "saved" | "opened" | "canceled" | "permission-denied" | "invalid-date";
 
 interface NormalizedMeetingFields {
   eventId: string;
@@ -307,7 +296,8 @@ function getCalendarAdapter(deps?: ReminderDeps): CalendarAdapter {
     return deps.calendar;
   }
   // eslint-disable-next-line @typescript-eslint/no-require-imports
-  return require("expo-calendar") as CalendarAdapter;
+  // The package's main entry has these functions too, but in SDK 58 they only throw.
+  return require("expo-calendar/legacy") as CalendarAdapter;
 }
 
 async function ensureScheduledRemindersTable(db: SqliteAdapter): Promise<void> {
@@ -633,38 +623,14 @@ export async function addMeetingToCalendar(
   deps?: ReminderDeps
 ): Promise<CalendarAddResult> {
   const calendar = getCalendarAdapter(deps);
-  const { status } = await calendar.requestCalendarPermissionsAsync();
-  if (status !== "granted") {
-    return {
-      added: false,
-      calendarEventId: null,
-      reason: "permission-denied",
-    };
-  }
-
   const info = normalizeMeeting(event);
   const startDate = parseMeetingStartDate(info.date, info.time);
-  if (!startDate) {
-    return {
-      added: false,
-      calendarEventId: null,
-      reason: "invalid-date",
-    };
-  }
+  if (!startDate) return "invalid-date";
 
-  const entityType = calendar.EntityTypes?.EVENT ?? "event";
-  const calendars = await calendar.getCalendarsAsync(entityType);
-  const targetCalendar =
-    calendars.find((c) => c.allowsModifications !== false && c.isPrimary) ??
-    calendars.find((c) => c.allowsModifications !== false) ??
-    calendars[0];
-
-  if (!targetCalendar) {
-    return {
-      added: false,
-      calendarEventId: null,
-      reason: "no-calendar",
-    };
+  // The form needs no permission on Android or on iOS 17 and later.
+  const os = deps?.platform ?? Platform;
+  if (os.OS === "ios" && parseInt(String(os.Version), 10) < 17) {
+    if ((await calendar.requestCalendarPermissionsAsync()).status !== "granted") return "permission-denied";
   }
 
   const endDate = new Date(
@@ -692,7 +658,7 @@ export async function addMeetingToCalendar(
   );
 
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const calendarEventId = await calendar.createEventAsync(targetCalendar.id, {
+  const { action } = await calendar.createEventInCalendarAsync({
     title: `${jurisdictionName}: ${info.bodyName}`,
     startDate,
     endDate,
@@ -702,8 +668,6 @@ export async function addMeetingToCalendar(
     timeZone,
   });
 
-  return {
-    added: true,
-    calendarEventId,
-  };
+  if (action === "saved") return "saved";
+  return action === "done" ? "opened" : "canceled";
 }

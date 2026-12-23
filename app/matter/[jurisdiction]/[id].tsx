@@ -13,6 +13,7 @@ import {
 import { FreshnessLine } from "../../../src/components/FreshnessLine";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { isAllowedExternalUrl } from "../../../src/data/allowlist";
+import { jurisdictionName } from "../../../src/data/jurisdictionName";
 import { getAppDb } from "../../../src/data/db";
 import { openRoute } from "../../../src/reader/nav";
 import {
@@ -161,7 +162,7 @@ export default function MatterDetailScreen() {
               ]}
             >
               {[
-                jurisdiction === "dane" ? "Dane County" : "City of Madison",
+                jurisdictionName(jurisdiction),
                 matter.file,
                 matter.type_name,
               ]

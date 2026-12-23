@@ -54,7 +54,7 @@ jest.mock(
 jest.mock(
   "../../src/reminders/localReminders",
   () => ({
-    addMeetingToCalendar: jest.fn(async () => ({ added: true, calendarEventId: "e1" })),
+    addMeetingToCalendar: jest.fn(async () => "saved"),
     cancelMeetingReminder: jest.fn(async () => undefined),
     scheduleMeetingReminder: jest.fn(async () => ({
       scheduled: true,

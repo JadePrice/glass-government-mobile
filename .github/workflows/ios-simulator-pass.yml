@@ -81,7 +81,7 @@ jobs:
           maestro --version
           mkdir -p qa/shots qa/logs
           cd qa/shots
-          flows=(../../.maestro/ios-pass/0*.yaml)
+          flows=(../../.maestro/ios-pass/[0-9]*.yaml)
           echo "::group::maestro-suite-${{ matrix.name }}"
           if maestro --device "$UDID" test "${flows[@]}" > "../logs/suite-${{ matrix.name }}.log" 2>&1; then
             echo "${{ matrix.name }} suite: pass" | tee -a ../summary.txt

@@ -81,6 +81,14 @@ describe("orphan files", () => {
     expect(db.sql[0]).toContain("download_state = 'verified'");
   });
 
+  it("keeps a saved file whose folder moved, and points the record at it", async () => {
+    const store = fakeStore(["file:///new-app-folder/gg-records/keep.pdf"]);
+    const db = fakeDb(["file:///old-app-folder/gg-records/keep.pdf"]);
+    await expect(removeOrphanFiles(db, store)).resolves.toEqual([]);
+    expect(store.removed).toEqual([]);
+    expect(db.sql).toContain("UPDATE records SET local_pdf_path = ? WHERE local_pdf_path = ?");
+  });
+
   it("does nothing when the folder can't be listed", async () => {
     const store = fakeStore([]);
     store.listRecords = async () => {

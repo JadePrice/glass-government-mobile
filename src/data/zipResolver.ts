@@ -4,6 +4,7 @@ import type {
   ZipResolution,
 } from "../types/contracts";
 import type { SqliteAdapter } from "./db";
+import { rememberJurisdictions } from "./jurisdictionName";
 
 const ZIP_RE = /^\d{5}$/;
 
@@ -18,6 +19,7 @@ export async function getStoredJurisdictionsFeed(
     try {
       const parsed = JSON.parse(row.value) as MobileJurisdictionsFeed;
       if (parsed.schema_version === 1 && Array.isArray(parsed.jurisdictions)) {
+        rememberJurisdictions(parsed.jurisdictions);
         return parsed;
       }
     } catch {

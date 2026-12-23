@@ -18,7 +18,7 @@ import {
 } from "../../src/audio/readAloudController";
 import { pagesStartingAt, splitParagraphs } from "../../src/audio/listenFrom";
 import type { VoiceOption } from "../../modules/tts-media-session";
-import { ContentGate } from "../../src/components/ContentGate";
+import { ContentGate, recordNotice } from "../../src/components/ContentGate";
 import { GapBanner } from "../../src/components/GapBanner";
 import { ProvenanceHeader } from "../../src/components/ProvenanceHeader";
 import {
@@ -674,6 +674,7 @@ export default function RecordDetailScreen() {
   const hasOcrText = pages.length > 0;
   const savedCopyLine =
     record.file !== null && !record.file.snapshot ? savedCopyCheckLine(record) : null;
+  const framing = recordNotice(record.display.notice, record.display.notes || record.notes || "");
   const cleanSummary = tidyRecordSummary(record.summary);
   const summaryLinesCollapsed = 3;
   const canToggleSummary = cleanSummary.length > (layout.isCompact ? 140 : 200);
@@ -695,7 +696,7 @@ export default function RecordDetailScreen() {
         file={record.file}
       />
 
-      {cleanSummary || record.display.notes || record.notes ? (
+      {cleanSummary || framing.notes ? (
         <View
           style={[
             styles.card,
@@ -738,7 +739,7 @@ export default function RecordDetailScreen() {
               ) : null}
             </>
           ) : null}
-          {record.display.notes || record.notes ? (
+          {framing.notes ? (
             <View style={styles.archiveNotesBox}>
               <Text
                 style={[
@@ -754,7 +755,7 @@ export default function RecordDetailScreen() {
                   { color: colors["ink-soft"], fontFamily: fontFamilies.body },
                 ]}
               >
-                {record.display.notes || record.notes}
+                {framing.notes}
               </Text>
             </View>
           ) : null}
@@ -1003,7 +1004,7 @@ export default function RecordDetailScreen() {
   );
 
   const viewerColumn = (
-    <ContentGate gate={record.display.gate} notice={record.display.notice}>
+    <ContentGate gate={record.display.gate} notice={framing.notice}>
           {/* 3-mode switcher */}
           <View
             style={styles.modeRow}

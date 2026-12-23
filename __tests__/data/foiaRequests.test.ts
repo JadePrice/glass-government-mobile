@@ -10,6 +10,8 @@ import {
   FOIA_SCENARIO_TEMPLATES,
   listFoiaRequests,
   markFoiaRequestSent,
+  retargetLetter,
+  updateFoiaRequestText,
   WI_OPEN_RECORDS_BEST_PRACTICE,
 } from "../../src/data/foiaRequests";
 import { InMemorySqliteAdapter } from "../helpers/inMemoryDb";
@@ -66,6 +68,33 @@ describe("foiaRequests", () => {
     await deleteFoiaRequest(db, row.id);
     expect(await listFoiaRequests(db)).toHaveLength(0);
   });
+});
+
+describe("retargetLetter", () => {
+  const [from, to] = FALLBACK_FOIA_TEMPLATES;
+  const draft = buildRequestDraft({ template: from, topic: "contracts", dateFrom: "", dateTo: "", recordTypes: [] });
+
+  it("readdresses a hand-edited letter and keeps the edits", () => {
+    const moved = retargetLetter(`${draft.body}\nMy own sentence.`, from, to);
+    expect(moved.ok).toBe(true);
+    expect(moved.body).toContain(to.agency_name);
+    expect(moved.body).not.toContain(from.agency_name);
+    expect(moved.body).toContain("My own sentence.");
+  });
+
+  it("says so when the letter no longer names an agency", () => {
+    expect(retargetLetter("To whom it may concern", from, to).ok).toBe(false);
+  });
+});
+
+it("updates a saved request instead of adding another", async () => {
+  const db = new InMemorySqliteAdapter();
+  await initDatabase(db);
+  const text = { jurisdiction: "madison", agency_name: "Clerk", custodian_email: "", subject: "A", body: "B" };
+  const row = await createFoiaRequest(db, { ...text, source_context: "" });
+  expect(await updateFoiaRequestText(db, row.id, { ...text, subject: "New" })).toBe(true);
+  expect((await listFoiaRequests(db)).map((r) => r.subject)).toEqual(["New"]);
+  expect(await updateFoiaRequestText(db, "gone", text)).toBe(false);
 });
 
 describe("FALLBACK_FOIA_TEMPLATES contacts", () => {

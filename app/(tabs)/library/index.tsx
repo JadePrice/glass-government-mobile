@@ -1416,7 +1416,7 @@ export default function LibraryScreen() {
                   >
                     Power Maps
                   </Text>
-                  <Text style={[styles.recentMeta, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+                  <Text style={[styles.recentMeta, styles.powerMapIntro, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
                     Who is connected to whom, with a quoted record for every connection.
                   </Text>
                   {powerMaps.map((pm) => (
@@ -1427,6 +1427,7 @@ export default function LibraryScreen() {
                       onPress={() => navigateToPowerMap(pm.slug)}
                       style={[
                         styles.recentCard,
+                        styles.powerMapCard,
                         minTouchTargetStyle,
                         {
                           backgroundColor: colors.surface,
@@ -1694,6 +1695,8 @@ const baseStyles = StyleSheet.create({
     gap: 6,
     justifyContent: "space-between",
   },
+  powerMapIntro: { paddingHorizontal: 14 },
+  powerMapCard: { width: "auto", marginHorizontal: 14 },
   recentTitle: {
     fontSize: 14,
     fontWeight: "700",

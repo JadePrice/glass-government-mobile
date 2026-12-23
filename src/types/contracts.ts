@@ -22,6 +22,8 @@ export interface MobileFileSpec {
 export interface RecordNotice {
   heading: string;
   body: string;
+  /** The warning the website sets above the notice text. */
+  lead?: string;
   report?: string;
 }
 

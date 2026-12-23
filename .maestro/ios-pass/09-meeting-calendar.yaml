@@ -1,0 +1,23 @@
+appId: org.glassgovernment.mobile
+name: "09 Meetings: list, calendar, Add to Calendar opens the system form"
+---
+- runFlow: _wait-library.yaml
+- tapOn: "Meetings tab"
+- extendedWaitUntil:
+    visible: "Open meeting .*"
+    timeout: 60000
+- takeScreenshot: 40-meetings-list
+- tapOn: "Calendar view"
+- takeScreenshot: 41-meetings-calendar
+- tapOn: "List view"
+- tapOn: "Open meeting .*"
+- scrollUntilVisible:
+    element: "Add meeting to calendar"
+    direction: DOWN
+    timeout: 30000
+- tapOn: "Add meeting to calendar"
+# iOS 17 and later: the phone's own New Event form, with no permission prompt.
+- extendedWaitUntil:
+    visible: "New Event|New"
+    timeout: 20000
+- takeScreenshot: 42-calendar-form

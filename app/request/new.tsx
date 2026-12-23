@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   Linking,
   Pressable,
@@ -18,10 +18,14 @@ import {
   FALLBACK_FOIA_TEMPLATES,
   fetchFoiaTemplates,
   FOIA_SCENARIO_TEMPLATES,
+  markFoiaRequestSent,
+  retargetLetter,
+  updateFoiaRequestText,
   WI_OPEN_RECORDS_BEST_PRACTICE,
   type FoiaAgencyTemplate,
 } from "../../src/data/foiaRequests";
 import { openRoute } from "../../src/reader/nav";
+import { cancelFoiaFollowUp, scheduleFoiaFollowUp } from "../../src/reminders/foiaFollowUp";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../../src/theme/ThemeContext";
 import { useLayout } from "../../src/theme/useLayout";
 
@@ -51,36 +55,6 @@ function readQueryParams(): {
     };
   } catch {
     return {};
-  }
-}
-
-async function scheduleFollowUpNotification(
-  agencyName: string,
-  subject: string,
-  fireAtIso: string,
-): Promise<string | null> {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const Notifications = require("expo-notifications") as {
-      requestPermissionsAsync?: () => Promise<{ status: string }>;
-      scheduleNotificationAsync?: (input: unknown) => Promise<string>;
-    };
-    if (typeof Notifications?.scheduleNotificationAsync !== "function") return null;
-    if (typeof Notifications.requestPermissionsAsync === "function") {
-      const perm = await Notifications.requestPermissionsAsync();
-      if (perm.status !== "granted") return null;
-    }
-    const triggerDate = new Date(fireAtIso);
-    if (!Number.isFinite(triggerDate.getTime())) return null;
-    return await Notifications.scheduleNotificationAsync({
-      content: {
-        title: "Open Records Follow-Up",
-        body: `Time to follow up with ${agencyName}: ${subject}`,
-      },
-      trigger: triggerDate,
-    });
-  } catch {
-    return null;
   }
 }
 
@@ -122,6 +96,8 @@ export default function NewFoiaRequestScreen() {
   const [body, setBody] = useState(generated.body);
   const [editedManually, setEditedManually] = useState(false);
   const [feedback, setFeedback] = useState<string | null>(null);
+  /** The saved copy of this letter, so saving or sending again updates it instead of adding another. */
+  const savedRef = useRef<{ id: string; notificationId: string | null } | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -146,31 +122,64 @@ export default function NewFoiaRequestScreen() {
     );
   };
 
-  const saveDraft = async (nextStatus: "draft" | "sent") => {
-    const db = await getAppDb();
-    const followUpAt =
-      nextStatus === "sent"
-        ? addBusinessDaysIso(new Date(), selectedTemplate.response_business_days)
-        : null;
-    const notifId = followUpAt
-      ? await scheduleFollowUpNotification(selectedTemplate.agency_name, subject, followUpAt)
-      : null;
-    await createFoiaRequest(db, {
-      jurisdiction: selectedTemplate.jurisdiction,
-      agency_name: selectedTemplate.agency_name,
-      custodian_email: selectedTemplate.custodian_email ?? "",
-      subject,
-      body,
-      source_context: params.source ?? "",
-      status: nextStatus,
-      follow_up_at: followUpAt,
-      notification_id: notifId,
-    });
-    setFeedback(
-      nextStatus === "sent"
-        ? `Saved to Saved -> Records Requests${notifId ? " with a follow-up reminder in 10 business days." : "."}`
-        : "Saved draft to Saved -> Records Requests.",
-    );
+  const selectAgency = (next: FoiaAgencyTemplate) => {
+    if (editedManually && next.agency_slug !== selectedTemplate.agency_slug) {
+      const moved = retargetLetter(body, selectedTemplate, next);
+      setBody(moved.body);
+      setFeedback(
+        moved.ok
+          ? `Your edited letter is now addressed to ${next.agency_name}. Read it through before you send it.`
+          : `Your edited letter does not name ${next.agency_name}. Check who it is addressed to before you send it.`,
+      );
+    }
+    setSelectedSlug(next.agency_slug);
+  };
+
+  const saveRequest = async (nextStatus: "draft" | "sent"): Promise<boolean> => {
+    try {
+      const db = await getAppDb();
+      const text = {
+        jurisdiction: selectedTemplate.jurisdiction,
+        agency_name: selectedTemplate.agency_name,
+        custodian_email: selectedTemplate.custodian_email ?? "",
+        subject,
+        body,
+      };
+      let saved = savedRef.current;
+      if (!saved || !(await updateFoiaRequestText(db, saved.id, text))) {
+        const row = await createFoiaRequest(db, { ...text, source_context: params.source ?? "" });
+        saved = { id: row.id, notificationId: null };
+        savedRef.current = saved;
+      }
+      if (nextStatus === "draft") {
+        setFeedback("Saved draft to Saved -> Records Requests.");
+        return true;
+      }
+      const days = selectedTemplate.response_business_days || 10;
+      const followUpAt = addBusinessDaysIso(new Date(), days);
+      await cancelFoiaFollowUp(saved.notificationId);
+      saved.notificationId = await scheduleFoiaFollowUp(selectedTemplate.agency_name, subject, followUpAt);
+      await markFoiaRequestSent(db, saved.id, followUpAt, saved.notificationId);
+      setFeedback(
+        `Saved to Saved -> Records Requests${saved.notificationId ? ` with a follow-up reminder in ${days} business days.` : "."}`,
+      );
+      return true;
+    } catch {
+      setFeedback("This request could not be saved on your device. Use Share / Copy to keep your letter.");
+      return false;
+    }
+  };
+
+  const sendByEmail = async () => {
+    try {
+      await Linking.openURL(buildMailtoUrl(selectedTemplate.custodian_email ?? "", subject, body));
+    } catch {
+      if (await saveRequest("draft")) {
+        setFeedback("No email app could be opened. Your letter is saved as a draft. Use Share / Copy to send it another way.");
+      }
+      return;
+    }
+    await saveRequest("sent");
   };
 
   return (
@@ -254,7 +263,7 @@ export default function NewFoiaRequestScreen() {
               key={t.agency_slug}
               accessibilityRole="radio"
               accessibilityState={{ selected: active, checked: active }}
-              onPress={() => setSelectedSlug(t.agency_slug)}
+              onPress={() => selectAgency(t)}
               style={[
                 styles.chip,
                 minTouchTargetStyle,
@@ -392,6 +401,19 @@ export default function NewFoiaRequestScreen() {
         ]}
       />
 
+      {editedManually ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Rebuild the letter from the choices above"
+          onPress={() => setEditedManually(false)}
+          style={[styles.btn, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius }]}
+        >
+          <Text style={[styles.btnText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+            Discard my edits and rebuild
+          </Text>
+        </Pressable>
+      ) : null}
+
       {feedback ? (
         <Text accessibilityLiveRegion="polite" style={[styles.note, { color: status["ok-ink"], fontFamily: fontFamilies.display }]}>
           {feedback}
@@ -404,12 +426,16 @@ export default function NewFoiaRequestScreen() {
             accessibilityRole="button"
             accessibilityLabel="Open the agency's request form"
             onPress={() => {
-              void Linking.openURL(selectedTemplate.portal_url!.trim()).catch(() => {});
-              void saveDraft("draft").then(() =>
+              void (async () => {
+                const url = selectedTemplate.portal_url!.trim();
+                const opened = await Linking.openURL(url).then(() => true, () => false);
+                if (!(await saveRequest("draft"))) return;
                 setFeedback(
-                  "This agency takes requests through its own form. Use Share / Copy to paste your letter there. Saved as a draft.",
-                ),
-              );
+                  opened
+                    ? "This agency takes requests through its own form. Use Share / Copy to paste your letter there. Saved as a draft."
+                    : `The form did not open. You can type its address into your browser: ${url}. Saved as a draft.`,
+                );
+              })();
             }}
             style={[styles.btn, minTouchTargetStyle, activeButtonStyle.container, { borderRadius: radii.radius }]}
           >
@@ -421,11 +447,7 @@ export default function NewFoiaRequestScreen() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Send via Email"
-            onPress={() => {
-              const url = buildMailtoUrl(selectedTemplate.custodian_email ?? "", subject, body);
-              void Linking.openURL(url).catch(() => {});
-              void saveDraft("sent");
-            }}
+            onPress={() => void sendByEmail()}
             style={[styles.btn, minTouchTargetStyle, activeButtonStyle.container, { borderRadius: radii.radius }]}
           >
             <Text style={[styles.btnText, activeButtonStyle.text, { fontFamily: fontFamilies.display }]}>
@@ -448,7 +470,7 @@ export default function NewFoiaRequestScreen() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Save draft"
-          onPress={() => void saveDraft("draft")}
+          onPress={() => void saveRequest("draft")}
           style={[styles.btn, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius }]}
         >
           <Text style={[styles.btnText, { color: colors.ink, fontFamily: fontFamilies.display }]}>

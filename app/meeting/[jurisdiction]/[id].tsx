@@ -16,6 +16,7 @@ import { FeedsAndExportsSheet } from "../../../src/components/FeedsAndExportsShe
 import { FreshnessLine } from "../../../src/components/FreshnessLine";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { isAllowedExternalUrl } from "../../../src/data/allowlist";
+import { jurisdictionName } from "../../../src/data/jurisdictionName";
 import { getAppDb } from "../../../src/data/db";
 import { loadMeetingNote, saveMeetingNote } from "../../../src/data/meetingNotes";
 import { openRoute } from "../../../src/reader/nav";
@@ -218,7 +219,7 @@ export default function MeetingDetailScreen() {
   const officialUrl = liveDetail?.official_url || staticEvent?.source_url || null;
   const watchUrl = liveDetail?.watch_url || null;
   const registration = liveDetail?.registration ?? null;
-  const jurLabel = jurisdiction === "dane" ? "Dane County" : "City of Madison";
+  const jurLabel = jurisdictionName(jurisdiction);
 
   const sourceMode: SourceMode =
     liveDetail?.source_mode ?? (liveDetail ? "live" : "offline-export");
@@ -246,6 +247,7 @@ export default function MeetingDetailScreen() {
         }));
       } else {
         setVotesByItem((prev) => ({ ...prev, [itemId]: normalizeVotes(res.data) }));
+        setVotesErrorByItem(({ [itemId]: _cleared, ...rest }) => rest);
       }
     } catch {
       setVotesErrorByItem((prev) => ({
@@ -277,19 +279,17 @@ export default function MeetingDetailScreen() {
         ? withMeetingQuery(registration.form_url, id)
         : undefined;
       const res = await addMeetingToCalendar(eventObj, jurLabel, regUrl);
-      if (res.added) {
-        setActionMessage("Added meeting to device calendar.");
-      } else if (res.reason === "permission-denied") {
-        setActionMessage("Calendar permission denied. Enable Calendar access in system settings.");
-      } else if (res.reason === "invalid-date") {
-        setActionMessage("Could not parse a valid meeting date and time for calendar export.");
-      } else if (res.reason === "no-calendar") {
-        setActionMessage("No writable calendar is available on this device.");
-      } else {
-        setActionMessage("Could not add meeting to calendar.");
-      }
+      setActionMessage(
+        {
+          saved: "Added meeting to your calendar.",
+          opened: "Opened your calendar app. The meeting is added once you save it there.",
+          canceled: "Not added to your calendar.",
+          "permission-denied": "Calendar permission denied. Enable Calendar access in system settings.",
+          "invalid-date": "This meeting has no date and time the calendar can use.",
+        }[res],
+      );
     } catch {
-      setActionMessage("Calendar permission or export failed.");
+      setActionMessage("No calendar app could be opened.");
     }
   };
 
@@ -694,7 +694,7 @@ export default function MeetingDetailScreen() {
                 >
                   The official City of Madison registration form pre-selects this meeting (?meeting={id}), but does not pre-fill the agenda item. Enter N as the agenda item number on the form.
                 </Text>
-              ) : (
+              ) : jurisdiction === "dane" ? (
                 <Text
                   style={[
                     styles.takePartText,
@@ -703,7 +703,7 @@ export default function MeetingDetailScreen() {
                 >
                   Dane County meetings accept hybrid Zoom participation and written public comments.
                 </Text>
-              )}
+              ) : null}
 
               {madisonRegUrl && isAllowedExternalUrl(madisonRegUrl) ? (
                 <Pressable
