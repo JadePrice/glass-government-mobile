@@ -58,16 +58,16 @@ describe("savedSearches", () => {
 
     // Explicitly disabled ("0")
     await db.runAsync(
-      "INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-      [NOTIFY_WATCHED_KEY, "0"],
+      "INSERT INTO sync_meta (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [NOTIFY_WATCHED_KEY, "0", "2026-12-23T00:00:00Z"],
     );
     expect(await notifyWatchedSearchMatches(db, withNew, scheduleFn)).toBe(false);
     expect(scheduleFn).not.toHaveBeenCalled();
 
     // Enabled ("1") but all new_count === 0
     await db.runAsync(
-      "INSERT INTO sync_meta (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-      [NOTIFY_WATCHED_KEY, "1"],
+      "INSERT INTO sync_meta (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+      [NOTIFY_WATCHED_KEY, "1", "2026-12-23T00:00:00Z"],
     );
     const noNew = withNew.map((item) => ({ ...item, new_count: 0 }));
     expect(await notifyWatchedSearchMatches(db, noNew, scheduleFn)).toBe(false);

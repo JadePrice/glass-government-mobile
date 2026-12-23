@@ -49,10 +49,18 @@ export const ONBOARDING_TOPICS: readonly OnboardingTopicOption[] = [
 
 async function setMeta(db: SqliteAdapter, key: string, value: string): Promise<void> {
   await db.runAsync(
-    `INSERT INTO sync_meta (key, value) VALUES (?, ?)
-     ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
-    [key, value],
+    `INSERT INTO sync_meta (key, value, updated_at) VALUES (?, ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    [key, value, new Date().toISOString()],
   );
+}
+
+async function getMeta(db: SqliteAdapter, key: string): Promise<string | null> {
+  const row = await db.getFirstAsync<{ value: string }>(
+    "SELECT value FROM sync_meta WHERE key = ?",
+    [key],
+  );
+  return row?.value ?? null;
 }
 
 export async function isOnboardingComplete(db: SqliteAdapter): Promise<boolean> {
@@ -82,6 +90,49 @@ export async function loadUserScope(db: SqliteAdapter): Promise<UserScope> {
   return "madison-dane";
 }
 
+export interface SetupChoices {
+  scope: UserScope;
+  topicIds: string[];
+  notifyWatched: boolean;
+  zip: string;
+}
+
+/** The choices saved now, so Settings can open on them. A topic counts as chosen while its search is watched. */
+export async function loadSetupChoices(db: SqliteAdapter): Promise<SetupChoices> {
+  const [scope, notify, zip, watched] = await Promise.all([
+    loadUserScope(db),
+    getMeta(db, NOTIFY_WATCHED_KEY),
+    getMeta(db, USER_ZIP_KEY),
+    db.getAllAsync<{ query: string }>("SELECT query FROM saved_searches"),
+  ]);
+  const queries = new Set(watched.map((w) => w.query));
+  return {
+    scope,
+    topicIds: ONBOARDING_TOPICS.filter((t) => queries.has(t.query)).map((t) => t.id),
+    notifyWatched: notify === "1",
+    zip: zip ?? "",
+  };
+}
+
+/** Skip: don't ask again, and leave every other setting as it is. */
+export async function skipOnboarding(db: SqliteAdapter): Promise<void> {
+  await setMeta(db, ONBOARDING_DONE_KEY, "1");
+}
+
+async function addTopicWatches(db: SqliteAdapter, topicIds: string[]): Promise<void> {
+  for (const topic of ONBOARDING_TOPICS.filter((t) => topicIds.includes(t.id))) {
+    // Ensure it is saved without toggling an existing watch off
+    const existing = await db.getFirstAsync<{ query: string }>(
+      "SELECT query FROM saved_searches WHERE query = ?",
+      [topic.query],
+    );
+    if (!existing) {
+      await toggleSavedSearch(db, topic.query, "all", 0);
+    }
+  }
+}
+
+/** Save the first-run welcome screen. */
 export async function completeOnboarding(
   db: SqliteAdapter,
   opts: {
@@ -102,15 +153,39 @@ export async function completeOnboarding(
     await saveSelectedJurisdiction(db, "madison").catch(() => {});
   }
 
-  const chosen = ONBOARDING_TOPICS.filter((t) => opts.topicIds.includes(t.id));
-  for (const topic of chosen) {
-    // Ensure it is saved without toggling an existing watch off
-    const existing = await db.getFirstAsync<{ query: string }>(
-      "SELECT query FROM saved_searches WHERE query = ?",
-      [topic.query],
-    );
-    if (!existing) {
-      await toggleSavedSearch(db, topic.query, "all", 0);
+  await addTopicWatches(db, opts.topicIds);
+}
+
+/**
+ * Save changes made later, from Settings. Unlike the first run, this can also
+ * remove things: a topic turned off stops being watched, and an emptied ZIP is
+ * forgotten. Searches the person added themselves are left alone.
+ */
+export async function updateSetupChoices(
+  db: SqliteAdapter,
+  before: SetupChoices,
+  after: SetupChoices,
+): Promise<void> {
+  await setMeta(db, ONBOARDING_DONE_KEY, "1");
+  await setMeta(db, USER_SCOPE_KEY, after.scope);
+  await setMeta(db, NOTIFY_WATCHED_KEY, after.notifyWatched ? "1" : "0");
+
+  const zip = after.zip.trim();
+  if (/^\d{5}$/.test(zip)) {
+    await setMeta(db, USER_ZIP_KEY, zip);
+  } else if (!zip) {
+    await db.runAsync("DELETE FROM sync_meta WHERE key = ?", [USER_ZIP_KEY]);
+  }
+
+  // Only when the place changed: someone following Dane County keeps it.
+  if (after.scope === "madison-dane" && before.scope !== "madison-dane") {
+    await saveSelectedJurisdiction(db, "madison").catch(() => {});
+  }
+
+  for (const topic of ONBOARDING_TOPICS) {
+    if (before.topicIds.includes(topic.id) && !after.topicIds.includes(topic.id)) {
+      await db.runAsync("DELETE FROM saved_searches WHERE query = ?", [topic.query]);
     }
   }
+  await addTopicWatches(db, after.topicIds);
 }

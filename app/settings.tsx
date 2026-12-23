@@ -374,7 +374,7 @@ export default function SettingsScreen() {
           </Text>
         </Pressable>
       </View>
-      <OnboardingModal visible={showSetup} onClose={() => setShowSetup(false)} />
+      <OnboardingModal mode="settings" visible={showSetup} onClose={() => setShowSetup(false)} />
 
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
         About Glass Government
