@@ -187,6 +187,16 @@ class TtsPlaybackService : Service(), TextToSpeech.OnInitListener {
 
   override fun onBind(intent: Intent?): IBinder? = null
 
+  // Swiped away while paused: nothing is playing, so do not stay in the foreground.
+  // While playing it keeps going, and the notification still controls it.
+  override fun onTaskRemoved(rootIntent: Intent?) {
+    super.onTaskRemoved(rootIntent)
+    if (!isPlaying) {
+      emitEvent("onStopped", emptyMap())
+      stopPlaybackAndService()
+    }
+  }
+
   override fun onDestroy() {
     isRunning = false
     suppressNextCallbacks = true

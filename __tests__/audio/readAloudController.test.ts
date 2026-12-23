@@ -294,7 +294,7 @@ describe("readAloudController", () => {
     const mock = createMockBridge();
     const controller = createReadAloudController(mock.bridge);
 
-    expect(mock.getActiveSubCount()).toBe(6);
+    expect(mock.getActiveSubCount()).toBe(7);
 
     await controller.setRate(0.1);
     expect(controller.getState().rate).toBe(0.5);
@@ -309,5 +309,32 @@ describe("readAloudController", () => {
 
     controller.dispose();
     expect(mock.getActiveSubCount()).toBe(0);
+  });
+
+  it("ends the native session when speech fails", async () => {
+    const mock = createMockBridge();
+    const controller = createReadAloudController(mock.bridge);
+    controller.loadDocument("contract", "Contract", SAMPLE_PAGES);
+    await controller.play();
+    const before = mock.getStopCalls();
+    mock.emit("onError", { message: "Speech failed." });
+    expect(controller.getState()).toMatchObject({ status: "error", error: "Speech failed." });
+    expect(mock.getStopCalls()).toBe(before + 1);
+    controller.dispose();
+  });
+
+  it("speaks the page again after the paused service ended itself", async () => {
+    const mock = createMockBridge();
+    const controller = createReadAloudController(mock.bridge);
+    controller.loadDocument("contract", "Contract", SAMPLE_PAGES);
+    await controller.play(2);
+    await controller.pause();
+    mock.emit("onStopped");
+    expect(controller.getState()).toMatchObject({ status: "idle", currentPage: 2 });
+    await controller.play();
+    // A resume would reach a service that no longer has the text.
+    expect(mock.getResumeCalls()).toBe(0);
+    expect(mock.getSpeakCalls().map((c) => c.page)).toEqual([2, 2]);
+    controller.dispose();
   });
 });

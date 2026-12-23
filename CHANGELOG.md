@@ -22,6 +22,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Meetings: the calendar opens on the next meeting instead of a blank past day. In week view, days from the neighboring month are read out with the right month.
 - Settings shows how much storage saved files use, and **Direct Legistar fallback** shows whether it is on.
 - Reader: opening a second record while another is being read aloud no longer shows **Pause** on it, and the voice shows by name.
+- Android: read aloud leaves the notification area when you swipe the app away while paused, or when speech fails. The app no longer asks for storage access.
 - The comment rehearsal timer no longer has a screen reader announce every second.
 - A power map that cannot load says so instead of loading forever, and the Power Maps section on the Library screen lines up with the rest.
 - A search or topic you just started watching no longer says "25 new". Only matches that arrive after you start watching count as new.

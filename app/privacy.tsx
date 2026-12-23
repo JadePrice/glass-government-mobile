@@ -50,7 +50,7 @@ export default function PrivacyScreen() {
         accessibilityRole="header"
         style={[styles.title, { color: colors.ink, fontFamily: fontFamilies.display }]}
       >
-        Privacy & Data
+        Privacy policy
       </Text>
       <Text style={[styles.body, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
         Glass Government is an independent civic transparency project. It is not a government app and does not represent any government agency. It has no accounts, no analytics, and no tracking.
@@ -64,6 +64,7 @@ export default function PrivacyScreen() {
       ])}
 
       {section("Where the app connects", [
+        "The app connects only over HTTPS, so what it sends is encrypted on the way.",
         "glassgovernment.org: Reading Room catalog and files, power maps, meeting feeds, and calendar feeds.",
         "legis.glassgovernment.org: live meeting, agenda, vote, and legislation data.",
         "Optional Direct Legistar fallback (Settings, off by default): when enabled, lets the app fetch public meeting schedules directly from webapi.legistar.com using your connection if Glass Government's proxy is held.",

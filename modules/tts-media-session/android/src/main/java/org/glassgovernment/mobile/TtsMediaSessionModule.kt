@@ -45,6 +45,7 @@ class TtsMediaSessionModule : Module() {
       "onRemoteNextPage",
       "onRemotePrevPage",
       "onPageFinished",
+      "onStopped",
       "onError"
     )
 

@@ -118,6 +118,7 @@ function RootNavigator() {
           options={{ headerShown: false, presentation: "fullScreenModal" }}
         />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
+        <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
         <Stack.Screen name="self-test" options={{ title: "Self-test" }} />
       </Stack>
     </>
