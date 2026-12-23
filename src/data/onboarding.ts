@@ -127,7 +127,7 @@ async function addTopicWatches(db: SqliteAdapter, topicIds: string[]): Promise<v
       [topic.query],
     );
     if (!existing) {
-      await toggleSavedSearch(db, topic.query, "all", 0);
+      await toggleSavedSearch(db, topic.query, "all");
     }
   }
 }

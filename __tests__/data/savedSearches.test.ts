@@ -30,6 +30,30 @@ describe("savedSearches", () => {
     expect(await listSavedSearches(db)).toHaveLength(0);
   });
 
+  it("counts existing matches as the starting point, not as new", async () => {
+    const db = new InMemorySqliteAdapter();
+    await initDatabase(db);
+    const catalog = (key: string) =>
+      db.runAsync("INSERT INTO sync_meta (key, value, updated_at) VALUES (?, ?, ?)", [key, "x", "2026-12-23T00:00:00Z"]);
+    const check = async (count: number) => {
+      const [s] = await refreshSavedSearchCounts(db, async () => count);
+      return [s.last_count, s.new_count];
+    };
+
+    await toggleSavedSearch(db, "contract");
+    expect(await check(0)).toEqual([0, 0]); // nothing downloaded yet
+    await catalog("room_catalog_sha256");
+    expect(await check(25)).toEqual([25, 0]); // first records download
+    await catalog("legis_as_of");
+    expect(await check(40)).toEqual([40, 0]); // first meetings download
+    expect(await check(42)).toEqual([42, 2]); // these are new
+
+    await toggleSavedSearch(db, "contract");
+    await toggleSavedSearch(db, "contract"); // watched again, catalogs already here
+    expect(await check(42)).toEqual([42, 0]);
+    expect(await check(43)).toEqual([43, 1]);
+  });
+
   it("notifies watched search matches only when enabled and new_count > 0", async () => {
     const db = new InMemorySqliteAdapter();
     await initDatabase(db);

@@ -319,9 +319,7 @@ export default function SearchScreen() {
                   if (!q) return;
                   void getAppDb()
                     .then((db) =>
-                      toggleSavedSearch(db, q, scope, orderedHits.length).then(() =>
-                        listSavedSearches(db),
-                      ),
+                      toggleSavedSearch(db, q, scope).then(() => listSavedSearches(db)),
                     )
                     .then(setSavedSearches)
                     .catch(() => {});

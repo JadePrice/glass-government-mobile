@@ -9,6 +9,34 @@ export interface SavedSearch {
   new_count: number;
 }
 
+/** A search just watched has no count yet: the next check sets it, and nothing is "new" before then. */
+export const NOT_COUNTED = -1;
+
+const COUNTED_CATALOGS_KEY = "watched_counted_catalogs";
+/** The sync_meta key each catalog writes once it has been downloaded. */
+const CATALOG_KEYS = ["room_catalog_sha256", "legis_as_of"];
+
+/**
+ * True when a catalog has arrived since the last check. Everything in it was
+ * already published, so its matches are a starting count, not news.
+ */
+async function catalogArrived(db: SqliteAdapter, nowIso: string): Promise<boolean> {
+  const read = async (key: string) =>
+    (await db.getFirstAsync<{ value: string }>("SELECT value FROM sync_meta WHERE key = ?", [key]))
+      ?.value;
+  const counted = ((await read(COUNTED_CATALOGS_KEY)) ?? "").split(",").filter(Boolean);
+  const arrived: string[] = [];
+  for (const key of CATALOG_KEYS) {
+    if (!counted.includes(key) && (await read(key))) arrived.push(key);
+  }
+  if (arrived.length === 0) return false;
+  await db.runAsync(
+    "INSERT INTO sync_meta (key, value, updated_at) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+    [COUNTED_CATALOGS_KEY, [...counted, ...arrived].join(","), nowIso],
+  );
+  return true;
+}
+
 export async function listSavedSearches(db: SqliteAdapter): Promise<SavedSearch[]> {
   try {
     const rows = await db.getAllAsync<SavedSearch>(
@@ -24,7 +52,7 @@ export async function toggleSavedSearch(
   db: SqliteAdapter,
   query: string,
   scope: "all" | "library" | "meetings" = "all",
-  currentCount = 0,
+  currentCount = NOT_COUNTED,
 ): Promise<boolean> {
   const clean = query.trim();
   if (!clean) return false;
@@ -53,9 +81,12 @@ export async function refreshSavedSearchCounts(
   const list = await listSavedSearches(db);
   const now = new Date().toISOString();
   const updated: SavedSearch[] = [];
+  if (list.length === 0) return updated;
+  const startOver = await catalogArrived(db, now);
   for (const item of list) {
     const count = await searchCount(item.query, item.scope);
-    const delta = Math.max(0, count - item.last_count);
+    const starting = startOver || item.last_count === NOT_COUNTED;
+    const delta = starting ? 0 : Math.max(0, count - item.last_count);
     const nextNew = delta > 0 ? delta : item.new_count;
     await db.runAsync(
       "UPDATE saved_searches SET last_checked_at = ?, last_count = ?, new_count = ? WHERE query = ?",
