@@ -29,7 +29,11 @@ name: "09 Meetings: list, calendar, Add to Calendar opens the system form"
     element: "Add meeting to calendar"
     direction: DOWN
     timeout: 30000
+    centerElement: true
 - tapOn: "Add meeting to calendar"
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 42a-after-add-to-calendar
 # iOS 17 and later: the phone's own New Event form, with no permission prompt.
 - extendedWaitUntil:
     visible: "New Event|New"

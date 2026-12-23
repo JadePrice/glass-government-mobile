@@ -18,6 +18,16 @@ name: "12 Save a record offline, then remove it"
     timeout: 120000
 - takeScreenshot: 70-saved-offline
 - tapOn: "Remove offline.*"
-- extendedWaitUntil:
-    visible: "Save document offline"
-    timeout: 30000
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 71-removed-offline
+# The preview loads again and moves the page, so find the button again.
+- repeat:
+    times: 12
+    while:
+      notVisible: "Save document offline"
+    commands:
+      - swipe:
+          start: "1%,75%"
+          end: "1%,30%"
+- assertVisible: "Save document offline"

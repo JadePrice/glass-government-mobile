@@ -7,6 +7,7 @@ import {
   StyleSheet,
   Text,
   View,
+  useWindowDimensions,
 } from "react-native";
 import {
   FeedsAndExportsSheet,
@@ -64,6 +65,8 @@ import type {
 type MeetingsFilter = "all" | "starred" | "open_reg";
 type MeetingsViewMode = "list" | "calendar";
 const STALE_REFRESH_MS = 60_000;
+/** Controls taller than this share of the window scroll with the meetings, so large text leaves room to read. */
+const MAX_FIXED_CONTROLS = 0.4;
 
 function navigateTo(pathname: string) {
   try {
@@ -214,6 +217,8 @@ export default function MeetingsScreen() {
   const [catalogVisible, setCatalogVisible] = useState(false);
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [feedsVisible, setFeedsVisible] = useState(false);
+  const { height: windowHeight } = useWindowDimensions();
+  const [controlsScroll, setControlsScroll] = useState(false);
   const [viewMode, setViewMode] = useState<MeetingsViewMode>(() =>
     !layout.isCompact ? "calendar" : "list",
   );
@@ -693,9 +698,12 @@ export default function MeetingsScreen() {
     );
   };
 
-  return (
-    <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+  const controls = (
       <View
+        onLayout={(e) => {
+          const tall = e.nativeEvent.layout.height > windowHeight * MAX_FIXED_CONTROLS;
+          setControlsScroll((was) => (was === tall ? was : tall));
+        }}
         style={[
           styles.controlsBox,
           {
@@ -962,58 +970,70 @@ export default function MeetingsScreen() {
           )
         ) : null}
       </View>
+  );
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+      {controlsScroll ? null : controls}
 
       {loading && events.length === 0 ? (
-        <View style={styles.center}>
-          <ActivityIndicator color={colors.ink} />
-        </View>
-      ) : viewMode === "calendar" ? (
-        <ScrollView
-          contentContainerStyle={[
-            styles.calendarWrap,
-            {
-              maxWidth: layout.contentMaxWidth,
-              width: "100%",
-              alignSelf: "center",
-              flexDirection: !layout.isCompact ? "row" : "column",
-              alignItems: !layout.isCompact ? "flex-start" : "stretch",
-            },
-          ]}
-        >
-          <View style={!layout.isCompact ? styles.calendarPaneWide : undefined}>
-            <MeetingsCalendar
-              events={filteredEvents}
-              selectedDate={selectedDate}
-              onSelectDate={(iso) => {
-                userPickedDateRef.current = true;
-                setSelectedDate(iso);
-              }}
-            />
+        <ScrollView contentContainerStyle={{ flexGrow: 1 }}>
+          {controlsScroll ? controls : null}
+          <View style={styles.center}>
+            <ActivityIndicator color={colors.ink} />
           </View>
-          <View style={[styles.calendarDayList, !layout.isCompact ? styles.calendarListWide : undefined]}>
-            <Text
-              accessibilityRole="header"
-              style={[styles.calendarDayHead, { color: colors.ink, fontFamily: fontFamilies.display }]}
-            >
-              {selectedDate ? `Meetings on ${selectedDate}` : "Selected day"} ({calendarDayEvents.length})
-            </Text>
-            {calendarDayEvents.length === 0 ? (
-              <GapBanner
-                kind="none_listed"
-                subject="Selected date"
-                reason="No meetings match this date and filter."
+        </ScrollView>
+      ) : viewMode === "calendar" ? (
+        <ScrollView>
+          {controlsScroll ? controls : null}
+          <View
+            style={[
+              styles.calendarWrap,
+              {
+                maxWidth: layout.contentMaxWidth,
+                width: "100%",
+                alignSelf: "center",
+                flexDirection: !layout.isCompact ? "row" : "column",
+                alignItems: !layout.isCompact ? "flex-start" : "stretch",
+              },
+            ]}
+          >
+            <View style={!layout.isCompact ? styles.calendarPaneWide : undefined}>
+              <MeetingsCalendar
+                events={filteredEvents}
+                selectedDate={selectedDate}
+                onSelectDate={(iso) => {
+                  userPickedDateRef.current = true;
+                  setSelectedDate(iso);
+                }}
               />
-            ) : (
-              calendarDayEvents.map((ev) => (
-                <View key={`${ev.jurisdiction}-${ev.event_id}`}>
-                  {renderEvent({ item: ev })}
-                </View>
-              ))
-            )}
+            </View>
+            <View style={[styles.calendarDayList, !layout.isCompact ? styles.calendarListWide : undefined]}>
+              <Text
+                accessibilityRole="header"
+                style={[styles.calendarDayHead, { color: colors.ink, fontFamily: fontFamilies.display }]}
+              >
+                {selectedDate ? `Meetings on ${selectedDate}` : "Selected day"} ({calendarDayEvents.length})
+              </Text>
+              {calendarDayEvents.length === 0 ? (
+                <GapBanner
+                  kind="none_listed"
+                  subject="Selected date"
+                  reason="No meetings match this date and filter."
+                />
+              ) : (
+                calendarDayEvents.map((ev) => (
+                  <View key={`${ev.jurisdiction}-${ev.event_id}`}>
+                    {renderEvent({ item: ev })}
+                  </View>
+                ))
+              )}
+            </View>
           </View>
         </ScrollView>
       ) : (
         <FlatList
+          ListHeaderComponent={controlsScroll ? <View style={styles.listControls}>{controls}</View> : undefined}
           data={filteredEvents}
           keyExtractor={(item) => `${item.jurisdiction}-${item.event_id}`}
           renderItem={renderEvent}
@@ -1112,7 +1132,9 @@ const baseStyles = StyleSheet.create({
     gap: 8,
   },
   jurBtn: {
-    flex: 1,
+    // Sized by its name, so large text wraps to a new row, not inside a word.
+    flexGrow: 1,
+    maxWidth: "100%",
     borderWidth: 1,
     paddingHorizontal: 10,
     paddingVertical: 10,
@@ -1198,6 +1220,11 @@ const baseStyles = StyleSheet.create({
   freshnessNote: {
     fontSize: 13,
     lineHeight: 18,
+  },
+  listControls: {
+    // Cancels the list padding: the controls bring their own.
+    marginHorizontal: -14,
+    marginTop: -14,
   },
   listContent: {
     padding: 14,
