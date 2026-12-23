@@ -11,8 +11,19 @@ export interface FoiaAgencyTemplate {
   custodian_email: string | null;
   portal_url: string | null;
   statute_cite: string;
+  /** When the app reminds the requester to follow up. Not a legal deadline. */
   response_business_days: number;
   fee_waiver_clause: string;
+}
+
+/**
+ * What the law says about response time. Wisconsin sets no number of days
+ * (Wis. Stat. § 19.35(4)(a)), so never show response_business_days as one.
+ */
+export function responseTimeText(template: FoiaAgencyTemplate): string {
+  return template.statute_cite.startsWith("Wis. Stat.")
+    ? "As soon as practicable and without delay. The law sets no number of days."
+    : "See the statute above.";
 }
 
 export interface FoiaRequestRow {
@@ -179,7 +190,7 @@ export function buildRequestDraft(opts: {
         ]
       : []),
     "Please provide responsive records in native electronic format (such as PDF, CSV, or original email files) to minimize reproduction costs.",
-    `Under Wis. Stat. § 19.35(4)(a), please respond as soon as practicable and without delay (typically within ${opts.template.response_business_days} business days).`,
+    `Under Wis. Stat. § 19.35(4)(a), please respond as soon as practicable and without delay.`,
     opts.template.fee_waiver_clause,
     "If any portion is withheld, please identify the specific statutory basis for withholding and release all reasonably segregable non-exempt portions. If records can be produced on a rolling basis, please do so.",
     "Thank you for your assistance.",

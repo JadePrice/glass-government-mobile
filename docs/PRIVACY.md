@@ -1,6 +1,6 @@
 # Privacy
 
-This is what the Glass Government app collects, sends and keeps, checked against the code. The in-app **Privacy & Data** screen (`app/privacy.tsx`) and the public privacy page at `https://glassgovernment.org/privacy` (`plugins/gg-homepage/render/privacy.php`) must say the same thing. If you change what the app sends or asks for, update this file and those pages in the same change.
+This is what the Glass Government app collects, sends and keeps, checked against the code. The in-app **Privacy & Data** screen (`app/privacy.tsx`) and the public privacy page at `https://glassgovernment.org/privacy` must say the same thing. If you change what the app sends or asks for, update this file and those pages in the same change.
 
 ## No accounts, no tracking
 
@@ -21,7 +21,7 @@ Links to official sources (Legistar, city and county sites, archive.org, foiafri
 
 ## The one thing you can choose to send: your address
 
-Find Your District works offline from your ZIP code. If you type a street address instead, the app sends that address to `legis.glassgovernment.org/legiskit/wi-lookup` to find your districts. This only happens when you ask for it. The app does not save the address or the answer on your device (`lookupWiAddress`, `cache: "no-store"`).
+Find Your District works offline from your ZIP code. If you type a street address instead, the app sends that address to `legis.glassgovernment.org/legiskit/wi-lookup` to find your districts, and our server passes it to the U.S. Census Bureau's public geocoder (`scripts/legiskit/wi/lookup.py` in the server code). The Census Bureau gets the address from our server, not from your phone. We do not store it. This only happens when you ask for it. The app does not save the address or the answer on your device (`lookupWiAddress`, `cache: "no-store"`).
 
 ## Permissions
 
@@ -54,3 +54,7 @@ Dossier export makes a JSON file only when you tap Export, and you choose where 
 ## Retracted records
 
 When a record is taken down from the Reading Room, the app deletes its local copy at the next sync. A dossier that held it keeps a short note saying it was removed, so nothing disappears without a trace.
+
+## Questions
+
+Email glassgovernment@proton.me.

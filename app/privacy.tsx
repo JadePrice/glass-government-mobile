@@ -72,11 +72,12 @@ export default function PrivacyScreen() {
       {section("Optional address lookup", [
         "Find Your District works offline from your 5-digit ZIP code.",
         "If you enter a street address instead, it is sent only when you ask to legis.glassgovernment.org/legiskit/wi-lookup and is never saved on your device.",
+        "Our server passes that address to the U.S. Census Bureau's public geocoder to find your districts. The Census Bureau gets it from our server, not from your phone. We do not store it.",
       ])}
 
       {section("Permissions", [
         "Calendar: used only when you tap Add to calendar on a meeting.",
-        "Notifications: local-only meeting and 10-business-day open records follow-up reminders.",
+        "Notifications: meeting reminders and records request follow-ups you turn on. They are scheduled on your device.",
         "Background audio / media service: used only while Read Aloud is playing.",
         "The app never asks for your location, contacts, camera, microphone, or photos.",
       ])}
@@ -88,6 +89,8 @@ export default function PrivacyScreen() {
         "Store builds have no developer bridge. Test builds can include one, off by default, that connects only to this device (127.0.0.1).",
         "Settings -> Wipe all local data deletes the local database, saved files, reminders, and preferences.",
       ])}
+
+      {section("Questions", ["Email glassgovernment@proton.me."])}
 
       <View style={styles.linkWrap}>
         <WebsiteLink label="Visit glassgovernment.org" />

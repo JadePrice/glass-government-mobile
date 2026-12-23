@@ -1,6 +1,6 @@
 import React from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
-import type { FoiaAgencyTemplate } from "../data/foiaRequests";
+import { responseTimeText, type FoiaAgencyTemplate } from "../data/foiaRequests";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
 
 export interface LocalityFallbackCardProps {
@@ -25,8 +25,7 @@ export function LocalityFallbackCard({
   const custodianEmail = template.custodian_email?.trim()
     ? template.custodian_email.trim()
     : null;
-  const responseUnit = template.response_business_days === 1 ? "business day" : "business days";
-  const responseWindow = `${template.response_business_days} ${responseUnit}`;
+  const responseTime = responseTimeText(template);
 
   const handleOpenPortal = () => {
     if (!trimmedPortalUrl) return;
@@ -114,7 +113,7 @@ export function LocalityFallbackCard({
               { color: colors["ink-soft"], fontFamily: fontFamilies.body },
             ]}
           >
-            Typical response
+            Response time
           </Text>
           <Text
             style={[
@@ -122,7 +121,7 @@ export function LocalityFallbackCard({
               { color: colors.ink, fontFamily: fontFamilies.body },
             ]}
           >
-            {responseWindow}
+            {responseTime}
           </Text>
         </View>
 

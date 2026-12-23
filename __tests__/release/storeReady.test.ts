@@ -1,0 +1,34 @@
+import fs from "fs";
+import path from "path";
+import {
+  FALLBACK_FOIA_TEMPLATES,
+  responseTimeText,
+} from "../../src/data/foiaRequests";
+
+const root = path.join(__dirname, "../..");
+const read = (f: string) => fs.readFileSync(path.join(root, f), "utf8");
+
+describe("store readiness", () => {
+  it("does not ask iOS for push notifications, which the app never uses", () => {
+    const plugins = JSON.parse(read("app.json")).expo.plugins as unknown[];
+    const entry = plugins.find((p) => Array.isArray(p) && p[0] === "expo-notifications") as [
+      string,
+      { enableRemoteNotifications?: boolean },
+    ];
+    expect(entry[1].enableRemoteNotifications).toBe(false);
+  });
+
+  it("says in both privacy texts where a typed address goes and how to reach us", () => {
+    for (const f of ["app/privacy.tsx", "docs/PRIVACY.md"]) {
+      expect(read(f)).toContain("U.S. Census Bureau");
+      expect(read(f)).toContain("glassgovernment@proton.me");
+    }
+  });
+
+  it("never gives a Wisconsin response deadline in days", () => {
+    for (const template of FALLBACK_FOIA_TEMPLATES) {
+      expect(responseTimeText(template)).toContain("no number of days");
+    }
+    expect(read("src/data/foiaRequests.ts")).not.toMatch(/typically within/);
+  });
+});

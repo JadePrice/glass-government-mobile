@@ -1,0 +1,131 @@
+name: TestFlight
+
+# Signs the iOS build of an existing release tag and, when asked, uploads it
+# to App Store Connect. Run by hand only: Actions > TestFlight > Run workflow.
+# See docs/RELEASING.md, "TestFlight".
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to build, for example v0.4.0"
+        required: true
+        type: string
+      upload:
+        description: "Upload to App Store Connect (off: sign and check only)"
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight
+  cancel-in-progress: false
+
+env:
+  EXPO_PUBLIC_GG_DEV_BRIDGE: ""
+
+jobs:
+  testflight:
+    name: Sign and upload
+    runs-on: macos-26
+    # The secrets live in this environment. Limit it to main in the repo settings.
+    environment: app-store
+    steps:
+      - name: Check the tag name and the secrets
+        env:
+          TAG: ${{ inputs.tag }}
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must look like v1.2.3"; exit 1; }
+          for n in KEY_ID ISSUER_ID KEY_P8 TEAM_ID; do
+            [ -n "${!n}" ] || { echo "::error::a secret is missing ($n); see docs/RELEASING.md"; exit 1; }
+          done
+
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ inputs.tag }}
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - run: npm ci
+      - run: CI=1 npx expo prebuild --platform ios --clean
+
+      # Archived unsigned on purpose: automatic signing here would make a new
+      # development certificate on every run. The export step signs it.
+      - name: Archive
+        run: |
+          cd ios
+          pod install
+          xcodebuild \
+            -workspace GlassGovernment.xcworkspace \
+            -scheme GlassGovernment \
+            -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/gg.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO \
+            archive
+
+      - name: Sign for the App Store
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          mkdir -p "$HOME/.appstoreconnect/private_keys"
+          KEY="$HOME/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8"
+          (umask 077; printf '%s\n' "$KEY_P8" > "$KEY")
+          OPTS="$RUNNER_TEMP/ExportOptions.plist"
+          plutil -create xml1 "$OPTS"
+          plutil -insert method -string app-store-connect "$OPTS"
+          plutil -insert destination -string export "$OPTS"
+          plutil -insert signingStyle -string automatic "$OPTS"
+          plutil -insert teamID -string "$TEAM_ID" "$OPTS"
+          plutil -insert manageAppVersionAndBuildNumber -bool NO "$OPTS"
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/gg.xcarchive" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -exportOptionsPlist "$OPTS" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$KEY" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
+
+      - name: Check the signed app
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa)
+          unzip -q "$IPA" -d "$RUNNER_TEMP/check"
+          APP="$RUNNER_TEMP/check/Payload/GlassGovernment.app"
+          test -f "$APP/main.jsbundle"
+          test "v$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "$TAG"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = org.glassgovernment.mobile
+          codesign --verify --deep --strict "$APP"
+          codesign -d --entitlements - --xml "$APP" > "$RUNNER_TEMP/entitlements.plist"
+          plutil -p "$RUNNER_TEMP/entitlements.plist"
+          # The app has no push server, so it must not ask for push.
+          if grep -q aps-environment "$RUNNER_TEMP/entitlements.plist"; then
+            echo "::error::the build asks for push notifications"; exit 1
+          fi
+
+      - name: Upload to App Store Connect
+        if: ${{ inputs.upload }}
+        env:
+          KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+        run: |
+          xcrun altool --upload-app --type ios \
+            --file "$(ls "$RUNNER_TEMP"/export/*.ipa)" \
+            --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"
+
+      - name: Remove the key
+        if: always()
+        run: rm -rf "$HOME/.appstoreconnect"

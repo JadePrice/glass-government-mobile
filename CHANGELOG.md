@@ -31,6 +31,9 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Library: collections are in the website's order, newest first, instead of largest first. Records in a collection are in the website's order instead of alphabetical. The first sync after updating reloads the catalog to pick up this order.
 
 ### Fixed
+- Records Requests: the app no longer says Wisconsin agencies respond in 10 business days. The law says "as soon as practicable and without delay" and sets no number of days. The follow-up reminder is still 10 business days.
+- Privacy & Data: says that a street address typed into Find Your District goes from our server to the U.S. Census Bureau's geocoder, and gives a contact address.
+- iOS: the app no longer asks Apple for push notification access, which it never used. Reminders still work; they are scheduled on the device.
 - Library: the agency filter offers only agencies with records in what you are looking at, each with its count, so picking one never comes up empty. It uses the same agency names as the website's Agency filter.
 - Search: a record filed under several agencies counts under each of them, and switching between All, Library and Meetings no longer leaves an agency picked that has no results.
 - iOS: the calendar permission prompt says what the app uses it for. The app no longer declares Reminders access, which it never used (App Store review rejects vague or unused permission texts).
