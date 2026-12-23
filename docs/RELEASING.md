@@ -42,7 +42,20 @@ Release APKs are signed with one key, so each release installs over the last. Th
 - The owner keeps the keystore and its password outside the repo, with a backup. **Losing the key means the next release cannot install over the old one**: every tester would have to uninstall (losing saved records and dossiers) and install again.
 - Never commit the keystore or put the password in a file in the repo.
 
-The iOS IPA is unsigned; each tester signs it with their own Apple ID when sideloading (see [BUILDING.md](./BUILDING.md)). App Store or TestFlight distribution would need a paid Apple developer account and is not set up.
+The iOS IPA is unsigned; each tester signs it with their own Apple ID when sideloading (see [BUILDING.md](./BUILDING.md)). For TestFlight, see below.
+
+## TestFlight
+
+`.github/workflows/testflight.yml` signs an existing release tag and can upload it to App Store Connect. It runs only by hand.
+
+One-time setup, by the owner:
+
+1. In the Apple Developer portal, register the App ID `org.glassgovernment.mobile`. It needs no extra capabilities (no push).
+2. In App Store Connect, create the app with that bundle ID.
+3. In App Store Connect, **Users and Access > Integrations**, create a **Team** API key with the **Admin** role. Signing in CI is reported to fail with lesser roles. The `.p8` file downloads once; keep a backup outside the repo.
+4. In the GitHub repo settings, create an environment named `app-store`, limit it to the `main` branch, and add the secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the whole file) and `APPLE_TEAM_ID`.
+
+For each release: run **Actions > TestFlight** on `main` with the tag and **Upload** off. When that passes, run it again with **Upload** on. App Store Connect refuses a build number it already has, so a new upload needs a new release.
 
 ## Testing a release
 

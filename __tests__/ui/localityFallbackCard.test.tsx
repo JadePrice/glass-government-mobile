@@ -44,7 +44,10 @@ describe("LocalityFallbackCard", () => {
 
     expect(screen.getByText("City of Milwaukee Clerk / Records Custodian")).toBeTruthy();
     expect(screen.getByText("Wis. Stat. §§ 19.31–19.39")).toBeTruthy();
-    expect(screen.getByText("10 business days")).toBeTruthy();
+    expect(
+      screen.getByText("As soon as practicable and without delay. The law sets no number of days."),
+    ).toBeTruthy();
+    expect(screen.queryByText(/business day/)).toBeNull();
     expect(screen.getByText("cityclerk@milwaukee.gov")).toBeTruthy();
 
     const draftBtn = screen.getByRole("button", { name: "Draft records request" });
@@ -79,7 +82,7 @@ describe("LocalityFallbackCard", () => {
       </ThemeProvider>,
     );
 
-    expect(screen.getByText("1 business day")).toBeTruthy();
+    expect(screen.queryByText(/business day/)).toBeNull();
     expect(screen.queryByText("Custodian email")).toBeNull();
     expect(screen.queryByRole("button", { name: "Official Portal" })).toBeNull();
 

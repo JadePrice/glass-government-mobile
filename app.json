@@ -79,7 +79,8 @@
         "expo-notifications",
         {
           "icon": "./assets/notification-icon.png",
-          "color": "#1d1b18"
+          "color": "#1d1b18",
+          "enableRemoteNotifications": false
         }
       ],
       "@config-plugins/react-native-blob-util",
