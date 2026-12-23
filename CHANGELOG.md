@@ -19,10 +19,11 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Records requests: **Mark sent** sets the follow-up reminder it shows, and deleting a request cancels its reminder. Attached PDFs are kept with the app's files, where the system does not clear them.
 - Watched searches notify you once per new match, not at every refresh, and new matches add to the ones you have not opened.
 - Saved files are kept if the system moves the app's folder during an update.
-- Meetings: the calendar opens on the next meeting instead of a blank past day. In week view, days from the neighboring month are read out with the right month.
+- Meetings: the calendar opens on the next meeting instead of a blank day, also when the live service is unavailable, and every week lines up with its weekday names. In week view, days from the neighboring month are read out with the right month.
 - Settings shows how much storage saved files use, and **Direct Legistar fallback** shows whether it is on.
 - Reader: opening a second record while another is being read aloud no longer shows **Pause** on it, and the voice shows by name.
 - Android: read aloud leaves the notification area when you swipe the app away while paused, or when speech fails. The app no longer asks for storage access.
+- The records request screen has a proper title, and **Meetings** is no longer cut off in the iPad sidebar.
 - The comment rehearsal timer no longer has a screen reader announce every second.
 - A power map that cannot load says so instead of loading forever, and the Power Maps section on the Library screen lines up with the rest.
 - A search or topic you just started watching no longer says "25 new". Only matches that arrive after you start watching count as new.

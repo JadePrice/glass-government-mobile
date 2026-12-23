@@ -1,0 +1,23 @@
+appId: org.glassgovernment.mobile
+name: "12 Save a record offline, then remove it"
+---
+- runFlow: _wait-library.yaml
+- runFlow: _open-aclu.yaml
+# Swipe at the left margin: a swipe on the document scrolls the document.
+- repeat:
+    times: 12
+    while:
+      notVisible: "Save document offline"
+    commands:
+      - swipe:
+          start: "1%,75%"
+          end: "1%,30%"
+- tapOn: "Save document offline"
+- extendedWaitUntil:
+    visible: "Remove offline.*"
+    timeout: 120000
+- takeScreenshot: 70-saved-offline
+- tapOn: "Remove offline.*"
+- extendedWaitUntil:
+    visible: "Save document offline"
+    timeout: 30000

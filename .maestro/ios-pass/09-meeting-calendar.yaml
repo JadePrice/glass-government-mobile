@@ -3,12 +3,26 @@ name: "09 Meetings: list, calendar, Add to Calendar opens the system form"
 ---
 - runFlow: _wait-library.yaml
 - tapOn: "Meetings tab"
+# iPads open on the calendar.
+- extendedWaitUntil:
+    visible: "List view"
+    timeout: 30000
+- tapOn: "List view"
 - extendedWaitUntil:
     visible: "Open meeting .*"
     timeout: 60000
 - takeScreenshot: 40-meetings-list
 - tapOn: "Calendar view"
+# The calendar opens on the next meeting, not an empty day.
+- scrollUntilVisible:
+    element: "Meetings on .* \\([1-9][0-9]*\\)"
+    direction: DOWN
+    timeout: 30000
 - takeScreenshot: 41-meetings-calendar
+- scrollUntilVisible:
+    element: "List view"
+    direction: UP
+    timeout: 30000
 - tapOn: "List view"
 - tapOn: "Open meeting .*"
 - scrollUntilVisible:

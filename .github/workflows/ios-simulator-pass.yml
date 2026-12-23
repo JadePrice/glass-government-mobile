@@ -97,6 +97,9 @@ jobs:
           # Where Maestro writes takeScreenshot files depends on its version (next to
           # the flow, the working dir, or ~/.maestro/tests); collect the named ones.
           find ../../.maestro "$HOME/.maestro/tests" -name '[0-9]*.png' -exec cp {} . \; 2>/dev/null || true
+          # Maestro's own picture of the screen where each flow failed.
+          mkdir -p failed
+          find "$HOME/.maestro/tests" -name '*❌*.png' -exec cp {} failed/ \; 2>/dev/null || true
           ls
           test "$status" -eq 0
 

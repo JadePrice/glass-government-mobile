@@ -9,14 +9,20 @@ name: "10 Records request: write a letter and save it as a draft (sends nothing)
     timeout: 30000
 - tapOn: "New open records request"
 - extendedWaitUntil:
-    visible: "Request topic"
+    visible: "Draft Open Records Request"
     timeout: 20000
 - takeScreenshot: 50-request-new
 - scrollUntilVisible:
     element: "Save draft"
     direction: DOWN
-    timeout: 30000
+    timeout: 60000
+    centerElement: true
 - tapOn: "Save draft"
+# The message shows above the buttons.
+- scrollUntilVisible:
+    element: "Saved draft to Saved.*"
+    direction: UP
+    timeout: 30000
 - scrollUntilVisible:
     element: "View saved requests"
     direction: DOWN

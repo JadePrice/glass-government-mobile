@@ -14,23 +14,11 @@ appId: org.glassgovernment.mobile
     direction: DOWN
     timeout: 30000
 - tapOn: "Open record ACLU.*"
+# The document comes first on this screen, and its checked preview opens in the
+# full-screen reader without saving. Flow 12 covers saving offline.
 - extendedWaitUntil:
-    visible: "Official source|Agency: .*"
+    visible: "Open the full-screen reader"
     timeout: 30000
-# The full-screen reader opens only saved, checked files: save it first
-# (a later flow finds it already saved, so the tap is optional).
-- scrollUntilVisible:
-    element: "Remove offline.*|Save document offline|Save Offline.*"
-    direction: DOWN
-    timeout: 30000
-- tapOn:
-    text: "Save document offline|Save Offline.*"
-    optional: true
-- scrollUntilVisible:
-    element: "Remove offline.*"
-    direction: DOWN
-    timeout: 120000
-- scrollUntilVisible:
-    element: "Open the full-screen reader"
-    direction: DOWN
-    timeout: 30000
+- extendedWaitUntil:
+    visible: "Temporary preview: .*|Offline copy.*"
+    timeout: 60000

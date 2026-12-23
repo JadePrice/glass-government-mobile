@@ -199,6 +199,8 @@ export function TabletNavRail({
               )}
               <Text
                 numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.75}
                 style={[
                   showLabels ? styles.tabLabelWide : styles.tabLabelMedium,
                   {

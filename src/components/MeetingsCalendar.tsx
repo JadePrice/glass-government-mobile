@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import type { StaticMeetingEvent } from "../types/contracts";
 import { minTouchTargetStyle, TOUCH_TARGET_MIN, useScaledStyles, useTheme } from "../theme/ThemeContext";
@@ -97,6 +97,12 @@ export function MeetingsCalendar({
   }, [selectedDate, events]);
 
   const [cursor, setCursor] = useState(initialAnchor);
+  // Follow a day chosen outside the calendar, such as the next meeting once it loads.
+  useEffect(() => {
+    if (!selectedDate || !/^\d{4}-\d{2}/.test(selectedDate)) return;
+    const [year, m] = selectedDate.split("-").map(Number);
+    setCursor({ year, month: m - 1 });
+  }, [selectedDate]);
   const [calMode, setCalMode] = useState<"month" | "week">("month");
 
   const countByDate = useMemo(() => {
@@ -262,7 +268,7 @@ export function MeetingsCalendar({
           <View key={`row-${rowIdx}`} style={styles.weekRow}>
             {row.map((cell, cellIdx) => {
               if (!cell.iso || cell.day === null) {
-                return <View key={`empty-${rowIdx}-${cellIdx}`} style={styles.dayCellSpacer} />;
+                return <View key={`empty-${rowIdx}-${cellIdx}`} style={[styles.dayCellSpacer, minTouchTargetStyle]} />;
               }
               const count = countByDate.get(cell.iso) ?? 0;
               const isSelected = selectedDate === cell.iso;
@@ -360,6 +366,7 @@ const baseStyles = StyleSheet.create({
   },
   weekCell: {
     flex: 1,
+    minWidth: TOUCH_TARGET_MIN, // as wide as a day, so the columns line up
     textAlign: "center",
     fontSize: 12,
     fontWeight: "700",

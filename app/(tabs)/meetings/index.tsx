@@ -226,6 +226,9 @@ export default function MeetingsScreen() {
   const [selectedDate, setSelectedDate] = useState<string | null>(() =>
     isoDateParts(new Date()).iso,
   );
+  // Until you pick a day, the calendar opens on the next meeting, whichever source
+  // the schedule came from. Stored rows can include past meetings, which are hidden.
+  const userPickedDateRef = useRef(false);
   const [filter, setFilter] = useState<MeetingsFilter>("all");
   const [events, setEvents] = useState<StaticMeetingEvent[]>([]);
   const [starredBodies, setStarredBodies] = useState<Set<string>>(new Set());
@@ -236,6 +239,15 @@ export default function MeetingsScreen() {
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [zipVisible, setZipVisible] = useState<boolean>(false);
+  useEffect(() => {
+    if (userPickedDateRef.current) return;
+    const today = isoDateParts(new Date()).iso;
+    const next = events
+      .map((e) => (e.date ?? "").slice(0, 10))
+      .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && d >= today)
+      .sort()[0];
+    if (next) setSelectedDate(next);
+  }, [events]);
   const reqSeqRef = useRef(0);
   const lastRefreshByJurRef = useRef<Map<string, number>>(new Map());
   const firstFocusRef = useRef(true);
@@ -323,16 +335,6 @@ export default function MeetingsScreen() {
           const merged = dbRows.length >= liveEvents.length ? dbRows : liveEvents;
           setEvents(merged);
           showedAny = true;
-          if (merged[0]?.date) {
-            setSelectedDate((cur) => {
-              const hasCur = cur && merged.some((e) => (e.date ?? "").slice(0, 10) === cur);
-              if (hasCur) return cur;
-              // Stored rows include past meetings, which this screen hides: open on the next one.
-              const today = isoDateParts(new Date()).iso;
-              const next = merged.find((e) => (e.date ?? "").slice(0, 10) >= today);
-              return next ? next.date.slice(0, 10) : cur;
-            });
-          }
         } else {
           let directRows: StaticMeetingEvent[] = [];
           if (await isDirectLegistarEnabled(db).catch(() => false)) {
@@ -982,7 +984,10 @@ export default function MeetingsScreen() {
             <MeetingsCalendar
               events={filteredEvents}
               selectedDate={selectedDate}
-              onSelectDate={(iso) => setSelectedDate(iso)}
+              onSelectDate={(iso) => {
+                userPickedDateRef.current = true;
+                setSelectedDate(iso);
+              }}
             />
           </View>
           <View style={[styles.calendarDayList, !layout.isCompact ? styles.calendarListWide : undefined]}>
