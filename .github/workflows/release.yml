@@ -110,7 +110,15 @@ jobs:
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK" | tee signer.txt
           grep -q "CN=Glass Government Mobile" signer.txt
-          jarsigner -verify -strict "$AAB"
+          # Not -strict: it rejects every self-signed certificate, and Android
+          # keys are self-signed. Without it an unsigned bundle exits 0, so
+          # require the success line, and the same certificate as the APK.
+          jarsigner -verify "$AAB" > aab-verify.txt || { cat aab-verify.txt; exit 1; }
+          grep -q "^jar verified" aab-verify.txt || { cat aab-verify.txt; exit 1; }
+          APK_SHA=$(sed -n 's/.*certificate SHA-256 digest: //p' signer.txt | head -1)
+          AAB_SHA=$(keytool -printcert -jarfile "$AAB" | sed -n 's/.*SHA256: //p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')
+          echo "APK $APK_SHA"; echo "AAB $AAB_SHA"
+          test -n "$APK_SHA" && test "$APK_SHA" = "$AAB_SHA"
           cp "$APK" "glass-government-${{ needs.verify.outputs.version }}.apk"
           cp "$AAB" "glass-government-${{ needs.verify.outputs.version }}.aab"
 
