@@ -75,7 +75,7 @@ async function scheduleFollowUpNotification(
     return await Notifications.scheduleNotificationAsync({
       content: {
         title: "Open Records Follow-Up",
-        body: `10 business days elapsed for ${agencyName}: ${subject}`,
+        body: `Time to follow up with ${agencyName}: ${subject}`,
       },
       trigger: triggerDate,
     });
@@ -168,7 +168,7 @@ export default function NewFoiaRequestScreen() {
     });
     setFeedback(
       nextStatus === "sent"
-        ? `Saved to Saved -> Records Requests${notifId ? " with 10-business-day reminder." : "."}`
+        ? `Saved to Saved -> Records Requests${notifId ? " with a follow-up reminder in 10 business days." : "."}`
         : "Saved draft to Saved -> Records Requests.",
     );
   };

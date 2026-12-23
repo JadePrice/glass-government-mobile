@@ -1,6 +1,7 @@
 import fs from "fs";
 import path from "path";
 import {
+  buildRequestDraft,
   FALLBACK_FOIA_TEMPLATES,
   responseTimeText,
 } from "../../src/data/foiaRequests";
@@ -16,6 +17,10 @@ describe("store readiness", () => {
       { enableRemoteNotifications?: boolean },
     ];
     expect(entry[1].enableRemoteNotifications).toBe(false);
+  });
+
+  it("keeps the app's data out of Google account backups", () => {
+    expect(JSON.parse(read("app.json")).expo.android.allowBackup).toBe(false);
   });
 
   it("says in both privacy texts where a typed address goes and how to reach us", () => {
@@ -39,6 +44,10 @@ describe("store readiness", () => {
     for (const template of FALLBACK_FOIA_TEMPLATES) {
       expect(responseTimeText(template)).toContain("no number of days");
     }
-    expect(read("src/data/foiaRequests.ts")).not.toMatch(/typically within/);
+    for (const template of FALLBACK_FOIA_TEMPLATES) {
+      const draft = buildRequestDraft({ template, topic: "contracts" });
+      expect(draft.body).toContain("as soon as practicable and without delay");
+      expect(draft.body).not.toMatch(/\d+ (business )?days/);
+    }
   });
 });

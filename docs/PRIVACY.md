@@ -17,25 +17,25 @@ By default, the app only fetches from two sites we run (`src/data/allowlist.ts`)
 
 **Optional Direct Legistar fallback (`webapi.legistar.com`):** Off by default in Settings (`pref_direct_legistar_enabled`). When you turn it on, the app can fetch public meeting schedules directly from `https://webapi.legistar.com/v1/...` using your device's connection if Glass Government's proxy is held. Like any direct request, Legistar's servers see your IP address for those requests.
 
-Links to official sources (Legistar, city and county sites, archive.org, foiafriend.org) open in your browser, not in the app. The app does not fetch them.
+Links to official sources (Legistar, city and county sites, archive.org, foiafriend.org) open in a browser window. The app does not fetch them, but those sites see your visit.
 
 ## The one thing you can choose to send: your address
 
-Find Your District works offline from your ZIP code. If you type a street address instead, the app sends that address to `legis.glassgovernment.org/legiskit/wi-lookup` to find your districts, and our server passes it to the U.S. Census Bureau's public geocoder (`scripts/legiskit/wi/lookup.py` in the server code). The Census Bureau gets the address from our server, not from your phone. We do not store it. This only happens when you ask for it. The app does not save the address or the answer on your device (`lookupWiAddress`, `cache: "no-store"`).
+Find Your Jurisdiction works offline from your ZIP code. If you type a street address instead, the app sends that address to `legis.glassgovernment.org/legiskit/wi-lookup` to find your districts, and our server passes it to the U.S. Census Bureau's public geocoder (`scripts/legiskit/wi/lookup.py` in the server code). The Census Bureau gets the address from our server, not from your phone. We do not store it. This only happens when you ask for it. The app does not save the address or the answer on your device (`lookupWiAddress`, `cache: "no-store"`).
 
 ## Permissions
 
 | Permission | Why | When it is asked for |
 |---|---|---|
 | Calendar (read and write) | Adds a meeting to your calendar when you tap Add to calendar | The first time you add a meeting |
-| Notifications | Meeting reminders you turn on. They are scheduled on your device; no server sends them | The first time you turn on a reminder |
+| Notifications | Meeting reminders you turn on, and a follow-up reminder when you email a records request. They are scheduled on your device; no server sends them | The first time you turn on a reminder |
 | Foreground media service (Android), background audio (iOS) | Keeps Read Aloud playing with the screen locked and shows its controls | Not a prompt; used only while Read Aloud plays |
 
 The app does not ask for your location, contacts, camera, microphone or photos.
 
 ## What stays on your device
 
-Everything below is stored only on your phone or tablet, in the app's own storage:
+Everything below is stored only on your phone or tablet, in the app's own storage. Android backup to a Google account is turned off. Your phone's own backup or phone-to-phone transfer may still copy it, for example to iCloud on an iPhone. We never receive it.
 
 - The Reading Room catalog, search index, and any records you save offline
 - Meetings, agenda items and short-lived copies of live data

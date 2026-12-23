@@ -66,18 +66,18 @@ export default function PrivacyScreen() {
         "glassgovernment.org: Reading Room catalog and files, power maps, meeting feeds, and calendar feeds.",
         "legis.glassgovernment.org: live meeting, agenda, vote, and legislation data.",
         "Optional Direct Legistar fallback (Settings, off by default): when enabled, lets the app fetch public meeting schedules directly from webapi.legistar.com using your connection if Glass Government's proxy is held.",
-        "Official external links (Legistar, city and county sites, archive.org, foiafriend.org) open in your browser.",
+        "Official external links (Legistar, city and county sites, archive.org, foiafriend.org) open in a browser window. Those sites see your visit.",
       ])}
 
       {section("Optional address lookup", [
-        "Find Your District works offline from your 5-digit ZIP code.",
+        "Find Your Jurisdiction works offline from your 5-digit ZIP code.",
         "If you enter a street address instead, it is sent only when you ask to legis.glassgovernment.org/legiskit/wi-lookup and is never saved on your device.",
         "Our server passes that address to the U.S. Census Bureau's public geocoder to find your districts. The Census Bureau gets it from our server, not from your phone. We do not store it.",
       ])}
 
       {section("Permissions", [
         "Calendar: used only when you tap Add to calendar on a meeting.",
-        "Notifications: meeting reminders and records request follow-ups you turn on. They are scheduled on your device.",
+        "Notifications: meeting reminders you turn on, and a follow-up reminder when you email a records request. They are scheduled on your device.",
         "Background audio / media service: used only while Read Aloud is playing.",
         "The app never asks for your location, contacts, camera, microphone, or photos.",
       ])}
@@ -87,6 +87,7 @@ export default function PrivacyScreen() {
         "Saved dossiers, favorites, starred bodies, watched searches, meeting comment notes, and open records request drafts.",
         "Open records requests are handed off to your own email app or share sheet; nothing is stored on our servers.",
         "Store builds have no developer bridge. Test builds can include one, off by default, that connects only to this device (127.0.0.1).",
+        "Your phone's own backup or phone-to-phone transfer may copy this data, for example to iCloud. We never receive it.",
         "Settings -> Wipe all local data deletes the local database, saved files, reminders, and preferences.",
       ])}
 
