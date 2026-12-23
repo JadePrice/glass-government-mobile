@@ -6,6 +6,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
 ### Added
 - Meetings: adaptive side-by-side Calendar view on iPad and wide screens, plus a Week / Month toggle.
 - Meetings: quiet freshness note when showing cached or ICS meetings while the upstream records service is temporarily held.
