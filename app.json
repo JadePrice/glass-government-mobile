@@ -21,12 +21,14 @@
           "audio"
         ],
         "NSCalendarsUsageDescription": "Add local public meetings to your calendar with official links.",
+        "NSPhotoLibraryUsageDescription": "Glass Government does not use your photos. A file library it includes can read them, so Apple requires this note.",
         "UIViewControllerBasedStatusBarAppearance": true
       }
     },
     "android": {
       "package": "org.glassgovernment.mobile",
       "versionCode": 3,
+      "allowBackup": false,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW"
       ],

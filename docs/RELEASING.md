@@ -55,7 +55,7 @@ One-time setup, by the owner:
 3. In App Store Connect, **Users and Access > Integrations**, create a **Team** API key with the **Admin** role. Signing in CI is reported to fail with lesser roles. The `.p8` file downloads once; keep a backup outside the repo.
 4. In the GitHub repo settings, create an environment named `app-store`, limit it to the `main` branch, and add the secrets `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (the whole file) and `APPLE_TEAM_ID`.
 
-For each release: run **Actions > TestFlight** on `main` with the tag and **Upload** off. When that passes, run it again with **Upload** on. App Store Connect refuses a build number it already has, so a new upload needs a new release.
+For each release: run **Actions > TestFlight** on `main` with the tag and **Upload** off. When that passes, run it again with **Upload** on. App Store Connect refuses a build number it already has, so a new upload needs a new release. Tags before `v0.4.0` are refused because they can carry the developer bridge.
 
 ## Testing a release
 

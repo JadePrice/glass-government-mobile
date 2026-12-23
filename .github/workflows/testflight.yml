@@ -28,25 +28,20 @@ env:
   EXPO_PUBLIC_GG_DEV_BRIDGE: ""
 
 jobs:
-  testflight:
-    name: Sign and upload
+  # Runs the app's own build scripts and packages. It gets no secrets.
+  build:
+    name: Build the archive
     runs-on: macos-26
-    # The secrets live in this environment. Limit it to main in the repo settings.
-    environment: app-store
     steps:
-      - name: Check the tag name and the secrets
+      - name: Check the tag name
         env:
           TAG: ${{ inputs.tag }}
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
-          KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag must look like v1.2.3"; exit 1; }
-          for n in KEY_ID ISSUER_ID KEY_P8 TEAM_ID; do
-            [ -n "${!n}" ] || { echo "::error::a secret is missing ($n); see docs/RELEASING.md"; exit 1; }
-          done
-
+          # Older tags can carry the developer bridge.
+          if [ "$(printf '%s\n' v0.4.0 "$TAG" | sort -V | head -1)" != v0.4.0 ]; then
+            echo "::error::v0.4.0 is the oldest tag this workflow accepts"; exit 1
+          fi
       - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ inputs.tag }}
@@ -57,8 +52,18 @@ jobs:
       - run: npm ci
       - run: CI=1 npx expo prebuild --platform ios --clean
 
-      # Archived unsigned on purpose: automatic signing here would make a new
-      # development certificate on every run. The export step signs it.
+      # The archive is unsigned, so entitlements are checked here, in the project.
+      # The app needs none. If it ever does, this archive has to be signed.
+      - name: The app asks for no entitlements
+        run: |
+          F=ios/GlassGovernment/GlassGovernment.entitlements
+          if [ -f "$F" ] && [ "$(plutil -convert json -o - "$F")" != "{}" ]; then
+            plutil -p "$F"
+            echo "::error::the project asks for entitlements; an unsigned archive would drop them"; exit 1
+          fi
+
+      # Automatic signing here would make a new development certificate on
+      # every run, so the sign job signs it instead.
       - name: Archive
         run: |
           cd ios
@@ -71,14 +76,38 @@ jobs:
             -archivePath "$RUNNER_TEMP/gg.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             archive
+          tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/gg.xcarchive.tgz" gg.xcarchive
+      - uses: actions/upload-artifact@v7
+        with:
+          name: xcarchive
+          path: ${{ runner.temp }}/gg.xcarchive.tgz
+          retention-days: 1
 
+  # Has the Apple key. Runs only Apple's tools, on a fresh machine.
+  sign:
+    name: Sign and upload
+    runs-on: macos-26
+    needs: build
+    # The secrets live in this environment. Limit it to main in the repo settings.
+    environment: app-store
+    env:
+      KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: xcarchive
+          path: ${{ runner.temp }}
       - name: Sign for the App Store
         env:
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           KEY_P8: ${{ secrets.ASC_KEY_P8 }}
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
+          for n in KEY_ID ISSUER_ID KEY_P8 TEAM_ID; do
+            [ -n "${!n}" ] || { echo "::error::a secret is missing ($n); see docs/RELEASING.md"; exit 1; }
+          done
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/gg.xcarchive.tgz"
           mkdir -p "$HOME/.appstoreconnect/private_keys"
           KEY="$HOME/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8"
           (umask 077; printf '%s\n' "$KEY_P8" > "$KEY")
@@ -99,32 +128,40 @@ jobs:
             -authenticationKeyIssuerID "$ISSUER_ID"
 
       - name: Check the signed app
-        env:
-          TAG: ${{ inputs.tag }}
         run: |
-          IPA=$(ls "$RUNNER_TEMP"/export/*.ipa)
-          unzip -q "$IPA" -d "$RUNNER_TEMP/check"
+          pb() { /usr/libexec/PlistBuddy -c "Print :$1" "$2"; }
+          unzip -q "$RUNNER_TEMP"/export/*.ipa -d "$RUNNER_TEMP/check"
           APP="$RUNNER_TEMP/check/Payload/GlassGovernment.app"
           test -f "$APP/main.jsbundle"
-          test "v$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")" = "$TAG"
-          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = org.glassgovernment.mobile
+          test -f "$APP/embedded.mobileprovision"
+          test "v$(pb CFBundleShortVersionString "$APP/Info.plist")" = "$TAG"
+          test "$(pb CFBundleIdentifier "$APP/Info.plist")" = org.glassgovernment.mobile
           codesign --verify --deep --strict "$APP"
-          codesign -d --entitlements - --xml "$APP" > "$RUNNER_TEMP/entitlements.plist"
-          plutil -p "$RUNNER_TEMP/entitlements.plist"
-          # The app has no push server, so it must not ask for push.
-          if grep -q aps-environment "$RUNNER_TEMP/entitlements.plist"; then
-            echo "::error::the build asks for push notifications"; exit 1
+          ENT="$RUNNER_TEMP/entitlements.plist"
+          codesign -d --entitlements - --xml "$APP" > "$ENT"
+          plutil -p "$ENT"
+          # TestFlight refuses an app signed without its application identifier.
+          test "$(pb application-identifier "$ENT")" = "$TEAM_ID.org.glassgovernment.mobile"
+          if [ "$(pb get-task-allow "$ENT" 2>/dev/null)" = true ]; then
+            echo "::error::signed for development, not the App Store"; exit 1
           fi
 
       - name: Upload to App Store Connect
         if: ${{ inputs.upload }}
-        env:
-          KEY_ID: ${{ secrets.ASC_KEY_ID }}
-          ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
         run: |
-          xcrun altool --upload-app --type ios \
-            --file "$(ls "$RUNNER_TEMP"/export/*.ipa)" \
-            --apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID"
+          # The option names changed between Xcode versions.
+          if xcrun altool --help 2>&1 | grep -q -- '--api-key'; then
+            AUTH=(--api-key "$KEY_ID" --api-issuer "$ISSUER_ID")
+          else
+            AUTH=(--apiKey "$KEY_ID" --apiIssuer "$ISSUER_ID")
+          fi
+          LOG="$RUNNER_TEMP/upload.log"
+          xcrun altool --upload-app -t ios -f "$RUNNER_TEMP"/export/*.ipa "${AUTH[@]}" 2>&1 | tee "$LOG"
+          # altool has been reported to exit 0 after a failure, so require its
+          # success line as well.
+          if ! grep -qiE 'UPLOAD SUCCEEDED|No errors uploading' "$LOG"; then
+            echo "::error::altool did not report success; check App Store Connect before running this again"; exit 1
+          fi
 
       - name: Remove the key
         if: always()
