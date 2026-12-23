@@ -6,6 +6,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-23
+
 ### Fixed
 - Release builds: the signature check on the Google Play file no longer rejects our own signing key. This stopped 0.4.0 from being released, so 0.4.1 is the first version with the 0.4.0 changes below.
 
