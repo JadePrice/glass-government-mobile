@@ -59,7 +59,8 @@ export default function PrivacyScreen() {
       {section("No accounts, no tracking", [
         "There are no accounts and no sign-in.",
         "The app has no analytics, crash reporting, advertising, or push-notification servers.",
-        "Like any website, our servers see the IP address of each request the app makes.",
+        "Like any website, our servers see the IP address of each request the app makes, and which page or file it asks for. Our web server keeps that log for about two weeks.",
+        "Requests to our sites pass through Cloudflare, the network service we use, which also sees them.",
       ])}
 
       {section("Where the app connects", [
@@ -77,18 +78,19 @@ export default function PrivacyScreen() {
 
       {section("Permissions", [
         "Calendar: used only when you tap Add to calendar on a meeting.",
-        "Notifications: meeting reminders you turn on, and a follow-up reminder when you email a records request. They are scheduled on your device.",
+        "Notifications: meeting reminders you turn on, new matches for watched searches if you turn that on, and a follow-up reminder when you email a records request. They are scheduled on your device.",
         "Background audio / media service: used only while Read Aloud is playing.",
         "The app never asks for your location, contacts, camera, microphone, or photos.",
       ])}
 
       {section("What stays on your device", [
         "Reading Room catalog, search index, and files you save offline.",
-        "Saved dossiers, favorites, starred bodies, watched searches, meeting comment notes, and open records request drafts.",
+        "Saved dossiers, favorites, starred bodies, watched searches, meeting comment notes, and open records request drafts with any PDF you attach.",
+        "Your settings, the ZIP code you enter at setup, and your last five Library searches. Searches run on your device.",
         "Open records requests are handed off to your own email app or share sheet; nothing is stored on our servers.",
         "Store builds have no developer bridge. Test builds can include one, off by default, that connects only to this device (127.0.0.1).",
         "Your phone's own backup or phone-to-phone transfer may copy this data, for example to iCloud. We never receive it.",
-        "Settings -> Wipe all local data deletes the local database, saved files, reminders, and preferences.",
+        "Settings -> Wipe all local data deletes the local database, saved files, reminders, and preferences. Meetings you added to your calendar and files you exported stay where you put them.",
       ])}
 
       {section("Questions", ["Email glassgovernment@proton.me."])}

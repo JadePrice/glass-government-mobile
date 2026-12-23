@@ -6,7 +6,8 @@ This is what the Glass Government app collects, sends and keeps, checked against
 
 - There are no accounts and no sign-in.
 - The app has no analytics, crash reporting, advertising or push-notification servers.
-- Nothing in the app identifies you to us. Like any website, our servers see the IP address of each request the app makes.
+- Nothing in the app identifies you to us. Like any website, our servers see the IP address of each request the app makes, and which page or file it asks for. The `glassgovernment.org` web server keeps that log for about two weeks. The lookup service on `legis.glassgovernment.org` keeps no access log.
+- Requests to our sites pass through Cloudflare, the network service we use, which also sees them.
 
 ## Where the app connects
 
@@ -28,7 +29,7 @@ Find Your Jurisdiction works offline from your ZIP code. If you type a street ad
 | Permission | Why | When it is asked for |
 |---|---|---|
 | Calendar (read and write) | Adds a meeting to your calendar when you tap Add to calendar | The first time you add a meeting |
-| Notifications | Meeting reminders you turn on, and a follow-up reminder when you email a records request. They are scheduled on your device; no server sends them | The first time you turn on a reminder |
+| Notifications | Meeting reminders you turn on, new matches for watched searches if you turn that on, and a follow-up reminder when you email a records request. They are scheduled on your device; no server sends them | At setup if you turn notifications on, the first time you turn on a reminder, or when you email a records request |
 | Foreground media service (Android), background audio (iOS) | Keeps Read Aloud playing with the screen locked and shows its controls | Not a prompt; used only while Read Aloud plays |
 
 The app does not ask for your location, contacts, camera, microphone or photos.
@@ -39,8 +40,8 @@ Everything below is stored only on your phone or tablet, in the app's own storag
 
 - The Reading Room catalog, search index, and any records you save offline
 - Meetings, agenda items and short-lived copies of live data
-- Saved: dossiers, favorites, starred public bodies, reminders, watched searches, local meeting comment notes, and open records request drafts/tracking (`foia_requests`)
-- Your settings (text size, theme, colorblind-safe palette, jurisdiction)
+- Saved: dossiers, favorites, starred public bodies, reminders, watched searches, local meeting comment notes, and open records request drafts/tracking (`foia_requests`), with any PDF you attach
+- Your settings (text size, theme, colorblind-safe palette, jurisdiction) and the ZIP code you enter at setup (`pref_user_zip`)
 - Your last five Library searches, shown as suggestions. Searches never leave the device; **Clear** in the suggestion list forgets them.
 
 Open records requests drafted in the app are handed off to your own email app (`mailto:`) or share sheet; nothing is sent through our servers.
@@ -49,7 +50,7 @@ Store builds do not include the **Developer bridge**. In development and test bu
 
 Dossier export makes a JSON file only when you tap Export, and you choose where it goes.
 
-**Settings → Wipe all local data** deletes all of it: the database, saved files and settings (`wipeAllLocalData`). Uninstalling the app deletes it too.
+**Settings → Wipe all local data** deletes all of it: the database, saved files and settings (`wipeAllLocalData`). Uninstalling the app deletes it too. Meetings you added to your calendar and files you exported stay where you put them.
 
 ## Retracted records
 

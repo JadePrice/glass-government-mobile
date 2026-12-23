@@ -98,4 +98,12 @@ describe("defaultFileStore", () => {
     expect(disk.has("/cache/gg-preview")).toBe(false);
     expect(disk.has("/cache/gg-preview/rec.pdf")).toBe(false);
   });
+
+  it("removeAll deletes PDFs attached to a records request", async () => {
+    disk.add("/cache/DocumentPicker");
+    disk.add("/cache/DocumentPicker/response.pdf");
+
+    await defaultFileStore.removeAll();
+    expect(disk.has("/cache/DocumentPicker/response.pdf")).toBe(false);
+  });
 });

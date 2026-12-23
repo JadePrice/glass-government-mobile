@@ -31,6 +31,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Library: collections are in the website's order, newest first, instead of largest first. Records in a collection are in the website's order instead of alphabetical. The first sync after updating reloads the catalog to pick up this order.
 
 ### Fixed
+- Wipe all local data now also deletes PDFs you attached to a records request and copies of imported dossier files.
 - Android: the app's data is no longer included in Google account backups. To move saved work to a new phone, export it first.
 - Records Requests: the reminder says it is time to follow up, instead of saying 10 business days have passed.
 - Records Requests: the app no longer says Wisconsin agencies respond in 10 business days. The law says "as soon as practicable and without delay" and sets no number of days. The follow-up reminder is still 10 business days.

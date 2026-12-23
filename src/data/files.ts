@@ -16,6 +16,8 @@ import { clearViewerCache, isViewerCacheFile } from "../reader/viewerSource";
 export const RECORDS_DIR_NAME = "gg-records";
 export const PREVIEW_DIR_NAME = "gg-preview";
 export const EXPORTS_DIR_NAME = "gg-exports";
+/** Where expo-document-picker copies picked files (attached PDFs, imported dossiers). */
+export const PICKER_DIR_NAME = "DocumentPicker";
 
 /** Disk operations the data layer needs. Tests pass a fake. */
 export interface FileStore {
@@ -277,6 +279,7 @@ export const defaultFileStore: FileStore = {
     await step(RECORDS_DIR_NAME, dropDir(Paths.document, RECORDS_DIR_NAME));
     await step(PREVIEW_DIR_NAME, dropDir(Paths.cache, PREVIEW_DIR_NAME));
     await step(EXPORTS_DIR_NAME, dropDir(Paths.cache, EXPORTS_DIR_NAME));
+    await step(PICKER_DIR_NAME, dropDir(Paths.cache, PICKER_DIR_NAME));
     await step("viewer cache", async () => {
       const cache = Paths.cache;
       const cacheUri = cache.uri.endsWith("/") ? cache.uri : `${cache.uri}/`;
