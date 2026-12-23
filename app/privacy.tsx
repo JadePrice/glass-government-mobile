@@ -77,6 +77,11 @@ export default function PrivacyScreen() {
         "Our server passes that address to the U.S. Census Bureau's public geocoder to find your districts. The Census Bureau gets it from our server, not from your phone. We do not store it.",
       ])}
 
+      {section("Problem reports", [
+        "The app never sends error reports by itself. It keeps its last ten errors on this device.",
+        "Settings -> Report a problem shows you the whole report first. You send it from your own email app, so we see your email address and what you wrote. You can leave the technical details out.",
+      ])}
+
       {section("Permissions", [
         "Calendar: Add to calendar opens your phone's own new event form. The app does not read your calendar.",
         "Notifications: meeting reminders you turn on, new matches for watched searches if you turn that on, and a follow-up reminder when you email a records request. They are scheduled on your device.",

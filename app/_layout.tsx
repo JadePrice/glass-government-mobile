@@ -6,6 +6,12 @@ import { OnboardingModal } from "../src/components/OnboardingModal";
 import { getAppDb } from "../src/data/db";
 import { isOnboardingComplete } from "../src/data/onboarding";
 import { loadPrefs, savePrefs } from "../src/data/prefs";
+import { installErrorLog } from "../src/diagnostics/errorLog";
+
+installErrorLog();
+
+// expo-router shows this in place of the app when a screen fails to draw.
+export { CrashScreen as ErrorBoundary } from "../src/diagnostics/CrashScreen";
 
 async function loadBundledFontsAsync(): Promise<boolean> {
   try {
@@ -120,6 +126,7 @@ function RootNavigator() {
         <Stack.Screen name="request/new" options={{ title: "Records request" }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
+        <Stack.Screen name="report" options={{ title: "Report a problem" }} />
         <Stack.Screen name="self-test" options={{ title: "Self-test" }} />
       </Stack>
     </>

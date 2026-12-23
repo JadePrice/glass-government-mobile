@@ -26,6 +26,10 @@ Links to official sources (Legistar, city and county sites, archive.org, foiafri
 
 Find Your Jurisdiction works offline from your ZIP code. If you type a street address instead, the app sends that address to `legis.glassgovernment.org/legiskit/wi-lookup` to find your districts, and our server passes it to the U.S. Census Bureau's public geocoder (`scripts/legiskit/wi/lookup.py` in the server code). The Census Bureau gets the address from our server, not from your phone. We do not store it. This only happens when you ask for it. The app does not save the address or the answer on your device (`lookupWiAddress`, `cache: "no-store"`).
 
+## Problem reports
+
+The app never sends error reports by itself. It keeps its last ten errors on the device (`src/diagnostics/errorLog.ts`), with web and file paths, email addresses, long numbers and most quoted text removed. **Settings, Report a problem** shows the whole report, and the person sends it from their own email app or share sheet. We then see their email address and what they wrote. The technical details (app version, system version, recent errors) can be left out. **Wipe all local data** deletes the stored errors.
+
 ## Permissions
 
 | Permission | Why | When it is asked for |

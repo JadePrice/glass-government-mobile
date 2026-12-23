@@ -54,7 +54,7 @@
           "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
           "backgroundColor": "#f7f5f0",
-          "imageWidth": 200
+          "imageWidth": 280
         }
       ],
       "expo-sqlite",
