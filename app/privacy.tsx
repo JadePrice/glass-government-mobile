@@ -53,7 +53,7 @@ export default function PrivacyScreen() {
         Privacy & Data
       </Text>
       <Text style={[styles.body, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
-        Glass Government is built for civic research with no accounts, no analytics, and no tracking.
+        Glass Government is an independent civic transparency project. It is not a government app and does not represent any government agency. It has no accounts, no analytics, and no tracking.
       </Text>
 
       {section("No accounts, no tracking", [

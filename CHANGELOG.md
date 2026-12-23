@@ -32,7 +32,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ### Fixed
 - Records Requests: the app no longer says Wisconsin agencies respond in 10 business days. The law says "as soon as practicable and without delay" and sets no number of days. The follow-up reminder is still 10 business days.
-- Privacy & Data: says that a street address typed into Find Your District goes from our server to the U.S. Census Bureau's geocoder, and gives a contact address.
+- Privacy & Data: says that a street address typed into Find Your District goes from our server to the U.S. Census Bureau's geocoder, gives a contact address, and says this is not a government app. The address form says the same before you send anything.
 - iOS: the app no longer asks Apple for push notification access, which it never used. Reminders still work; they are scheduled on the device.
 - Library: the agency filter offers only agencies with records in what you are looking at, each with its count, so picking one never comes up empty. It uses the same agency names as the website's Agency filter.
 - Search: a record filed under several agencies counts under each of them, and switching between All, Library and Meetings no longer leaves an agency picked that has no results.

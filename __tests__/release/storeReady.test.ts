@@ -25,6 +25,16 @@ describe("store readiness", () => {
     }
   });
 
+  it("says where the address goes on the form that asks for it", () => {
+    const form = read("src/components/ZipFinderModal.tsx");
+    expect(form).toContain("U.S. Census Bureau");
+    expect(form).not.toContain("sent only to");
+  });
+
+  it("says the app is not a government app", () => {
+    expect(read("app/privacy.tsx")).toContain("not a government app");
+  });
+
   it("never gives a Wisconsin response deadline in days", () => {
     for (const template of FALLBACK_FOIA_TEMPLATES) {
       expect(responseTimeText(template)).toContain("no number of days");

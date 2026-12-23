@@ -25,7 +25,7 @@ export const ZIP_CAVEAT_TEXT =
   "ZIP codes do not follow government lines, so your street address determines your exact local districts.";
 
 export const ADDRESS_PRIVACY_PROMPT =
-  "Your address is sent only to legis.glassgovernment.org to look up districts and is not stored.";
+  "Your address goes to our server (legis.glassgovernment.org), which passes it to the U.S. Census Bureau's geocoder to find your districts. We do not store it.";
 
 export interface ZipFinderModalProps {
   visible: boolean;
