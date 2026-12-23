@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import type { LegistarCatalogEntry } from "../types/contracts";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
+import { useSheetTopInset } from "../theme/useSheetTopInset";
 import { openAllowedWebsite } from "./WebsiteLink";
 
 export interface LegistarCatalogSheetProps {
@@ -32,6 +33,7 @@ export function LegistarCatalogSheet({
 }: LegistarCatalogSheetProps) {
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const topInset = useSheetTopInset("pageSheet");
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<string>("ALL");
 
@@ -64,7 +66,7 @@ export function LegistarCatalogSheet({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+      <View style={[styles.screen, { backgroundColor: colors["page-bg"], paddingTop: topInset }]}>
         <View style={[styles.header, { borderBottomColor: colors.rule }]}>
           <Text
             accessibilityRole="header"

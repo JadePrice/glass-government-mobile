@@ -11,6 +11,7 @@ import {
 import { resolveZip } from "../data/zipResolver";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
 import { useLayout } from "../theme/useLayout";
+import { useSheetTopInset } from "../theme/useSheetTopInset";
 
 export interface OnboardingModalProps {
   visible: boolean;
@@ -24,6 +25,7 @@ const EMAIL_UPDATES_URL =
 export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const topInset = useSheetTopInset("fullScreen");
   const layout = useLayout();
 
   const [scope, setScope] = useState<UserScope>("madison-dane");
@@ -120,7 +122,7 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={() => void handleFinish(true)}>
-      <View style={[styles.root, { backgroundColor: colors["page-bg"] }]}>
+      <View style={[styles.root, { backgroundColor: colors["page-bg"], paddingTop: topInset }]}>
         <ScrollView
           contentContainerStyle={[
             styles.scrollContent,

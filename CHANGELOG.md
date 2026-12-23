@@ -6,6 +6,9 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Fixed
+- The status bar no longer covers the top of the welcome screen, so its title is readable and **Skip** works. On Android, the same fix applies to Feeds and Exports, the Legistar Catalog, Find Your Jurisdiction and the power map records sheet.
+
 ## [0.4.1] - 2026-12-23
 
 ### Fixed
