@@ -39,6 +39,7 @@ import {
 import {
   clearSavedSearchBadge,
   listSavedSearches,
+  NOT_COUNTED,
   toggleSavedSearch,
   type SavedSearch,
 } from "../../../src/data/savedSearches";
@@ -1042,7 +1043,9 @@ export default function DossiersScreen() {
                     {ws.new_count > 0 ? ` · ${ws.new_count} new` : ""}
                   </Text>
                   <Text style={[styles.starredJur, { color: colors["ink-soft"], fontFamily: fontFamilies.display }]}>
-                    {`${ws.scope.toUpperCase()} · ${ws.last_count} matches`}
+                    {ws.last_count === NOT_COUNTED
+                      ? ws.scope.toUpperCase()
+                      : `${ws.scope.toUpperCase()} · ${ws.last_count} matches`}
                   </Text>
                 </Pressable>
                 <Pressable

@@ -21,6 +21,7 @@ import {
 import { listRecords } from "../../src/data/roomSync";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../../src/theme/ThemeContext";
 import { useLayout } from "../../src/theme/useLayout";
+import { useSheetTopInset } from "../../src/theme/useSheetTopInset";
 import type { PowerMap, PowerMapEdge, PowerMapEvidence } from "../../src/types/contracts";
 
 function readSlug(): string {
@@ -334,10 +335,11 @@ function EvidenceSheet({
   const styles = useScaledStyles(baseStyles);
   const { colors, radii, fontFamilies } = useTheme();
   const layout = useLayout();
+  const topInset = useSheetTopInset("pageSheet");
   const headline = edgeHeadline(map, edge);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors["page-bg"] }}>
+    <View style={{ flex: 1, backgroundColor: colors["page-bg"], paddingTop: topInset }}>
       <View style={[styles.sheetBar, { borderBottomColor: colors.rule }]}>
         <Pressable
           accessibilityRole="button"

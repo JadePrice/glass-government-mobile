@@ -1,29 +1,38 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Linking, Modal, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View } from "react-native";
 import { getAppDb } from "../data/db";
 import { agendasAtomUrl } from "../data/feeds";
 import {
   completeOnboarding,
+  loadSetupChoices,
   ONBOARDING_PLACE_OPTIONS,
   ONBOARDING_TOPICS,
+  skipOnboarding,
+  updateSetupChoices,
+  type SetupChoices,
   type UserScope,
 } from "../data/onboarding";
 import { resolveZip } from "../data/zipResolver";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
 import { useLayout } from "../theme/useLayout";
+import { useSheetTopInset } from "../theme/useSheetTopInset";
 
 export interface OnboardingModalProps {
   visible: boolean;
   onClose: () => void;
+  /** "welcome" is the first run. "settings" opens on the saved choices, to change them. */
+  mode?: "welcome" | "settings";
 }
 
 const ICS_FEED_URL = "https://glassgovernment.org/feeds/madison-dane-meetings.ics";
 const EMAIL_UPDATES_URL =
   "mailto:info@glassgovernment.org?subject=Glass%20Government%20Updates";
 
-export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
+export function OnboardingModal({ visible, onClose, mode = "welcome" }: OnboardingModalProps) {
+  const editing = mode === "settings";
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const topInset = useSheetTopInset("fullScreen");
   const layout = useLayout();
 
   const [scope, setScope] = useState<UserScope>("madison-dane");
@@ -32,6 +41,31 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
   const [notifyEnabled, setNotifyEnabled] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<SetupChoices | null>(null);
+
+  // Each time Settings opens this, start from what is saved now.
+  useEffect(() => {
+    if (!editing || !visible) return;
+    let active = true;
+    setSaved(null);
+    setNotice(null);
+    void getAppDb()
+      .then((db) => loadSetupChoices(db))
+      .then((choices) => {
+        if (!active) return;
+        setSaved(choices);
+        setScope(choices.scope);
+        setSelectedTopics(choices.topicIds);
+        setNotifyEnabled(choices.notifyWatched);
+        setZipInput(choices.zip);
+      })
+      .catch(() => {
+        if (active) setNotice("Your saved choices could not be read. Close this and try again.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [editing, visible]);
 
   const handleZipLookup = async () => {
     setNotice(null);
@@ -102,25 +136,46 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
     }
   };
 
-  const handleFinish = async (skip = false) => {
+  const handleSave = async () => {
     setSaving(true);
+    setNotice(null);
     try {
       const db = await getAppDb();
-      await completeOnboarding(db, {
-        scope: skip ? "madison-dane" : scope,
-        topicIds: skip ? [] : selectedTopics,
-        notifyWatched: skip ? false : notifyEnabled,
-        zip: skip ? undefined : zipInput.trim(),
-      });
+      const zip = zipInput.trim();
+      if (editing) {
+        if (!saved) return;
+        await updateSetupChoices(db, saved, {
+          scope,
+          topicIds: selectedTopics,
+          notifyWatched: notifyEnabled,
+          zip,
+        });
+      } else {
+        await completeOnboarding(db, { scope, topicIds: selectedTopics, notifyWatched: notifyEnabled, zip });
+      }
+      onClose();
+    } catch {
+      setNotice("Your choices could not be saved. Try again.");
     } finally {
       setSaving(false);
-      onClose();
     }
   };
 
+  /** Skip on the first run, Cancel in Settings. Neither changes any choice. */
+  const handleDismiss = async () => {
+    if (!editing) {
+      try {
+        await skipOnboarding(await getAppDb());
+      } catch {
+        // Never trap someone here: it will ask again next time.
+      }
+    }
+    onClose();
+  };
+
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={() => void handleFinish(true)}>
-      <View style={[styles.root, { backgroundColor: colors["page-bg"] }]}>
+    <Modal visible={visible} animationType="slide" onRequestClose={() => void handleDismiss()}>
+      <View style={[styles.root, { backgroundColor: colors["page-bg"], paddingTop: topInset }]}>
         <ScrollView
           contentContainerStyle={[
             styles.scrollContent,
@@ -132,13 +187,13 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
               accessibilityRole="header"
               style={[styles.title, { color: colors.ink, fontFamily: fontFamilies.display }]}
             >
-              Welcome to Glass Government
+              {editing ? "Setup & interests" : "Welcome to Glass Government"}
             </Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Skip setup"
+              accessibilityLabel={editing ? "Cancel changes" : "Skip setup"}
               disabled={saving}
-              onPress={() => void handleFinish(true)}
+              onPress={() => void handleDismiss()}
               style={[
                 styles.headerSkipBtn,
                 minTouchTargetStyle,
@@ -146,13 +201,15 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
               ]}
             >
               <Text style={[styles.headerSkipText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
-                Skip
+                {editing ? "Cancel" : "Skip"}
               </Text>
             </Pressable>
           </View>
-          <Text style={[styles.subtitle, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
-            National public records archive &amp; open-records builder, with live local meeting tracking starting in Madison &amp; Dane County, WI. Zero accounts, zero tracking.
-          </Text>
+          {editing ? null : (
+            <Text style={[styles.subtitle, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+              National public records archive &amp; open-records builder, with live local meeting tracking starting in Madison &amp; Dane County, WI. Zero accounts, zero tracking.
+            </Text>
+          )}
 
           <Text style={[styles.sectionHeading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
             1. Where are you watching?
@@ -366,8 +423,8 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
           <View style={styles.footerRow}>
             <Pressable
               accessibilityRole="button"
-              disabled={saving}
-              onPress={() => void handleFinish(false)}
+              disabled={saving || (editing && !saved)}
+              onPress={() => void handleSave()}
               style={[
                 styles.primaryBtn,
                 minTouchTargetStyle,
@@ -376,13 +433,13 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
               ]}
             >
               <Text style={[styles.primaryBtnText, activeButtonStyle.text, { fontFamily: fontFamilies.display }]}>
-                {saving ? "Saving..." : "Start using app"}
+                {saving ? "Saving..." : editing ? "Save changes" : "Start using app"}
               </Text>
             </Pressable>
             <Pressable
               accessibilityRole="button"
               disabled={saving}
-              onPress={() => void handleFinish(true)}
+              onPress={() => void handleDismiss()}
               style={[
                 styles.secondaryBtn,
                 minTouchTargetStyle,
@@ -390,7 +447,7 @@ export function OnboardingModal({ visible, onClose }: OnboardingModalProps) {
               ]}
             >
               <Text style={[styles.secondaryBtnText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
-                Skip for now
+                {editing ? "Cancel" : "Skip for now"}
               </Text>
             </Pressable>
           </View>

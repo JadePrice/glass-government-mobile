@@ -6,6 +6,15 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Changed
+- Settings > **Setup & interests** now opens on your saved choices, with **Save changes** and **Cancel**. Turning a topic off stops watching it.
+
+### Fixed
+- A search or topic you just started watching no longer says "25 new". Only matches that arrive after you start watching count as new.
+- The welcome screen shows once. It used to come back every time the app opened, and the place, ZIP code, topics and notification choice made there were not saved.
+- **Skip** on the welcome screen no longer changes which place's meetings you follow.
+- The status bar no longer covers the top of the welcome screen, so its title is readable and **Skip** works. On Android, the same fix applies to Feeds and Exports, the Legistar Catalog, Find Your Jurisdiction and the power map records sheet.
+
 ## [0.4.1] - 2026-12-23
 
 ### Fixed

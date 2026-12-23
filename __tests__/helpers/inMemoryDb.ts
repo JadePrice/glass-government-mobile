@@ -5,6 +5,8 @@ type Row = Record<string, unknown>;
 interface TableSchema {
   name: string;
   columns: string[];
+  /** NOT NULL columns without a DEFAULT: an INSERT that leaves one out must fail, as in SQLite. */
+  required?: string[];
   isFts: boolean;
   unindexedColumns: Set<string>;
 }
@@ -334,16 +336,19 @@ export class InMemorySqliteAdapter implements SqliteAdapter {
         const name = tblMatch[1];
         const parts = splitTopLevelCommas(tblMatch[2]);
         const columns: string[] = [];
+        const required: string[] = [];
         for (const p of parts) {
           if (/^(PRIMARY KEY|UNIQUE|FOREIGN KEY|CHECK|CONSTRAINT)\b/i.test(p)) {
             continue;
           }
           const col = p.trim().split(/\s+/)[0];
           columns.push(col);
+          if (/\bNOT NULL\b/i.test(p) && !/\bDEFAULT\b/i.test(p)) required.push(col);
         }
         this.schemas.set(name, {
           name,
           columns,
+          required,
           isFts: false,
           unindexedColumns: new Set(),
         });
@@ -535,6 +540,12 @@ export class InMemorySqliteAdapter implements SqliteAdapter {
         newRow[cols[i]] = Number(tok);
       } else {
         newRow[cols[i]] = tok;
+      }
+    }
+
+    for (const col of this.schemas.get(tableName)?.required ?? []) {
+      if (newRow[col] === null || newRow[col] === undefined) {
+        throw new Error(`NOT NULL constraint failed: ${tableName}.${col}`);
       }
     }
 

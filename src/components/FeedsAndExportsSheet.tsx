@@ -7,6 +7,7 @@ import {
   type UpstreamFeedDescriptor,
 } from "../data/feeds";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
+import { useSheetTopInset } from "../theme/useSheetTopInset";
 import { openAllowedWebsite } from "./WebsiteLink";
 
 export interface ExportActionItem {
@@ -33,6 +34,7 @@ export function FeedsAndExportsSheet({
 }: FeedsAndExportsSheetProps) {
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const topInset = useSheetTopInset("pageSheet");
   const [notice, setNotice] = useState<string | null>(null);
 
   const feeds: UpstreamFeedDescriptor[] = [
@@ -77,7 +79,7 @@ export function FeedsAndExportsSheet({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+      <View style={[styles.screen, { backgroundColor: colors["page-bg"], paddingTop: topInset }]}>
         <View style={[styles.header, { borderBottomColor: colors.rule }]}>
           <Text
             accessibilityRole="header"

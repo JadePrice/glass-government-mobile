@@ -15,6 +15,7 @@ import { getAppDb } from "../data/db";
 import { lookupWiAddress } from "../data/legisSync";
 import { resolveZip } from "../data/zipResolver";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
+import { useSheetTopInset } from "../theme/useSheetTopInset";
 import type {
   JurisdictionSlug,
   MobileJurisdictionsFeed,
@@ -85,6 +86,7 @@ export function ZipFinderModal({
 }: ZipFinderModalProps) {
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const topInset = useSheetTopInset("pageSheet");
   const [zipInput, setZipInput] = useState("");
   const [resolution, setResolution] = useState<ZipResolution | null>(null);
 
@@ -143,7 +145,7 @@ export function ZipFinderModal({
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
-      <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
+      <View style={[styles.screen, { backgroundColor: colors["page-bg"], paddingTop: topInset }]}>
         <View style={[styles.header, { borderBottomColor: colors.rule }]}>
           <Text
             style={[
