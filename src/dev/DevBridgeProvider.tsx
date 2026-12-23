@@ -26,6 +26,7 @@ import {
   type BridgeRequest,
   type BridgeStatus,
 } from "./devBridge";
+import { DEV_BRIDGE_AVAILABLE } from "./bridgeAvailable";
 
 const PREF_DEV_BRIDGE_KEY = "pref_dev_bridge";
 
@@ -53,7 +54,18 @@ function readPathnameSafe(): string {
   }
 }
 
+/**
+ * In builds without the bridge (store builds), render children with the default
+ * "off" context: no stored preference is read and no socket is ever opened.
+ */
 export function DevBridgeProvider({ children }: { children: React.ReactNode }) {
+  if (!DEV_BRIDGE_AVAILABLE) {
+    return <>{children}</>;
+  }
+  return <ActiveDevBridgeProvider>{children}</ActiveDevBridgeProvider>;
+}
+
+function ActiveDevBridgeProvider({ children }: { children: React.ReactNode }) {
   const { mode, palette, textScale, isDark, setMode, setPalette, setTextScale } = useTheme();
   const [enabled, setEnabledState] = useState(false);
   const [status, setStatus] = useState<BridgeStatus>("off");

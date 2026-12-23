@@ -16,6 +16,13 @@ import {
   type ThemePrefs,
 } from "../../src/theme/ThemeContext";
 
+// A development build, where the developer bridge section is shown
+// (store builds: settingsDevBridgeHidden.test.tsx).
+jest.mock("../../src/dev/bridgeAvailable", () => ({
+  DEV_BRIDGE_AVAILABLE: true,
+  isDevBridgeAvailable: () => true,
+}));
+
 jest.setTimeout(20000);
 
 function hexToRgb(hex: string): [number, number, number] {
@@ -146,6 +153,7 @@ describe("SettingsScreen", () => {
     expect(screen.getByLabelText("Colorblind-safe palette").props.accessibilityRole).toBe("radiogroup");
     expect(screen.getByLabelText("Text size 115 percent").props.accessibilityLiveRegion).toBe("polite");
     expect(screen.getByRole("link", { name: "Visit glassgovernment.org" })).toBeTruthy();
+    expect(screen.getByText("Developer testing")).toBeTruthy();
 
     await fireEvent.press(screen.getByRole("radio", { name: "Dark" }));
     expect(screen.getByRole("radio", { name: "Dark" }).props.accessibilityState).toMatchObject({ selected: true, checked: true });

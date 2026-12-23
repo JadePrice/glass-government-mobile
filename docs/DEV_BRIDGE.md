@@ -4,21 +4,30 @@ An **LLM-agnostic, localhost-only** test bridge (`ws://127.0.0.1:8765` + `http:/
 
 ## Security & Privacy Posture
 
+- **Not in store builds:** The bridge exists only in development builds (`__DEV__`) or in a test build made with `EXPO_PUBLIC_GG_DEV_BRIDGE=1` set at build time (`src/dev/bridgeAvailable.ts`). Elsewhere the Developer testing section is hidden and no socket is ever opened. `.github/workflows/release.yml` forces the variable empty and fails if a `.env` file sets it.
 - **Off by default:** The bridge does not open any socket until you explicitly enable **Settings → Developer testing → Developer bridge**.
 - **Loopback only:** `isLoopbackBridgeUrl()` in `src/dev/devBridge.ts` restricts connections strictly to `ws://127.0.0.1:<port>` or `ws://localhost:<port>`.
 - **Strict command allowlist:** `executeBridgeCommand()` accepts only the documented read/navigation/test commands below; arbitrary code execution is not supported.
 
 ## Quick Start
 
-1. Start the local bridge daemon on your Mac:
+1. Use a development build (`npx expo run:android` / `npx expo run:ios`), or build a release-mode test build with the flag:
+
+   ```bash
+   EXPO_PUBLIC_GG_DEV_BRIDGE=1 npx expo run:android --variant release
+   ```
+
+   Never hand that build to testers or upload it to a store.
+
+2. Start the local bridge daemon on your Mac:
 
    ```bash
    node tools/dev-bridge.mjs serve
    ```
 
-2. In the app, open **Settings → Developer testing** and turn on **Developer bridge**. The status line updates to `Connected to localhost`.
+3. In the app, open **Settings → Developer testing** and turn on **Developer bridge**. The status line updates to `Connected to localhost`.
 
-3. Discover the command schema or run commands from any terminal or agent:
+4. Discover the command schema or run commands from any terminal or agent:
 
    ```bash
    node tools/dev-bridge.mjs schema

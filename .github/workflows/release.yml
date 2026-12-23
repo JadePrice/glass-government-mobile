@@ -16,6 +16,10 @@ concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
+# Store builds never carry the developer test bridge (src/dev/bridgeAvailable.ts).
+env:
+  EXPO_PUBLIC_GG_DEV_BRIDGE: ""
+
 jobs:
   verify:
     name: Version, changelog, typecheck & tests
@@ -41,6 +45,15 @@ jobs:
             if (!log.includes(`## [${tag}] - `)) fail(`CHANGELOG.md has no "## [${tag}] - <date>" section`);
           ' "$TAG"
           echo "version=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: No developer bridge in a release
+        run: |
+          # Expo reads .env files at build time; a committed one could switch the
+          # bridge on in the store build.
+          if grep -sl "EXPO_PUBLIC_GG_DEV_BRIDGE" .env .env.* 2>/dev/null; then
+            echo "::error::EXPO_PUBLIC_GG_DEV_BRIDGE is set in a .env file; release builds must not carry the developer bridge"
+            exit 1
+          fi
 
       - uses: actions/setup-node@v7
         with:

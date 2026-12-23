@@ -45,7 +45,7 @@ Everything below is stored only on your phone or tablet, in the app's own storag
 
 Open records requests drafted in the app are handed off to your own email app (`mailto:`) or share sheet; nothing is sent through our servers.
 
-The optional **Developer bridge** in Settings is off by default and connects only to `ws://127.0.0.1:8765` on localhost for automated testing.
+Store builds do not include the **Developer bridge**. In development and test builds it is off by default and connects only to `ws://127.0.0.1:8765` on the device itself, for automated testing.
 
 Dossier export makes a JSON file only when you tap Export, and you choose where it goes.
 

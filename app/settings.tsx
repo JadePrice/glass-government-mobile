@@ -6,6 +6,7 @@ import { FeedsAndExportsSheet } from "../src/components/FeedsAndExportsSheet";
 import { OnboardingModal } from "../src/components/OnboardingModal";
 import { WebsiteLink } from "../src/components/WebsiteLink";
 import { WipeLocalDataSection } from "../src/components/WipeLocalDataSection";
+import { DEV_BRIDGE_AVAILABLE } from "../src/dev/bridgeAvailable";
 import { useDevBridge } from "../src/dev/DevBridgeProvider";
 import { getAppDb } from "../src/data/db";
 import {
@@ -450,45 +451,49 @@ export default function SettingsScreen() {
         </Pressable>
       </View>
 
-      <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
-        Developer testing
-      </Text>
-      <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
-        {`Connects only to ${bridgeUrl} on this device so an automated test runner can inspect state and run checks. Off by default.`}
-      </Text>
-      <View style={styles.row}>
-        <Pressable
-          focusable
-          accessibilityRole="switch"
-          accessibilityLabel="Developer bridge"
-          accessibilityHint="Connects only to localhost for automated testing. Off by default."
-          accessibilityState={{ checked: bridgeEnabled }}
-          onPress={() => setBridgeEnabled(!bridgeEnabled)}
-          style={chip(bridgeEnabled)}
-        >
-          <Text
-            style={[
-              styles.chipText,
-              { color: colors.ink, fontFamily: fontFamilies.display },
-              bridgeEnabled ? activeButtonStyle.text : null,
-            ]}
-          >
-            {bridgeEnabled ? "Developer bridge: On" : "Developer bridge: Off"}
+      {DEV_BRIDGE_AVAILABLE ? (
+        <>
+          <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+            Developer testing
           </Text>
-        </Pressable>
-        {bridgeEnabled ? (
-          <Text
-            accessibilityLiveRegion="polite"
-            style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
-          >
-            {bridgeStatus === "connected"
-              ? "Connected to localhost"
-              : bridgeStatus === "error"
-                ? "Waiting for local bridge (retrying)"
-                : "Connecting to localhost…"}
+          <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
+            {`Connects only to ${bridgeUrl} on this device so an automated test runner can inspect state and run checks. Off by default.`}
           </Text>
-        ) : null}
-      </View>
+          <View style={styles.row}>
+            <Pressable
+              focusable
+              accessibilityRole="switch"
+              accessibilityLabel="Developer bridge"
+              accessibilityHint="Connects only to localhost for automated testing. Off by default."
+              accessibilityState={{ checked: bridgeEnabled }}
+              onPress={() => setBridgeEnabled(!bridgeEnabled)}
+              style={chip(bridgeEnabled)}
+            >
+              <Text
+                style={[
+                  styles.chipText,
+                  { color: colors.ink, fontFamily: fontFamilies.display },
+                  bridgeEnabled ? activeButtonStyle.text : null,
+                ]}
+              >
+                {bridgeEnabled ? "Developer bridge: On" : "Developer bridge: Off"}
+              </Text>
+            </Pressable>
+            {bridgeEnabled ? (
+              <Text
+                accessibilityLiveRegion="polite"
+                style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
+              >
+                {bridgeStatus === "connected"
+                  ? "Connected to localhost"
+                  : bridgeStatus === "error"
+                    ? "Waiting for local bridge (retrying)"
+                    : "Connecting to localhost…"}
+              </Text>
+            ) : null}
+          </View>
+        </>
+      ) : null}
 
       <WipeLocalDataSection />
 
