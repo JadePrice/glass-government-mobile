@@ -81,9 +81,11 @@ jobs:
           maestro --version
           mkdir -p qa/shots qa/logs
           cd qa/shots
-          flows=(../../.maestro/ios-pass/0*.yaml)
+          flows=(../../.maestro/ios-pass/[0-9]*.yaml)
           echo "::group::maestro-suite-${{ matrix.name }}"
-          if maestro --device "$UDID" test "${flows[@]}" > "../logs/suite-${{ matrix.name }}.log" 2>&1; then
+          run_suite() { maestro --device "$UDID" test "${flows[@]}" > "../logs/suite-${{ matrix.name }}.log" 2>&1; }
+          # Maestro's own driver sometimes does not start. Only then, try once more.
+          if run_suite || { grep -q "iOS driver not ready" "../logs/suite-${{ matrix.name }}.log" && echo "Maestro did not start; trying again" && run_suite; }; then
             echo "${{ matrix.name }} suite: pass" | tee -a ../summary.txt
             status=0
           else
@@ -97,6 +99,9 @@ jobs:
           # Where Maestro writes takeScreenshot files depends on its version (next to
           # the flow, the working dir, or ~/.maestro/tests); collect the named ones.
           find ../../.maestro "$HOME/.maestro/tests" -name '[0-9]*.png' -exec cp {} . \; 2>/dev/null || true
+          # Maestro's own picture of the screen where each flow failed.
+          mkdir -p failed
+          find "$HOME/.maestro/tests" -name '*❌*.png' -exec cp {} failed/ \; 2>/dev/null || true
           ls
           test "$status" -eq 0
 

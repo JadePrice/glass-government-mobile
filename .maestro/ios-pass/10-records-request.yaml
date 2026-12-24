@@ -1,0 +1,50 @@
+appId: org.glassgovernment.mobile
+name: "10 Records request: write a letter and save it as a draft (sends nothing)"
+---
+- runFlow: _wait-library.yaml
+- tapOn: "Saved tab"
+- scrollUntilVisible:
+    element: "New open records request"
+    direction: DOWN
+    timeout: 30000
+    # At large text the button can sit half under the tab bar.
+    centerElement: true
+- tapOn: "New open records request"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 49-after-new-request
+- extendedWaitUntil:
+    visible: "Draft Open Records Request"
+    timeout: 20000
+- takeScreenshot: 50-request-new
+# Swipe at the left margin: a swipe on the letter puts the cursor in it.
+- repeat:
+    times: 15
+    while:
+      notVisible: "View saved requests"
+    commands:
+      - swipe:
+          start: "1%,75%"
+          end: "1%,35%"
+- tapOn: "Save draft"
+- waitForAnimationToEnd:
+    timeout: 5000
+- takeScreenshot: 50b-after-save-draft
+# The message shows above the buttons.
+- extendedWaitUntil:
+    visible: "Saved draft to Saved.*"
+    timeout: 20000
+- repeat:
+    times: 15
+    while:
+      notVisible: "View saved requests"
+    commands:
+      - swipe:
+          start: "1%,75%"
+          end: "1%,35%"
+- tapOn: "View saved requests"
+- scrollUntilVisible:
+    element: "Delete request .*"
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: 51-request-saved

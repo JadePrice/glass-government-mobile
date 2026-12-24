@@ -238,6 +238,14 @@ export function createReadAloudController(
       if (disposed) return;
       void controller.prevPage();
     }),
+    // Android only: the service ended itself (app swiped away while paused).
+    bridge.addListener("onStopped", () => {
+      if (disposed) return;
+      hasStartedCurrentPage = false;
+      playbackGeneration += 1;
+      state = { ...state, status: "idle", error: null };
+      notify();
+    }),
     bridge.addListener("onError", (event) => {
       if (disposed) return;
       hasStartedCurrentPage = false;
@@ -248,6 +256,7 @@ export function createReadAloudController(
         error: event?.message || "Audio playback failed.",
       };
       notify();
+      void bridge.stop().catch(() => {}); // else the media notification stays up
     }),
   ];
 

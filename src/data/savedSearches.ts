@@ -7,6 +7,8 @@ export interface SavedSearch {
   last_checked_at: string;
   last_count: number;
   new_count: number;
+  /** Matches that arrived in the check that returned this row. Not stored. */
+  arrived?: number;
 }
 
 /** A search just watched has no count yet: the next check sets it, and nothing is "new" before then. */
@@ -87,7 +89,7 @@ export async function refreshSavedSearchCounts(
     const count = await searchCount(item.query, item.scope);
     const starting = startOver || item.last_count === NOT_COUNTED;
     const delta = starting ? 0 : Math.max(0, count - item.last_count);
-    const nextNew = delta > 0 ? delta : item.new_count;
+    const nextNew = item.new_count + delta; // on top of any not opened yet
     await db.runAsync(
       "UPDATE saved_searches SET last_checked_at = ?, last_count = ?, new_count = ? WHERE query = ?",
       [now, count, nextNew, item.query],
@@ -97,6 +99,7 @@ export async function refreshSavedSearchCounts(
       last_checked_at: now,
       last_count: count,
       new_count: nextNew,
+      arrived: delta,
     });
   }
   return updated;
@@ -121,7 +124,8 @@ export async function notifyWatchedSearchMatches(
   updated: SavedSearch[],
   scheduleFn?: (input: WatchedNotificationPayload) => Promise<unknown>,
 ): Promise<boolean> {
-  const matches = updated.filter((item) => item.new_count > 0);
+  // Only what this check found: a badge left unopened must not notify again on every refresh.
+  const matches = updated.filter((item) => (item.arrived ?? item.new_count) > 0);
   if (matches.length === 0) return false;
 
   let enabled = false;
@@ -137,7 +141,7 @@ export async function notifyWatchedSearchMatches(
   if (!enabled) return false;
 
   const title = "New matches for watched searches";
-  const body = matches.map((m) => `${m.query} (${m.new_count})`).join(", ");
+  const body = matches.map((m) => `${m.query} (${m.arrived ?? m.new_count})`).join(", ");
   const payload: WatchedNotificationPayload = {
     content: { title, body },
     trigger: null,

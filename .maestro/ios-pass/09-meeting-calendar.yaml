@@ -1,0 +1,40 @@
+appId: org.glassgovernment.mobile
+name: "09 Meetings: list, calendar, Add to Calendar opens the system form"
+---
+- runFlow: _wait-library.yaml
+- tapOn: "Meetings tab"
+# iPads open on the calendar.
+- extendedWaitUntil:
+    visible: "List view"
+    timeout: 30000
+- tapOn: "List view"
+- extendedWaitUntil:
+    visible: "Open meeting .*"
+    timeout: 60000
+- takeScreenshot: 40-meetings-list
+- tapOn: "Calendar view"
+# The calendar opens on the next meeting, not an empty day.
+- scrollUntilVisible:
+    element: "Meetings on .* \\([1-9][0-9]*\\)"
+    direction: DOWN
+    timeout: 30000
+- takeScreenshot: 41-meetings-calendar
+- scrollUntilVisible:
+    element: "List view"
+    direction: UP
+    timeout: 30000
+- tapOn: "List view"
+- tapOn: "Open meeting .*"
+- scrollUntilVisible:
+    element: "Add meeting to calendar"
+    direction: DOWN
+    timeout: 30000
+    centerElement: true
+- tapOn: "Add meeting to calendar"
+- waitForAnimationToEnd:
+    timeout: 8000
+- takeScreenshot: 42a-after-add-to-calendar
+# iOS 17 and later opens the phone's own New Event form, with no permission
+# prompt. Maestro cannot see inside that form, so check picture 42a by eye;
+# the test itself only catches the app's own failure messages.
+- assertNotVisible: "No calendar app could be opened.|Calendar permission denied.*|This meeting has no date.*"

@@ -54,6 +54,24 @@ describe("savedSearches", () => {
     expect(await check(43)).toEqual([43, 1]);
   });
 
+  it("adds new matches to unopened ones and notifies once per arrival", async () => {
+    const db = new InMemorySqliteAdapter();
+    await initDatabase(db);
+    await db.runAsync("INSERT INTO sync_meta (key, value, updated_at) VALUES (?, ?, ?)", [
+      NOTIFY_WATCHED_KEY, "1", "2026-12-23T00:00:00Z",
+    ]);
+    await toggleSavedSearch(db, "ALPR", "all", 4);
+    const send = jest.fn().mockResolvedValue("n");
+
+    await notifyWatchedSearchMatches(db, await refreshSavedSearchCounts(db, async () => 7), send);
+    const again = await refreshSavedSearchCounts(db, async () => 7);
+    expect(await notifyWatchedSearchMatches(db, again, send)).toBe(false); // nothing arrived since
+    const more = await refreshSavedSearchCounts(db, async () => 9);
+    expect(more[0].new_count).toBe(5); // 3 not opened yet, plus 2
+    await notifyWatchedSearchMatches(db, more, send);
+    expect(send.mock.calls.map(([n]) => n.content.body)).toEqual(["ALPR (3)", "ALPR (2)"]);
+  });
+
   it("notifies watched search matches only when enabled and new_count > 0", async () => {
     const db = new InMemorySqliteAdapter();
     await initDatabase(db);

@@ -1,0 +1,11 @@
+appId: org.glassgovernment.mobile
+---
+# The welcome screen shows on a first run only. Safe to call when it is absent.
+- runFlow:
+    when:
+      visible: "Welcome to Glass Government"
+    commands:
+      - tapOn: "Skip setup"
+      - extendedWaitUntil:
+          notVisible: "Welcome to Glass Government"
+          timeout: 15000

@@ -50,7 +50,7 @@ describe("CommentPrepTimer", () => {
 
     expect(screen.getByRole("button", { name: "Pause comment rehearsal timer" })).toBeTruthy();
     expect(screen.getByTestId("comment-prep-timer-display").props.accessibilityLiveRegion).toBe(
-      "polite",
+      "none", // quiet while someone rehearses
     );
 
     await act(async () => {

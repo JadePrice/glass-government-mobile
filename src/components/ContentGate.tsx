@@ -3,6 +3,25 @@ import { Pressable, StyleSheet, Text, View } from "react-native";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 import type { RecordNotice } from "../types/contracts";
 
+const NOTES_NOTICE_HEADING = "About these records";
+
+/**
+ * The notice above a record, and the notes left to show elsewhere. As on the
+ * website, notes that open with "About these records" are a notice: they frame
+ * everything in the record. A notice from the feed wins.
+ */
+export function recordNotice(
+  notice: RecordNotice | undefined,
+  notes: string,
+): { notice: RecordNotice | undefined; notes: string } {
+  const own = notes.startsWith(`${NOTES_NOTICE_HEADING}\n`)
+    ? { heading: NOTES_NOTICE_HEADING, body: notes.slice(NOTES_NOTICE_HEADING.length + 1).trim() }
+    : null;
+  if (!own) return { notice, notes };
+  if (!notice) return { notice: own, notes: "" };
+  return { notice, notes: notice.heading === NOTES_NOTICE_HEADING ? "" : notes };
+}
+
 export interface ContentGateProps {
   gate?: boolean;
   notice?: RecordNotice;
@@ -140,6 +159,11 @@ export function ContentGate({ gate, notice, children, onUnlock }: ContentGatePro
               <Text style={{ color: status["warn-ink"], fontSize: 16, fontWeight: "700" }}>✕</Text>
             </Pressable>
           </View>
+          {notice.lead ? (
+            <Text style={[styles.inlineBody, { color: status["warn-ink"], fontFamily: fontFamilies.body, fontWeight: "700" }]}>
+              {notice.lead}
+            </Text>
+          ) : null}
           <Text
             style={[
               styles.inlineBody,
@@ -148,6 +172,11 @@ export function ContentGate({ gate, notice, children, onUnlock }: ContentGatePro
           >
             {notice.body}
           </Text>
+          {notice.report ? (
+            <Text style={[styles.inlineBody, { color: status["warn-ink"], fontFamily: fontFamilies.body }]}>
+              {notice.report}
+            </Text>
+          ) : null}
         </View>
       ) : null}
       {children}

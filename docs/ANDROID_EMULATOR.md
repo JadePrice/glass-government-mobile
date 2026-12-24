@@ -105,7 +105,7 @@ Write a check you will want again as a script in `tools/`, built on these comman
 | `tools/library-check.sh` | Library search: suggestions (empty and typed), ranked results and the count line, Show more, the agency filter, sort, Did you mean, and the no-results message. Queries can be overridden with `GG_CHECK_*` (see the script's header) when the catalog changes. |
 | `$T selftest` | The in-app self-test. |
 
-The iOS simulator runs the same journeys as Maestro flows in `.maestro/ios-pass/` (flows 02 and 07 cover Library search); keep the two in step when the Library changes.
+The iOS simulator runs the same journeys as Maestro flows in `.maestro/ios-pass/` (02 and 07 Library search, 08 read aloud, 09 meetings and the calendar form, 10 records requests, 11 wipe); keep the two in step when a screen changes. Not covered on the simulator: airplane mode and lock-screen audio controls, which need a real iPhone.
 
 Look at every screenshot you take; a test that only reads labels misses layout problems (cut-off text, overlap, wrong colors in dark mode).
 

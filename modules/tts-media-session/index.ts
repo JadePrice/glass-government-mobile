@@ -29,6 +29,8 @@ export type TtsMediaSessionEvents = {
   onRemoteNextPage: () => void;
   onRemotePrevPage: () => void;
   onPageFinished: (event: PageFinishedEvent) => void;
+  /** Android: the service ended itself, because the app was swiped away while paused. */
+  onStopped: () => void;
   onError: (event: TtsErrorEvent) => void;
 };
 

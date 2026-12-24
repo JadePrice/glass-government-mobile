@@ -8,8 +8,26 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ### Changed
 - Settings > **Setup & interests** now opens on your saved choices, with **Save changes** and **Cancel**. Turning a topic off stops watching it.
+- **Add to calendar** opens your phone's own new event form, filled in, for you to save. The app no longer asks for calendar access on Android or on iOS 17 and later.
+- Records requests: **Open PDF** opens a response you attached.
 
 ### Fixed
+- Pages with a text box on iPhone and iPad, such as records requests and meeting notes: you can now scroll to the buttons while the keyboard is open.
+- Meetings at large text sizes: the buttons scroll with the page instead of filling the screen, and names no longer break inside a word.
+- **Add to calendar** works. It failed every time in earlier versions.
+- Records with a warning on the website now show it above the record in the app too, and notices include who to write to if a record identifies you.
+- Records requests: choosing another agency after editing the letter now readdresses the letter, so it no longer goes to one office while naming another.
+- Records requests: a letter is marked sent only if your email app opened. Saving or sending again updates the same request instead of adding a copy, and a failed save says so.
+- Records requests: **Mark sent** sets the follow-up reminder it shows, and deleting a request cancels its reminder. Attached PDFs are kept with the app's files, where the system does not clear them.
+- Watched searches notify you once per new match, not at every refresh, and new matches add to the ones you have not opened.
+- Saved files are kept if the system moves the app's folder during an update.
+- Meetings: the calendar opens on the next meeting instead of a blank day, also when the live service is unavailable, and every week lines up with its weekday names. In week view, days from the neighboring month are read out with the right month.
+- Settings shows how much storage saved files use, and **Direct Legistar fallback** shows whether it is on.
+- Reader: opening a second record while another is being read aloud no longer shows **Pause** on it, and the voice shows by name.
+- Android: read aloud leaves the notification area when you swipe the app away while paused, or when speech fails. The app no longer asks for storage access.
+- The records request screen has a proper title, and **Meetings** is no longer cut off in the iPad sidebar.
+- The comment rehearsal timer no longer has a screen reader announce every second.
+- A power map that cannot load says so instead of loading forever, and the Power Maps section on the Library screen lines up with the rest.
 - A search or topic you just started watching no longer says "25 new". Only matches that arrive after you start watching count as new.
 - The welcome screen shows once. It used to come back every time the app opened, and the place, ZIP code, topics and notification choice made there were not saved.
 - **Skip** on the welcome screen no longer changes which place's meetings you follow.

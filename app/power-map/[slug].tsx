@@ -100,8 +100,11 @@ export default function PowerMapScreen() {
       if (!alive) return;
       setMap(m);
       setRoomSlugs(new Set((Array.isArray(records) ? records : []).map((r) => r.slug)));
-      setLoading(false);
-    })();
+    })()
+      .catch(() => undefined) // shows "not available" below, instead of loading forever
+      .finally(() => {
+        if (alive) setLoading(false);
+      });
     return () => {
       alive = false;
     };

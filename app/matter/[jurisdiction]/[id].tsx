@@ -13,6 +13,7 @@ import {
 import { FreshnessLine } from "../../../src/components/FreshnessLine";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { isAllowedExternalUrl } from "../../../src/data/allowlist";
+import { jurisdictionName } from "../../../src/data/jurisdictionName";
 import { getAppDb } from "../../../src/data/db";
 import { openRoute } from "../../../src/reader/nav";
 import {
@@ -142,7 +143,13 @@ export default function MatterDetailScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        // Keep the buttons reachable while the keyboard is open.
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+      >
         <View
           style={[
             styles.card,
@@ -161,7 +168,7 @@ export default function MatterDetailScreen() {
               ]}
             >
               {[
-                jurisdiction === "dane" ? "Dane County" : "City of Madison",
+                jurisdictionName(jurisdiction),
                 matter.file,
                 matter.type_name,
               ]

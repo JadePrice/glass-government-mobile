@@ -1,0 +1,23 @@
+appId: org.glassgovernment.mobile
+name: "11 Wipe all local data removes saved work, then the Library syncs again"
+---
+# Runs last: flow 10 leaves a saved request behind for this to remove.
+- runFlow: _wait-library.yaml
+- tapOn: "Settings"
+- scrollUntilVisible:
+    element: "Wipe all local data"
+    direction: DOWN
+    timeout: 60000
+- tapOn: "Wipe all local data"
+- tapOn: "Confirm wipe all local data"
+- extendedWaitUntil:
+    notVisible: "Confirm wipe all local data"
+    timeout: 30000
+- takeScreenshot: 60-wiped
+- runFlow: _wait-library.yaml
+- tapOn: "Saved tab"
+- scrollUntilVisible:
+    element: "New open records request"
+    direction: DOWN
+    timeout: 30000
+- assertNotVisible: "Delete request .*"

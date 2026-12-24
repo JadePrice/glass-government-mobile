@@ -87,7 +87,8 @@ export function CommentPrepTimer({
         </Text>
         <Text
           testID="comment-prep-timer-display"
-          accessibilityLiveRegion={running || isWarning ? "polite" : "none"}
+          // Spoken at 30 seconds and at zero, not every second over the person rehearsing.
+          accessibilityLiveRegion={remaining === WARN_THRESHOLD_SECONDS || remaining === 0 ? "polite" : "none"}
           accessibilityLabel={`Time remaining ${formatted}`}
           style={[
             styles.timeText,

@@ -50,7 +50,7 @@ export default function PrivacyScreen() {
         accessibilityRole="header"
         style={[styles.title, { color: colors.ink, fontFamily: fontFamilies.display }]}
       >
-        Privacy & Data
+        Privacy policy
       </Text>
       <Text style={[styles.body, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
         Glass Government is an independent civic transparency project. It is not a government app and does not represent any government agency. It has no accounts, no analytics, and no tracking.
@@ -64,6 +64,7 @@ export default function PrivacyScreen() {
       ])}
 
       {section("Where the app connects", [
+        "The app connects only over HTTPS, so what it sends is encrypted on the way.",
         "glassgovernment.org: Reading Room catalog and files, power maps, meeting feeds, and calendar feeds.",
         "legis.glassgovernment.org: live meeting, agenda, vote, and legislation data.",
         "Optional Direct Legistar fallback (Settings, off by default): when enabled, lets the app fetch public meeting schedules directly from webapi.legistar.com using your connection if Glass Government's proxy is held.",
@@ -77,7 +78,7 @@ export default function PrivacyScreen() {
       ])}
 
       {section("Permissions", [
-        "Calendar: used only when you tap Add to calendar on a meeting.",
+        "Calendar: Add to calendar opens your phone's own new event form. The app does not read your calendar.",
         "Notifications: meeting reminders you turn on, new matches for watched searches if you turn that on, and a follow-up reminder when you email a records request. They are scheduled on your device.",
         "Background audio / media service: used only while Read Aloud is playing.",
         "The app never asks for your location, contacts, camera, microphone, or photos.",

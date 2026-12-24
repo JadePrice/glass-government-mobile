@@ -1,6 +1,6 @@
-# Privacy
+# Privacy policy
 
-This is what the Glass Government app collects, sends and keeps, checked against the code. The in-app **Privacy & Data** screen (`app/privacy.tsx`) and the public privacy page at `https://glassgovernment.org/privacy` must say the same thing. If you change what the app sends or asks for, update this file and those pages in the same change.
+This is what the Glass Government app collects, sends and keeps, checked against the code. The in-app **Privacy policy** screen (Settings, **Privacy and data**) (`app/privacy.tsx`) and the public privacy page at `https://glassgovernment.org/privacy` must say the same thing. If you change what the app sends or asks for, update this file and those pages in the same change.
 
 ## No accounts, no tracking
 
@@ -10,6 +10,8 @@ This is what the Glass Government app collects, sends and keeps, checked against
 - Requests to our sites pass through Cloudflare, the network service we use, which also sees them.
 
 ## Where the app connects
+
+The app connects only over HTTPS, so what it sends is encrypted on the way.
 
 By default, the app only fetches from two sites we run (`src/data/allowlist.ts`):
 
@@ -28,7 +30,7 @@ Find Your Jurisdiction works offline from your ZIP code. If you type a street ad
 
 | Permission | Why | When it is asked for |
 |---|---|---|
-| Calendar (read and write) | Adds a meeting to your calendar when you tap Add to calendar | The first time you add a meeting |
+| Calendar (iOS 16 only) | Opens your phone's new event form when you tap Add to calendar. The app does not read your calendar. Android and iOS 17 or later need no permission for this | The first time you add a meeting on iOS 16 |
 | Notifications | Meeting reminders you turn on, new matches for watched searches if you turn that on, and a follow-up reminder when you email a records request. They are scheduled on your device; no server sends them | At setup if you turn notifications on, the first time you turn on a reminder, or when you email a records request |
 | Foreground media service (Android), background audio (iOS) | Keeps Read Aloud playing with the screen locked and shows its controls | Not a prompt; used only while Read Aloud plays |
 

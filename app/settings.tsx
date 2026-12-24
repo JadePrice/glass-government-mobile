@@ -9,6 +9,7 @@ import { WipeLocalDataSection } from "../src/components/WipeLocalDataSection";
 import { DEV_BRIDGE_AVAILABLE } from "../src/dev/bridgeAvailable";
 import { useDevBridge } from "../src/dev/DevBridgeProvider";
 import { getAppDb } from "../src/data/db";
+import { getStorageSummary } from "../src/data/downloader";
 import {
   isDirectLegistarEnabled,
   setDirectLegistarEnabled,
@@ -94,18 +95,13 @@ export default function SettingsScreen() {
     let active = true;
     void getAppDb()
       .then(async (db) => {
-        const [row, directEnabled] = await Promise.all([
-          db.getFirstAsync<{ count: number; bytes: number }>(
-            "SELECT COUNT(*) AS count, COALESCE(SUM(file_bytes), 0) AS bytes FROM records WHERE download_state = 'verified'",
-          ),
-          isDirectLegistarEnabled(db),
+        const [storage, directEnabled] = await Promise.all([
+          getStorageSummary(db).catch(() => null),
+          isDirectLegistarEnabled(db).catch(() => false),
         ]);
-        if (active && row && typeof row.count === "number") {
-          setStorageSummary({ count: row.count, bytes: Number(row.bytes) || 0 });
-        }
-        if (active) {
-          setDirectLegistarEnabledState(directEnabled);
-        }
+        if (!active) return;
+        if (storage) setStorageSummary({ count: storage.count, bytes: storage.totalBytes });
+        setDirectLegistarEnabledState(directEnabled);
       })
       .catch(() => {
         // Ignore when DB is unavailable in isolated tests

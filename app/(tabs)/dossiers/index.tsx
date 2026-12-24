@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { getAppDb } from "../../../src/data/db";
-import { readText, writeCacheText } from "../../../src/data/files";
+import { attachmentUri, deleteAttachment, readText, saveAttachment, shareFile, writeExportText } from "../../../src/data/files";
 import {
   createDossier,
   deleteDossier,
@@ -26,6 +26,7 @@ import {
 } from "../../../src/data/dossiers";
 import { dossierToMarkdownBrief, shareExportText } from "../../../src/data/dataExport";
 import { deleteOfflineRecord, getStorageSummary } from "../../../src/data/downloader";
+import { jurisdictionName } from "../../../src/data/jurisdictionName";
 import { listRecords } from "../../../src/data/roomSync";
 import { listFavorites, toggleFavorite } from "../../../src/data/favorites";
 import {
@@ -44,6 +45,7 @@ import {
   type SavedSearch,
 } from "../../../src/data/savedSearches";
 import { openRoute, useFocusEffectSafe } from "../../../src/reader/nav";
+import { cancelFoiaFollowUp, scheduleFoiaFollowUp } from "../../../src/reminders/foiaFollowUp";
 import {
   minTouchTargetStyle,
   useTheme,
@@ -131,6 +133,7 @@ export default function DossiersScreen() {
   const [starred, setStarred] = useState<StarredBodyRow[]>([]);
   const [downloadedRecords, setDownloadedRecords] = useState<StoredRecord[]>([]);
   const [favoriteRecords, setFavoriteRecords] = useState<StoredRecord[]>([]);
+  const [missingPdfId, setMissingPdfId] = useState<string | null>(null);
   const [foiaRequests, setFoiaRequests] = useState<FoiaRequestRow[]>([]);
   const [savedSearches, setSavedSearches] = useState<SavedSearch[]>([]);
   const [storageBytes, setStorageBytes] = useState<number>(0);
@@ -269,7 +272,7 @@ export default function DossiersScreen() {
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const Sharing = require("expo-sharing") as typeof import("expo-sharing");
         if (typeof Sharing?.isAvailableAsync === "function" && (await Sharing.isAvailableAsync())) {
-          const fileUri = await writeCacheText("glass-government-dossiers.json", jsonText);
+          const fileUri = await writeExportText("glass-government-dossiers.json", jsonText);
           await Sharing.shareAsync(fileUri, { mimeType: "application/json" });
           setFeedback("Dossiers JSON exported.");
           return;
@@ -308,7 +311,13 @@ export default function DossiersScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        // Keep the buttons reachable while the keyboard is open.
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+      >
         {feedback ? (
           <View
             style={[
@@ -931,7 +940,9 @@ export default function DossiersScreen() {
                       onPress={() => {
                         void (async () => {
                           const db = await getAppDb();
-                          await markFoiaRequestSent(db, req.id, addBusinessDaysIso(new Date(), 10));
+                          const due = addBusinessDaysIso(new Date(), 10);
+                          const reminder = await scheduleFoiaFollowUp(req.agency_name, req.subject, due);
+                          await markFoiaRequestSent(db, req.id, due, reminder);
                           await loadAll();
                         })();
                       }}
@@ -946,6 +957,28 @@ export default function DossiersScreen() {
                       </Text>
                     </Pressable>
                   ) : null}
+                  {req.attached_pdf_uri ? (
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={`Open response PDF for ${req.subject}`}
+                      onPress={() => {
+                        void (async () => {
+                          const uri = await attachmentUri(req.attached_pdf_uri!).catch(() => null);
+                          if (uri) await shareFile(uri, { mimeType: "application/pdf", title: req.subject });
+                          else setMissingPdfId(req.id);
+                        })();
+                      }}
+                      style={[
+                        styles.smallBtn,
+                        minTouchTargetStyle,
+                        { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius },
+                      ]}
+                    >
+                      <Text style={[styles.smallBtnText, { color: colors.link, fontFamily: fontFamilies.display }]}>
+                        {missingPdfId === req.id ? "PDF missing, attach it again" : "Open PDF"}
+                      </Text>
+                    </Pressable>
+                  ) : null}
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Attach response PDF to ${req.subject}`}
@@ -957,7 +990,9 @@ export default function DossiersScreen() {
                           const picked = await DocumentPicker.getDocumentAsync({ type: ["application/pdf"], copyToCacheDirectory: true });
                           if (picked.canceled || !picked.assets?.[0]?.uri) return;
                           const db = await getAppDb();
-                          await attachFoiaResponsePdf(db, req.id, picked.assets[0].uri);
+                          const kept = await saveAttachment(picked.assets[0].uri, req.id);
+                          await attachFoiaResponsePdf(db, req.id, kept);
+                          await cancelFoiaFollowUp(req.notification_id); // they answered
                           await loadAll();
                         } catch {
                           // Ignore outside native picker
@@ -971,7 +1006,7 @@ export default function DossiersScreen() {
                     ]}
                   >
                     <Text style={[styles.smallBtnText, { color: colors.link, fontFamily: fontFamilies.display }]}>
-                      {req.attached_pdf_uri ? "PDF attached" : "Attach PDF"}
+                      {req.attached_pdf_uri ? "Replace PDF" : "Attach PDF"}
                     </Text>
                   </Pressable>
                   <Pressable
@@ -980,6 +1015,8 @@ export default function DossiersScreen() {
                     onPress={() => {
                       void (async () => {
                         const db = await getAppDb();
+                        await cancelFoiaFollowUp(req.notification_id);
+                        if (req.attached_pdf_uri) await deleteAttachment(req.attached_pdf_uri);
                         await deleteFoiaRequest(db, req.id);
                         await loadAll();
                       })();
@@ -1122,7 +1159,7 @@ export default function DossiersScreen() {
                       { color: colors["ink-soft"], fontFamily: fontFamilies.display },
                     ]}
                   >
-                    {s.jurisdiction === "dane" ? "Dane County" : "City of Madison"}
+                    {jurisdictionName(s.jurisdiction)}
                   </Text>
                 </View>
                 <Pressable
