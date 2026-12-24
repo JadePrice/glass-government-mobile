@@ -13,6 +13,9 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 ### Changed
 - The launch screen shows a stack of records under the Glass Government magnifying glass, with the Glass Government name below it on iPhone and iPad.
 
+### Fixed
+- Opening the app no longer flashes the word "index" after the launch picture, and the Library no longer slides in.
+
 ## [0.4.2] - 2026-12-23
 
 ### Changed
