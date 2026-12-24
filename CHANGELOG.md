@@ -6,6 +6,13 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Added
+- Settings > **Report a problem**: write what went wrong, see exactly what will be sent, and send it from your own email app. The app never sends reports by itself.
+- If a screen fails, the app shows a message with **Try again** and **Email a report** instead of a blank screen.
+
+### Changed
+- The launch screen shows the Glass Government magnifying glass.
+
 ## [0.4.2] - 2026-12-23
 
 ### Changed

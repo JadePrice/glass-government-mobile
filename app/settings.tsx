@@ -360,6 +360,15 @@ export default function SettingsScreen() {
         </Pressable>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel="Report a problem"
+          accessibilityHint="Write a report and send it from your own email app."
+          onPress={() => openRoute("/report")}
+          style={chip(false)}
+        >
+          <Text style={[styles.chipText, { color: colors.ink, fontFamily: fontFamilies.display }]}>Report a problem</Text>
+        </Pressable>
+        <Pressable
+          accessibilityRole="button"
           accessibilityLabel="Setup and interests"
           accessibilityHint="Choose your place, watched topics, and update channels."
           onPress={() => setShowSetup(true)}
