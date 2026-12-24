@@ -71,6 +71,9 @@ export default function ReportScreen() {
         styles.container,
         { maxWidth: layout.proseMaxWidth, width: "100%", alignSelf: "center" },
       ]}
+      // Keep the buttons reachable while the keyboard is open.
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="on-drag"
       keyboardShouldPersistTaps="handled"
     >
       <Text accessibilityRole="header" style={heading}>
