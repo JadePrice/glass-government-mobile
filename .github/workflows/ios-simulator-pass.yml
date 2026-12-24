@@ -83,7 +83,9 @@ jobs:
           cd qa/shots
           flows=(../../.maestro/ios-pass/[0-9]*.yaml)
           echo "::group::maestro-suite-${{ matrix.name }}"
-          if maestro --device "$UDID" test "${flows[@]}" > "../logs/suite-${{ matrix.name }}.log" 2>&1; then
+          run_suite() { maestro --device "$UDID" test "${flows[@]}" > "../logs/suite-${{ matrix.name }}.log" 2>&1; }
+          # Maestro's own driver sometimes does not start. Only then, try once more.
+          if run_suite || { grep -q "iOS driver not ready" "../logs/suite-${{ matrix.name }}.log" && echo "Maestro did not start; trying again" && run_suite; }; then
             echo "${{ matrix.name }} suite: pass" | tee -a ../summary.txt
             status=0
           else
