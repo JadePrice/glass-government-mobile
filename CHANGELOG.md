@@ -13,6 +13,9 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 ### Changed
 - The launch screen shows the Glass Government magnifying glass.
 
+### Fixed
+- Opening the app no longer flashes a blank screen titled "index" after the launch picture.
+
 ## [0.4.2] - 2026-12-23
 
 ### Changed
