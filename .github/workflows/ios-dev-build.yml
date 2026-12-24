@@ -1,0 +1,73 @@
+name: iOS Dev Build (not for release)
+
+# A test build with the developer bridge available (docs/DEV_BRIDGE.md).
+# It has its own name and bundle ID, so it installs beside the released app.
+# Never upload it to a store or hand it to testers.
+
+on:
+  push:
+    branches: [build/ios-dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-dev-ipa:
+    name: Unsigned iOS dev IPA
+    runs-on: macos-26
+    env:
+      EXPO_PUBLIC_GG_DEV_BRIDGE: "1"
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+
+      - name: Give the dev build its own name and bundle ID
+        run: |
+          node -e '
+            const fs = require("fs");
+            const j = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            j.expo.scheme = "glassgovernment-dev";
+            j.expo.ios.bundleIdentifier = "org.glassgovernment.mobile.dev";
+            j.expo.ios.infoPlist.CFBundleDisplayName = "GG Dev";
+            fs.writeFileSync("app.json", JSON.stringify(j, null, 2) + "\n");
+          '
+
+      - run: CI=1 npx expo prebuild --platform ios --clean
+
+      - name: Build the unsigned device app
+        run: |
+          cd ios
+          pod install
+          xcodebuild \
+            -workspace GlassGovernment.xcworkspace \
+            -scheme GlassGovernment \
+            -configuration Release \
+            -sdk iphoneos \
+            -derivedDataPath build/ios-device \
+            ARCHS=arm64 \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_IDENTITY="" \
+            build
+
+      - name: Check and package
+        run: |
+          APP="ios/build/ios-device/Build/Products/Release-iphoneos/GlassGovernment.app"
+          test -f "$APP/main.jsbundle"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = org.glassgovernment.mobile.dev
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleDisplayName' "$APP/Info.plist")" = "GG Dev"
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/
+          cd build
+          zip -qry ../GlassGovernment-dev-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: glass-government-ios-dev-unsigned-ipa
+          path: GlassGovernment-dev-unsigned.ipa
