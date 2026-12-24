@@ -34,6 +34,45 @@ Pushing the tag runs `.github/workflows/release.yml`:
 
 The owner reads the draft and presses **Publish**. Nothing is public until then. If a job fails, fix it on the branch and cut the next patch version; never move or reuse a tag.
 
+## From a finished branch to a tested release
+
+The whole path, in order. Stop at the first step that fails: fix it and start again from step 1. After the tag is pushed, a fix means the next patch version.
+
+1. **Check the branch.** `npm run typecheck && npm test`, then push. The pull request runs the tests, the Android debug build and the unsigned iOS build.
+2. **Run the iOS simulator pass** on the commit you will merge, for iPhone and iPad:
+
+   ```bash
+   gh workflow run ios-simulator-pass.yml --ref <branch>
+   gh run watch <run id>
+   gh run download <run id> -D <new empty folder>
+   ```
+
+   A push that touches `.maestro/ios-pass/` starts it by itself. Look at the screenshots too: a flow can pass on a screen that looks wrong. When a flow fails, first find out whether the app or the flow is out of date. Maestro cannot see inside Apple's New Event form, so check picture `42a` by eye. If Maestro did not start, or one download was slow, rerun that job: `gh run rerun <run id> --failed`.
+3. **Merge** once every check is green on both devices.
+4. **Cut the release** from a clean checkout of the merged `main`, as above, and wait for the Release workflow to finish. The tag also starts another simulator pass; check that one too before publishing.
+5. **Download the draft and check it:**
+
+   ```bash
+   gh release download vX.Y.Z -D <new empty folder>
+   cd <that folder> && shasum -a 256 -c SHA256SUMS.txt
+   ```
+
+6. **Test the update on the emulator.** Install the last release, save a record offline and draft a request. Then install the new APK over it without uninstalling (`tools/android-emulator.sh adb install -r <apk>`). It must install, show the new version in Settings, and still have both. The saved record must open with the network off. An APK signed with another key has to be uninstalled first, which clears the app's data.
+7. **Test a new install.** Uninstall, install the new APK and check:
+   - the welcome screen shows once, and not after a restart
+   - Settings shows the version and build, and the self-test passes
+   - a PDF opens, also in the full-screen reader
+   - the meetings calendar opens on the next meeting, and **Add to calendar** opens a filled-in form (on a new emulator, Google Calendar shows its own welcome pages first)
+   - a records request can be saved as a draft, reopened and deleted
+   - read aloud plays, pauses from the notification, and leaves the notification area when the app is swiped away while paused
+   - the app has only the permissions it needs (`adb shell dumpsys package org.glassgovernment.mobile`)
+   - `tools/android-emulator.sh logs` shows no crashes
+
+   Do not send a request or submit a form while testing. If the emulator is on another computer, run long test scripts there in the background: a laptop that goes to sleep drops the connection.
+8. **Report** what passed, what failed and what was not checked. The owner then publishes the draft. TestFlight and Google Play are separate steps.
+
+The emulator and simulators do not cover everything. Check VoiceOver, lock-screen audio and airplane mode on a real iPhone.
+
 ## Android signing key
 
 Release APKs are signed with one key, so each release installs over the last. The workflow refuses to build without it rather than fall back to a shared debug key.
