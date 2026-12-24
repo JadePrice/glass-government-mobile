@@ -102,7 +102,8 @@ function RootNavigator() {
           animation: reduceMotion ? "none" : "default",
         }}
       >
-        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Back" }} />
+        {/* Opened only at launch, in place of "index": no slide-in after the launch picture. */}
+        <Stack.Screen name="(tabs)" options={{ headerShown: false, title: "Back", animation: "none" }} />
         <Stack.Screen
           name="meeting/[jurisdiction]/[id]"
           options={{ title: "Meeting" }}
@@ -128,6 +129,8 @@ function RootNavigator() {
         <Stack.Screen name="privacy" options={{ title: "Privacy policy" }} />
         <Stack.Screen name="report" options={{ title: "Report a problem" }} />
         <Stack.Screen name="self-test" options={{ title: "Self-test" }} />
+        {/* Only sends people on to the Library: without this its file name shows as a title for a moment at launch. */}
+        <Stack.Screen name="index" options={{ headerShown: false, animation: "none" }} />
       </Stack>
     </>
   );
