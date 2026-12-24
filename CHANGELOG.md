@@ -12,6 +12,10 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ### Changed
 - The launch screen shows the Glass Government magnifying glass.
+
+## [0.4.2] - 2026-12-23
+
+### Changed
 - Settings > **Setup & interests** now opens on your saved choices, with **Save changes** and **Cancel**. Turning a topic off stops watching it.
 - **Add to calendar** opens your phone's own new event form, filled in, for you to save. The app no longer asks for calendar access on Android or on iOS 17 and later.
 - Records requests: **Open PDF** opens a response you attached.
