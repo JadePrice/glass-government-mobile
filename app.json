@@ -2,7 +2,7 @@
   "expo": {
     "name": "Glass Government",
     "slug": "glass-government",
-    "version": "0.4.1",
+    "version": "0.4.2",
     "scheme": "glassgovernment",
     "orientation": "default",
     "userInterfaceStyle": "automatic",
@@ -13,7 +13,7 @@
     ],
     "ios": {
       "bundleIdentifier": "org.glassgovernment.mobile",
-      "buildNumber": "5",
+      "buildNumber": "6",
       "supportsTablet": true,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
@@ -27,7 +27,7 @@
     },
     "android": {
       "package": "org.glassgovernment.mobile",
-      "versionCode": 5,
+      "versionCode": 6,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
