@@ -109,7 +109,7 @@ Both custom Expo Modules live inside `modules/` and resolve via `expo-modules-au
   - Enforces `>= 48pt` (`TOUCH_TARGET_MIN = 48`, the Android minimum, used on both platforms) minimum interactive touch targets (`minTouchTargetStyle`).
   - Subscribes to `AccessibilityInfo.isReduceMotionEnabled` / `reduceMotionChanged`.
   - Switches `fontFamilies` from platform defaults (`Georgia`/`System`/`Menlo` on iOS, `serif`/`sans-serif`/`monospace` on Android) to bundled fonts (`Spectral-Regular`, `AtkinsonHyperlegible-Regular`, `AtkinsonHyperlegibleMono-Regular`) once `fontsLoaded` is true.
-- **Native Assets (`assets/`):** Archival geometric mark icons (`icon.png` 1024x1024 RGB, `adaptive-icon.png` 1024x1024 RGBA within 66% safe zone, `splash-icon.png` 1024x1024 RGBA on `#f7f5f0`, `notification-icon.png` 96x96 monochrome white silhouette) and 7 SHA-256-pinned Google Fonts TTFs under `assets/fonts/`.
+- **Native Assets (`assets/`):** Archival geometric mark icons (`icon.png` 1024x1024 RGB, `adaptive-icon.png` 1024x1024 RGBA within 66% safe zone, `splash-ios.png` 1200x1200 RGBA and, for Android, `splash-icon.png` 1152x1152 RGBA inside the 192dp circle Android shows, both on `#f7f5f0`, `notification-icon.png` 96x96 monochrome white silhouette) and 7 SHA-256-pinned Google Fonts TTFs under `assets/fonts/`.
 
 ---
 
