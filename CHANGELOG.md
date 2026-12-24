@@ -11,7 +11,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - If a screen fails, the app shows a message with **Try again** and **Email a report** instead of a blank screen.
 
 ### Changed
-- The launch screen shows the Glass Government magnifying glass.
+- The launch screen shows a stack of records under the Glass Government magnifying glass, with the Glass Government name below it on iPhone and iPad.
 
 ## [0.4.2] - 2026-12-23
 

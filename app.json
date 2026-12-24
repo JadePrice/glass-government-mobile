@@ -51,10 +51,16 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/splash-icon.png",
           "resizeMode": "contain",
           "backgroundColor": "#f7f5f0",
-          "imageWidth": 280
+          "ios": {
+            "image": "./assets/splash-ios.png",
+            "imageWidth": 320
+          },
+          "android": {
+            "image": "./assets/splash-icon.png",
+            "imageWidth": 288
+          }
         }
       ],
       "expo-sqlite",
