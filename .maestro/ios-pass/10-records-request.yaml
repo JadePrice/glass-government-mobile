@@ -17,24 +17,31 @@ name: "10 Records request: write a letter and save it as a draft (sends nothing)
     visible: "Draft Open Records Request"
     timeout: 20000
 - takeScreenshot: 50-request-new
-- scrollUntilVisible:
-    element: "Save draft"
-    direction: DOWN
-    timeout: 60000
-    centerElement: true
+# Swipe at the left margin: a swipe on the letter puts the cursor in it.
+- repeat:
+    times: 15
+    while:
+      notVisible: "View saved requests"
+    commands:
+      - swipe:
+          start: "1%,75%"
+          end: "1%,35%"
 - tapOn: "Save draft"
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: 50b-after-save-draft
 # The message shows above the buttons.
-- scrollUntilVisible:
-    element: "Saved draft to Saved.*"
-    direction: UP
-    timeout: 30000
-- scrollUntilVisible:
-    element: "View saved requests"
-    direction: DOWN
-    timeout: 30000
+- extendedWaitUntil:
+    visible: "Saved draft to Saved.*"
+    timeout: 20000
+- repeat:
+    times: 15
+    while:
+      notVisible: "View saved requests"
+    commands:
+      - swipe:
+          start: "1%,75%"
+          end: "1%,35%"
 - tapOn: "View saved requests"
 - scrollUntilVisible:
     element: "Delete request .*"

@@ -17,6 +17,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Records requests: **Open PDF** opens a response you attached.
 
 ### Fixed
+- Pages with a text box on iPhone and iPad, such as records requests and meeting notes: you can now scroll to the buttons while the keyboard is open.
 - Meetings at large text sizes: the buttons scroll with the page instead of filling the screen, and names no longer break inside a word.
 - **Add to calendar** works. It failed every time in earlier versions.
 - Records with a warning on the website now show it above the record in the app too, and notices include who to write to if a record identifies you.

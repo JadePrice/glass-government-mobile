@@ -184,6 +184,10 @@ export default function NewFoiaRequestScreen() {
 
   return (
     <ScrollView
+      // Keep the buttons reachable while the keyboard is open.
+      automaticallyAdjustKeyboardInsets
+      keyboardDismissMode="on-drag"
+      keyboardShouldPersistTaps="handled"
       style={{ flex: 1, backgroundColor: colors["page-bg"] }}
       contentContainerStyle={[
         styles.container,

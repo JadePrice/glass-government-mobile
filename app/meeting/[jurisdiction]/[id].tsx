@@ -361,7 +361,13 @@ export default function MeetingDetailScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors["page-bg"] }]}>
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        // Keep the buttons reachable while the keyboard is open.
+        automaticallyAdjustKeyboardInsets
+        keyboardDismissMode="on-drag"
+        keyboardShouldPersistTaps="handled"
+      >
         <View
           style={[
             styles.card,
