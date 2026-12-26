@@ -86,44 +86,6 @@ export function assertAllowedFetchUrl(url: string): URL {
 }
 
 /**
- * Validate a direct Legistar Web API URL, strictly permitting only
- * `https://webapi.legistar.com/v1/...` when the opt-in fallback is enabled.
- */
-export function assertAllowedDirectLegistarUrl(url: string): URL {
-  const trimmed = (url ?? "").trim();
-  if (!trimmed) {
-    throw new Error("Refused empty direct Legistar URL.");
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(trimmed);
-  } catch {
-    throw new Error(`Refused malformed direct Legistar URL: ${trimmed}`);
-  }
-
-  if (parsed.protocol !== "https:") {
-    throw new Error(`Refused non-HTTPS direct Legistar URL: ${parsed.protocol}`);
-  }
-  if (parsed.username || parsed.password) {
-    throw new Error("Refused direct Legistar URL containing embedded credentials.");
-  }
-  if (parsed.port) {
-    throw new Error(`Refused direct Legistar URL with non-standard port: ${parsed.port}`);
-  }
-
-  const host = parsed.hostname.toLowerCase();
-  if (host !== "webapi.legistar.com") {
-    throw new Error(`Refused non-allowlisted direct Legistar host: ${host}`);
-  }
-  if (!parsed.pathname.startsWith("/v1/") || parsed.pathname.length <= 4) {
-    throw new Error(`Refused non-v1 direct Legistar path: ${parsed.pathname}`);
-  }
-
-  return parsed;
-}
-
-/**
  * Resolve a library or feed path/URL against `ORIGIN_GG` and validate it.
  */
 export function resolveLibraryUrl(pathOrUrl: string): string {

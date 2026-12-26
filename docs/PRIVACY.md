@@ -13,12 +13,10 @@ This is what the Glass Government app collects, sends and keeps, checked against
 
 The app connects only over HTTPS, so what it sends is encrypted on the way.
 
-By default, the app only fetches from two sites we run (`src/data/allowlist.ts`):
+The app only fetches from two sites we run (`src/data/allowlist.ts`):
 
 - `glassgovernment.org`: the Reading Room catalog and files, power maps, meeting feeds, and the calendar feed.
 - `legis.glassgovernment.org`: live meeting, agenda, vote and legislation data.
-
-**Optional Direct Legistar fallback (`webapi.legistar.com`):** Off by default in Settings (`pref_direct_legistar_enabled`). When you turn it on, the app can fetch public meeting schedules directly from `https://webapi.legistar.com/v1/...` using your device's connection if Glass Government's proxy is held. Like any direct request, Legistar's servers see your IP address for those requests.
 
 Links to official sources (Legistar, city and county sites, archive.org, foiafriend.org) open in a browser window. The app does not fetch them, but those sites see your visit.
 
