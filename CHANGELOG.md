@@ -6,6 +6,9 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Removed
+- The **Direct Legistar fallback** setting. The app now gets meetings only from Glass Government's own sites. When live meeting data is unavailable, Meetings still shows the calendar schedule with a notice.
+
 ## [0.4.4] - 2026-12-25
 
 ### Added
