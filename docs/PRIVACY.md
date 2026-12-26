@@ -6,7 +6,7 @@ This is what the Glass Government app collects, sends and keeps, checked against
 
 - There are no accounts and no sign-in.
 - The app has no analytics, crash reporting, advertising or push-notification servers.
-- Nothing in the app identifies you to us. Like any website, our servers see the IP address of each request the app makes, and which page or file it asks for. The `glassgovernment.org` web server keeps that log for about two weeks. The lookup service on `legis.glassgovernment.org` keeps no access log.
+- Nothing in the app identifies you to us. Like any website, our servers see the IP address of each request the app makes, and which page or file it asks for. The `glassgovernment.org` web server's log of these requests does not keep IP addresses, and is deleted after about two weeks. The lookup service on `legis.glassgovernment.org` keeps no access log.
 - Requests to our sites pass through Cloudflare, the network service we use, which also sees them.
 
 ## Where the app connects
