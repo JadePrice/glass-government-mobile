@@ -1,3 +1,4 @@
+import { fold } from "../search/fold";
 import type { ReadingRoomCollectionMeta, StoredRecord } from "../types/contracts";
 import { assertAllowedFetchUrl } from "./allowlist";
 
@@ -27,10 +28,6 @@ export function matchesLibraryQuery(
   if (words.length === 0) return true;
   const hay = fold([rec.title, rec.agency, rec.summary, rec.group ?? ""].join(" "));
   return words.every((w) => hay.includes(w));
-}
-
-function fold(s: string): string {
-  return (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
 /**

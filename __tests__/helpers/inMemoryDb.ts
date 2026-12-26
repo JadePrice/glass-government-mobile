@@ -1,4 +1,5 @@
 import type { SqliteAdapter } from "../../src/data/db";
+import { fold } from "../../src/search/fold";
 
 type Row = Record<string, unknown>;
 
@@ -65,8 +66,8 @@ function splitSqlStatements(sql: string): string[] {
 }
 
 function tokenizeText(text: string): string[] {
-  const matches = (text ?? "").toLowerCase().match(/[a-z0-9]+/g);
-  return matches ?? [];
+  // Like FTS5 unicode61: runs of letters and digits, without accents.
+  return fold(text).match(/[\p{L}\p{N}]+/gu) ?? [];
 }
 
 function simpleStem(token: string): string {
