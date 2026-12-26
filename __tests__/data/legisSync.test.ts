@@ -441,6 +441,18 @@ describe("legisSync", () => {
       expect((await stored()).sort()).toEqual([...ids].sort());
     });
 
+    it("does not let an older live answer replace a newer saved schedule", async () => {
+      const at = (iso: string, status: string) => ({
+        meetings: [{ id: 5, body_name: "Plan Commission", date: "2099-12-08", agenda_status: status }],
+        source: { mode: "stale", retrieved_at: iso },
+      });
+      await upsertLiveMeetings(db, "madison", at("2026-12-16T06:20:51+00:00", "Final"));
+      expect(await upsertLiveMeetings(db, "madison", at("2026-12-07T16:00:00Z", "Draft"))).toEqual([]);
+      expect(await listMeetings(db, { jurisdiction: "madison" })).toMatchObject([{ agenda_status: "Final" }]);
+      await upsertLiveMeetings(db, "madison", at("2026-12-20T16:00:00Z", "Amended"));
+      expect(await listMeetings(db, { jurisdiction: "madison" })).toMatchObject([{ agenda_status: "Amended" }]);
+    });
+
     it("keeps agenda-item search when the live upsert lands after the static sync", async () => {
       await syncStaticLegistar(db, staticFetch);
       await upsertLiveMeetings(db, "madison", livePayload);

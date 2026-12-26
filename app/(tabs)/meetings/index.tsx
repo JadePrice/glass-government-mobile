@@ -288,14 +288,22 @@ export default function MeetingsScreen() {
         const db = await getAppDb();
 
         // Non-blocking background sync for optional bulk feed + live jurisdiction list
-        let liveShown = false;
+        let liveShownMs: number | null = null;
         void syncStaticLegistar(db)
           .then(async () => {
             // Show the new schedule now, not on the next visit.
             const rows = await listMeetings(db, { jurisdiction: jur });
             if (seq !== reqSeqRef.current || rows.length === 0) return;
             setEvents(rows);
-            if (!liveShown) setFreshnessTime(latestRead(rows));
+            const read = latestRead(rows);
+            if (liveShownMs === null) {
+              setFreshnessTime(read);
+            } else if (sourceReadMillis(read) > liveShownMs) {
+              // The lookup answered first, with an older copy than this schedule.
+              liveShownMs = null;
+              setFreshnessTime(read);
+              setFreshnessMode("cached");
+            }
           })
           .then(() =>
             refreshSavedSearchCounts(
@@ -338,7 +346,19 @@ export default function MeetingsScreen() {
         const parsed = parseLiveUpcoming(liveRaw);
         const liveEvents = liveRaw.data ? extractUpcomingMeetings(jur, liveRaw.data) : [];
 
-        if (liveEvents.length > 0) {
+        // The lookup can answer from an old copy, or list meetings without the ids the
+        // app needs. Then the saved schedule is what is on screen, so date it by that.
+        const savedRead = sourceReadMillis(
+          latestRead(await listMeetings(db, { jurisdiction: jur }).catch(() => [])),
+        );
+        if (seq !== reqSeqRef.current) return;
+        const liveReadMs = sourceReadMillis(parsed.retrievedAt);
+        const answeredLive = parsed.mode === "live" || parsed.mode === "cached";
+        const liveUnusable =
+          (liveReadMs > 0 && liveReadMs < savedRead) ||
+          (liveEvents.length === 0 && !answeredLive);
+
+        if (liveEvents.length > 0 && !liveUnusable) {
           await upsertLiveMeetings(db, jur, liveRaw.data).catch(() => {});
           if (seq !== reqSeqRef.current) return;
           const dbRows = await listMeetings(db, { jurisdiction: jur }).catch(() => []);
@@ -351,6 +371,7 @@ export default function MeetingsScreen() {
           if (seq !== reqSeqRef.current) return;
           if (dbRows.length > 0) {
             setEvents(dbRows);
+            if (liveUnusable) setFreshnessTime(latestRead(dbRows));
             showedAny = true;
           } else if (icsRows.length > 0) {
             setEvents(icsRows);
@@ -358,7 +379,7 @@ export default function MeetingsScreen() {
           }
         }
 
-        if (parsed.failed || liveRaw.data === null) {
+        if (parsed.failed || liveRaw.data === null || liveUnusable) {
           setLiveRegMap(new Map());
           setFreshnessMode(showedAny ? "cached" : "stale");
           const detail = parsed.error || liveRaw.error;
@@ -378,10 +399,11 @@ export default function MeetingsScreen() {
           // A lean answer carries no registration; keep what we had and fill it in below.
           if (parsed.regMap.size > 0) setLiveRegMap(parsed.regMap);
           if (parsed.retrievedAt) {
-            liveShown = true;
+            liveShownMs = liveReadMs;
             setFreshnessTime(parsed.retrievedAt);
           }
-          setFreshnessMode(parsed.mode ?? "live");
+          // "fallback" means the lookup used another official site; its date says how old it is.
+          setFreshnessMode(parsed.mode === "fallback" ? "cached" : (parsed.mode ?? "live"));
           if (parsed.mode === "stale" && parsed.error) {
             setLiveGap(parsed.error);
           }

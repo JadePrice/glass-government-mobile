@@ -14,7 +14,7 @@ import {
   isAllowedExternalUrl,
   ORIGIN_LEGIS,
 } from "./allowlist";
-import { asOfMillis, localToday, sourceReadMillis } from "./asOf";
+import { asOfMillis, latestRead, localToday, sourceReadMillis } from "./asOf";
 import type { SqliteAdapter } from "./db";
 
 export { asOfMillis };
@@ -948,7 +948,8 @@ export async function fetchUpstreamIcsMeetings(
 
 /**
  * Upsert live upcoming meetings for a jurisdiction into local SQLite `meetings`
- * and `meetings_fts` (without deleting other jurisdictions' cached meetings).
+ * and `meetings_fts` (without deleting other jurisdictions' cached meetings). An answer
+ * read at its source before the saved schedule was is an old copy, and is not saved.
  */
 export async function upsertLiveMeetings(
   db: SqliteAdapter,
@@ -956,6 +957,9 @@ export async function upsertLiveMeetings(
   raw: unknown,
 ): Promise<StaticMeetingEvent[]> {
   const normalized = extractUpcomingMeetings(jurisdiction, raw);
+  const answered = sourceReadMillis(normalized[0]?.as_of);
+  const saved = sourceReadMillis(latestRead(await listMeetings(db, { jurisdiction })));
+  if (answered > 0 && answered < saved) return [];
   return upsertMeetingsRows(db, normalized);
 }
 

@@ -207,10 +207,18 @@ export async function runSelfTest(deps: SelfTestDeps, onResult?: (r: CheckResult
   await guard("meetings_live", "Live Legistar API", async () => {
     const r = await getJson(deps, liveUrl);
     if (r.status === 200 && r.body && typeof r.body === "object") {
-      const obj = r.body as { meetings?: unknown[]; scheduled?: unknown[] };
+      const obj = r.body as { meetings?: unknown[]; scheduled?: unknown[]; source?: { mode?: string } };
       const count =
         (Array.isArray(obj.meetings) ? obj.meetings.length : 0) +
         (Array.isArray(obj.scheduled) ? obj.scheduled.length : 0);
+      if (obj.source?.mode === "fallback" || obj.source?.mode === "stale") {
+        return result(
+          "meetings_live",
+          "Live Legistar API",
+          "warn",
+          `Legistar is not answering; the lookup listed ${count} upcoming Madison meeting${count === 1 ? "" : "s"} from saved or other official sources.`,
+        );
+      }
       return result(
         "meetings_live",
         "Live Legistar API",
