@@ -42,6 +42,20 @@ describe("TabletNavRail", () => {
     expect(navigated).toEqual(["/meetings", "/settings"]);
   });
 
+  it("keeps each word of the name on one line in the open sidebar", async () => {
+    await render(
+      <ThemeProvider>
+        <TabletNavRail tier="wide" railWidth={220} activeKey="library" onNavigate={() => {}} />
+      </ThemeProvider>,
+    );
+
+    for (const word of ["Glass", "Government"]) {
+      const text = screen.getByText(word, { includeHiddenElements: true });
+      expect(text.props.numberOfLines).toBe(1);
+      expect(text.props.adjustsFontSizeToFit).toBe(true);
+    }
+  });
+
   it("omits the wide website link on medium rails while keeping all 4 tabs and Settings", async () => {
     await render(
       <ThemeProvider>

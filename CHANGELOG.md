@@ -6,6 +6,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+## [0.4.3] - 2026-12-25
+
 ### Added
 - Settings > **Report a problem**: write what went wrong, see exactly what will be sent, and send it from your own email app. The app never sends reports by itself.
 - If a screen fails, the app shows a message with **Try again** and **Email a report** instead of a blank screen.
@@ -18,6 +20,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - Search finds meetings on a new install. Before, it found none until you had opened **Meetings**.
 - Search handles words with accents: "José" and "Jose" find the same records.
 - Opening the app no longer flashes the word "index" after the launch picture, and the Library no longer slides in.
+- iPad and wide screens: "Government" in the sidebar no longer drops its last letter to a new line.
 
 ## [0.4.2] - 2026-12-23
 

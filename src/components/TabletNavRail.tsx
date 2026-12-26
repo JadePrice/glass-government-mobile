@@ -135,7 +135,11 @@ export function TabletNavRail({
       ]}
     >
       <View style={[styles.brandWrap, !showLabels && styles.brandWrapCentered]}>
-        <BrandMark variant={showLabels ? "horizontal" : "mark"} height={showLabels ? 28 : 30} />
+        <BrandMark
+          variant={showLabels ? "horizontal" : "mark"}
+          height={showLabels ? 28 : 30}
+          stacked={showLabels}
+        />
         {isWide ? (
           <Pressable
             focusable
