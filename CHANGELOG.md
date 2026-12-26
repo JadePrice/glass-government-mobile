@@ -17,6 +17,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - **Show hidden notices again** in Settings.
 
 ### Fixed
+- Meetings now says when the schedule was last checked at its source. It used to show the time our server built the file, so an old schedule could look like today's. A schedule last checked more than two days ago is labeled **Stale copy**.
+- New meetings show up in Meetings as soon as they download, not on your next visit, and a meeting listed by two of our feeds appears once.
 - If you leave one record for another while its preview is loading, the first record's file or error can no longer show up on the second.
 
 ## [0.4.5] - 2026-12-26

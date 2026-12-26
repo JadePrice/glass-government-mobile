@@ -13,6 +13,7 @@ import {
   FeedsAndExportsSheet,
   type ExportActionItem,
 } from "../../../src/components/FeedsAndExportsSheet";
+import { latestRead, sourceReadMillis } from "../../../src/data/asOf";
 import { FreshnessLine } from "../../../src/components/FreshnessLine";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { LegistarCatalogSheet } from "../../../src/components/LegistarCatalogSheet";
@@ -64,6 +65,8 @@ import type {
 type MeetingsFilter = "all" | "starred" | "open_reg";
 type MeetingsViewMode = "list" | "calendar";
 const STALE_REFRESH_MS = 60_000;
+/** A saved schedule last checked longer ago than this is called a stale copy, not a recent one. */
+const RECENT_COPY_MS = 48 * 60 * 60 * 1000;
 /** Controls taller than this share of the window scroll with the meetings, so large text leaves room to read. */
 const MAX_FIXED_CONTROLS = 0.4;
 
@@ -272,9 +275,7 @@ export default function MeetingsScreen() {
     if (Array.isArray(feed.jurisdictions) && feed.jurisdictions.length > 0) {
       setJurisdictions(feed.jurisdictions);
     }
-    if (list[0]?.as_of) {
-      setFreshnessTime(list[0].as_of);
-    }
+    setFreshnessTime(latestRead(list));
     return list;
   }, []);
 
@@ -287,7 +288,15 @@ export default function MeetingsScreen() {
         const db = await getAppDb();
 
         // Non-blocking background sync for optional bulk feed + live jurisdiction list
+        let liveShown = false;
         void syncStaticLegistar(db)
+          .then(async () => {
+            // Show the new schedule now, not on the next visit.
+            const rows = await listMeetings(db, { jurisdiction: jur });
+            if (seq !== reqSeqRef.current || rows.length === 0) return;
+            setEvents(rows);
+            if (!liveShown) setFreshnessTime(latestRead(rows));
+          })
           .then(() =>
             refreshSavedSearchCounts(
               db,
@@ -310,9 +319,6 @@ export default function MeetingsScreen() {
             if (seq !== reqSeqRef.current || icsRows.length === 0) return icsRows;
             showedAny = true;
             setEvents((prev) => (prev.length > 0 ? prev : icsRows));
-            if (icsRows[0]?.as_of) {
-              setFreshnessTime((prev) => prev ?? icsRows[0].as_of);
-            }
             setFreshnessMode((prev) => (prev === "offline-export" ? "cached" : prev));
             setLoading(false);
             return icsRows;
@@ -371,7 +377,10 @@ export default function MeetingsScreen() {
         } else {
           // A lean answer carries no registration; keep what we had and fill it in below.
           if (parsed.regMap.size > 0) setLiveRegMap(parsed.regMap);
-          if (parsed.retrievedAt) setFreshnessTime(parsed.retrievedAt);
+          if (parsed.retrievedAt) {
+            liveShown = true;
+            setFreshnessTime(parsed.retrievedAt);
+          }
           setFreshnessMode(parsed.mode ?? "live");
           if (parsed.mode === "stale" && parsed.error) {
             setLiveGap(parsed.error);
@@ -889,7 +898,15 @@ export default function MeetingsScreen() {
         </View>
 
         <View style={styles.metaBar}>
-          <FreshnessLine timestamp={freshnessTime} mode={freshnessMode} />
+          <FreshnessLine
+            timestamp={freshnessTime}
+            mode={
+              freshnessMode === "cached" &&
+              Date.now() - sourceReadMillis(freshnessTime) > RECENT_COPY_MS
+                ? "stale"
+                : freshnessMode
+            }
+          />
           <View style={styles.metaActions}>
             <Pressable
               accessibilityRole="button"

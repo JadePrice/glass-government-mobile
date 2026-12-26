@@ -409,6 +409,38 @@ describe("legisSync", () => {
       expect(await ftsTitles("madison", "28492")).toEqual([""]);
     });
 
+    it("replaces calendar-file stand-ins, which have no real date, with the daily feed", async () => {
+      const ics = [
+        "BEGIN:VEVENT",
+        "UID:gg-meet-madison-web2099-12-08@legiskit",
+        "DTSTAMP:20991201T142503Z",
+        "DTSTART;TZID=America/Chicago:20991208T183000",
+        "SUMMARY:Madison: Common Council",
+        "END:VEVENT",
+      ].join("\r\n");
+      const icsFetch = async () => new Response(ics, { status: 200 });
+      await fetchUpstreamIcsMeetings(db, "madison", icsFetch);
+      expect(await listMeetings(db, { jurisdiction: "madison" })).toMatchObject([{ as_of: "" }]);
+
+      const feed = JSON.parse(JSON.stringify(meetingsGolden));
+      const ev = feed.events.find((e: { jurisdiction: string }) => e.jurisdiction === "madison");
+      ev.date = "2099-12-08";
+      const ids = feed.events
+        .filter((e: { jurisdiction: string }) => e.jurisdiction === "madison")
+        .map((e: { event_id: string }) => e.event_id);
+      const feedFetch: typeof fetch = async (input) =>
+        makeResponse(String(input) === STATIC_MEETINGS_URL ? feed : jurisdictionsGolden);
+      await syncStaticLegistar(db, feedFetch);
+      const stored = async () =>
+        (await listMeetings(db, { jurisdiction: "madison" })).map((m) => m.event_id);
+      expect((await stored()).sort()).toEqual([...ids].sort());
+      expect(await ftsTitles("madison", "web2099-12-08")).toEqual([]);
+
+      // Once the daily feed is saved, the calendar file adds nothing back.
+      await fetchUpstreamIcsMeetings(db, "madison", icsFetch);
+      expect((await stored()).sort()).toEqual([...ids].sort());
+    });
+
     it("keeps agenda-item search when the live upsert lands after the static sync", async () => {
       await syncStaticLegistar(db, staticFetch);
       await upsertLiveMeetings(db, "madison", livePayload);
