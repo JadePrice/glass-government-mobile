@@ -35,7 +35,7 @@ glass-government-mobile/
 ├── fixtures/                # Golden JSON fixtures synced against LLM_WIKI
 ├── __tests__/               # Jest unit and UI integration tests (`npm test`)
 ├── .github/workflows/       # $0 GitHub Actions CI (JS/autolink/Metro, Android Debug APK, unsigned iOS Simulator build)
-├── docs/                    # ARCHITECTURE (incl. manual device QA), PRIVACY, BUILDING, DEPENDENCIES, ANDROID_EMULATOR, RELEASING
+├── docs/                    # ARCHITECTURE (incl. manual device QA), PRIVACY, BUILDING, DEPENDENCIES, ANDROID_EMULATOR, PARITY, RELEASING
 ├── tools/                   # refresh-contract.sh (anti-drift), android-emulator.sh (emulator testing), release.sh
 ├── CHANGELOG.md             # Release notes, newest first
 ├── CONTRACT_LOCK.json       # Web<->Mobile feed & token anti-drift lockfile
