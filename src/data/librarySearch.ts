@@ -1,5 +1,7 @@
 import type { SqliteAdapter } from "./db";
+import { fold } from "../search/fold";
 import { loadSearchVocab, searchAll } from "../search/fts";
+import { spanishToEnglishQuery } from "../search/spanish";
 import { runTiers, tierWords, type TierInfo } from "../search/tiers";
 import { byCatalogOrder, recordAgencies } from "./libraryView";
 import type { SearchHit, StoredRecord } from "../types/contracts";
@@ -89,10 +91,6 @@ export interface Suggestion {
 export interface SuggestionGroup {
   label: string;
   items: Suggestion[];
-}
-
-function fold(s: string): string {
-  return (s ?? "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 }
 
 function countValues(records: StoredRecord[], values: (r: StoredRecord) => string[]): Map<string, number> {
@@ -245,7 +243,9 @@ export async function tieredLibrarySearch(
     return found.filter((h) => h.kind === "record").map((h) => ({ key: h.key, score: h.score, r: h }));
   };
   const { entries, info } = await runTiers<SearchHit>({
-    words: tierWords(query),
+    // The fallbacks work from the English words, so Spanish is never "corrected"
+    // against the English vocabulary.
+    words: tierWords(spanishToEnglishQuery(query) ?? query),
     minStrict: MIN_STRICT,
     strict: () => run(query),
     search: run,

@@ -1,5 +1,7 @@
 import type { SearchHit, SearchVocab } from "../types/contracts";
 import type { SqliteAdapter } from "../data/db";
+import { fold } from "./fold";
+import { spanishToEnglishQuery } from "./spanish";
 
 const SSN_RE =
   /\b(?!(?:000|666))\d{3}(?:\s*-\s*|\s+)(?!(?:00))\d{2}(?:\s*-\s*|\s+)(?!(?:0000))\d{4}\b/g;
@@ -49,7 +51,8 @@ export const CIVIC_ACRONYM_SYNONYMS: Record<string, string[]> = {
 
 const WORD_SPLIT_RE = /[\s,.\-/]+/;
 const TOKEN_STRIP_RE = /^['"]+|['"]+$/g;
-const FTS_TOKEN_RE = /[a-z0-9]+/gi;
+// Any letter, not only a to z: "policía" is one word, not "polic" and "a".
+const FTS_TOKEN_RE = /[\p{L}\p{N}]+/gu;
 
 /**
  * Mask Social Security number patterns in archival text before FTS indexing.
@@ -93,7 +96,7 @@ export function expandCivicQuery(
 }
 
 function extractFtsTokens(text: string): string[] {
-  const matches = text.toLowerCase().match(FTS_TOKEN_RE);
+  const matches = fold(text).match(FTS_TOKEN_RE);
   return matches ? matches.filter(Boolean) : [];
 }
 
@@ -196,14 +199,14 @@ async function findMatchingPage(
   );
   if (preferAllTerms.length >= 2) {
     for (const p of pages) {
-      const lower = (p.text ?? "").toLowerCase();
+      const lower = fold(p.text ?? "");
       if (preferAllTerms.every((term) => lower.includes(term))) {
         return p.page_n;
       }
     }
   }
   for (const p of pages) {
-    const lower = (p.text ?? "").toLowerCase();
+    const lower = fold(p.text ?? "");
     if (terms.some((term) => lower.includes(term))) {
       return p.page_n;
     }
@@ -257,23 +260,29 @@ export async function searchAll(
     return [];
   }
 
-  const baseTokens = extractFtsTokens(rawQuery);
-  const isMultiWord = baseTokens.length >= 2;
+  // A Spanish search also runs in English, the language of the records.
+  const english = spanishToEnglishQuery(rawQuery);
+  const queries = english ? [rawQuery, english] : [rawQuery];
+  const tokenSets = queries.map(extractFtsTokens);
+  const isMultiWord = tokenSets.some((t) => t.length >= 2);
   const vocab = await resolveVocab(db, opts.vocab);
   const expansions = expandCivicQuery(rawQuery, vocab);
-  const matchExpr = buildFtsMatchQuery(rawQuery, expansions);
+  const anyOf = (build: typeof buildFtsMatchQuery) =>
+    queries
+      .map((q) => build(q, expansions))
+      .filter(Boolean)
+      .join(" OR ");
+  const matchExpr = anyOf(buildFtsMatchQuery);
   if (!matchExpr) {
     return [];
   }
-  const tightMatchExpr = isMultiWord
-    ? buildTightFtsMatchQuery(rawQuery, expansions)
-    : matchExpr;
+  const tightMatchExpr = isMultiWord ? anyOf(buildTightFtsMatchQuery) : matchExpr;
 
   const limit = Math.max(1, Math.min(opts.limit ?? 50, 200));
   const pageMatchTerms = Array.from(
     new Set([
-      ...baseTokens,
-      ...expansions.map((e) => e.toLowerCase()),
+      ...tokenSets.flat(),
+      ...expansions.map(fold),
     ]),
   );
 
@@ -321,7 +330,7 @@ export async function searchAll(
         db,
         row.slug,
         pageMatchTerms,
-        isMultiWord ? baseTokens : [],
+        isMultiWord ? tokenSets[tokenSets.length - 1] : [],
       );
       hits.push({
         kind: "record",

@@ -18,6 +18,7 @@ import {
   rememberSearch,
 } from "../../../src/data/librarySearch";
 import { agencyParts } from "../../../src/data/libraryView";
+import { syncMeetingsForSearch } from "../../../src/data/legisSync";
 import { listRecords } from "../../../src/data/roomSync";
 import { jurisdictionName, jurisdictionShortName } from "../../../src/data/jurisdictionName";
 import {
@@ -29,6 +30,7 @@ import {
 import { useKeyboardShortcut } from "../../../src/hooks/useKeyboardShortcut";
 import { useFocusEffectSafe, useRouteParams } from "../../../src/reader/nav";
 import { expandCivicQuery, searchAll } from "../../../src/search/fts";
+import { spanishToEnglishQuery } from "../../../src/search/spanish";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
 import type { SearchHit, StoredRecord } from "../../../src/types/contracts";
@@ -99,6 +101,8 @@ export default function SearchScreen() {
   const [recentlyAdded, setRecentlyAdded] = useState<StoredRecord[]>([]);
   const [busy, setBusy] = useState(false);
   const [searched, setSearched] = useState(false);
+  // Goes up when meetings arrive, so a search already on screen runs again with them.
+  const [meetingsVersion, setMeetingsVersion] = useState(0);
 
   const loadIdleSuggestions = useCallback(async () => {
     try {
@@ -134,6 +138,12 @@ export default function SearchScreen() {
   useFocusEffectSafe(
     useCallback(() => {
       void loadIdleSuggestions();
+      void getAppDb()
+        .then((db) => syncMeetingsForSearch(db))
+        .then((updated) => {
+          if (updated) setMeetingsVersion((v) => v + 1);
+        })
+        .catch(() => {});
     }, [loadIdleSuggestions]),
   );
 
@@ -191,7 +201,9 @@ export default function SearchScreen() {
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [query]);
+  }, [query, meetingsVersion]);
+
+  const englishQuery = useMemo(() => spanishToEnglishQuery(query), [query]);
 
   const scopeFiltered = useMemo(() => {
     return results.filter((hit) => {
@@ -415,6 +427,17 @@ export default function SearchScreen() {
             );
           })}
         </View>
+
+        {englishQuery ? (
+          <Text
+            style={[
+              styles.synonymHint,
+              { color: colors["ink-soft"], fontFamily: fontFamilies.display },
+            ]}
+          >
+            Records are in English. Also searching for: {englishQuery}
+          </Text>
+        ) : null}
 
         {expandedTerms.length > 0 ? (
           <Text

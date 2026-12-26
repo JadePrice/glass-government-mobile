@@ -7,6 +7,15 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 ## [Unreleased]
 
 ### Added
+- Search understands common Spanish words, such as "policía" or "cámaras corporales", and shows the English words it also searched for. Records and the app itself are still in English.
+
+### Fixed
+- Search finds meetings on a new install. Before, it found none until you had opened **Meetings**.
+- Search handles words with accents: "José" and "Jose" find the same records.
+
+## [0.4.3] - 2026-12-25
+
+### Added
 - Settings > **Report a problem**: write what went wrong, see exactly what will be sent, and send it from your own email app. The app never sends reports by itself.
 - If a screen fails, the app shows a message with **Try again** and **Email a report** instead of a blank screen.
 
