@@ -90,7 +90,8 @@ export default function PrivacyScreen() {
       ])}
 
       {section("What stays on your device", [
-        "Reading Room catalog, search index, and files you save offline.",
+        "Reading Room catalog and search index.",
+        "Recent previews of records you opened, and any records you save offline.",
         "Saved dossiers, favorites, starred bodies, watched searches, meeting comment notes, and open records request drafts with any PDF you attach.",
         "Your settings, the ZIP code you enter at setup, and your last five Library searches. Searches run on your device.",
         "Open records requests are handed off to your own email app or share sheet; nothing is stored on our servers.",

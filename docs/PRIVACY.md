@@ -42,7 +42,8 @@ The app does not ask for your location, contacts, camera, microphone or photos.
 
 Everything below is stored only on your phone or tablet, in the app's own storage. Android backup to a Google account is turned off. Your phone's own backup or phone-to-phone transfer may still copy it, for example to iCloud on an iPhone. We never receive it.
 
-- The Reading Room catalog, search index, and any records you save offline
+- The Reading Room catalog and search index
+- Recent previews of records you opened, and any records you save offline
 - Meetings, agenda items and short-lived copies of live data
 - Saved: dossiers, favorites, starred public bodies, reminders, watched searches, local meeting comment notes, and open records request drafts/tracking (`foia_requests`), with any PDF you attach
 - Your settings (text size, theme, colorblind-safe palette, jurisdiction) and the ZIP code you enter at setup (`pref_user_zip`)
