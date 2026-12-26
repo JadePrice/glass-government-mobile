@@ -16,7 +16,7 @@ Open-source, offline-first, zero-tracking civic records and local meetings reade
 
 ```
 glass-government-mobile/
-├── app/                     # Expo Router screens: 4 tabs (Meetings, Library, Search, Saved), record, reader, meeting, matter, power map, Settings, self-test
+├── app/                     # Expo Router screens: 4 tabs (Library, Meetings, Search, Saved), record, reader, meeting, matter, power map, Settings, self-test
 ├── src/
 │   ├── audio/               # Page-by-page Read Aloud controller (0.5x-2.0x, remote controls)
 │   ├── components/          # Shared UI: provenance header, freshness line, gap banner, meetings calendar, tablet nav rail, wipe section, ZIP finder

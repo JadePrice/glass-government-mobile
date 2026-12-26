@@ -6,6 +6,19 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Changed
+- **Library** is now the first tab, followed by Meetings, Search and Saved.
+- Opening a record loads its document preview by itself for files up to 50 MB (it was 25 MB). Larger files still show **Load preview** with the size, so a very big download never starts without a tap.
+- Notices are smaller and stay closed. The preview notice, your civic briefing and a record's "About these records" notice are remembered once you close them. The briefing returns only for new search matches or another open request. A closed record notice leaves a one-line link that opens it again.
+- Short confirmations such as "Added to Favorites." clear by themselves after six seconds. Errors and instructions stay until you close them.
+- The live status notice in Meetings and the catalog sync notice in Library can be closed. The line that says how old the schedule is always stays.
+
+### Added
+- **Show hidden notices again** in Settings.
+
+### Fixed
+- If you leave one record for another while its preview is loading, the first record's file or error can no longer show up on the second.
+
 ## [0.4.5] - 2026-12-26
 
 ### Removed

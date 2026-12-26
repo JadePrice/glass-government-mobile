@@ -46,6 +46,7 @@ import type {
   StaticMeetingEvent,
   StaticMeetingItem,
 } from "../../../src/types/contracts";
+import { MessageLine } from "../../../src/components/MessageLine";
 import { StatusText } from "../../../src/components/StatusText";
 
 function readParams(): { jurisdiction: string; id: string } {
@@ -619,16 +620,7 @@ export default function MeetingDetailScreen() {
             ) : null}
           </View>
 
-          {actionMessage ? (
-            <StatusText
-              style={[
-                styles.feedback,
-                { color: status["ok-ink"], fontFamily: fontFamilies.display },
-              ]}
-            >
-              {actionMessage}
-            </StatusText>
-          ) : null}
+          <MessageLine message={actionMessage} onClose={() => setActionMessage(null)} />
         </View>
 
         {/* Take Part Box */}

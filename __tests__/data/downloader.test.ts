@@ -7,8 +7,10 @@ import {
   fetchVerifiedPreview,
   getExistingVerifiedPreview,
   getStorageSummary,
+  AUTO_PREVIEW_MAX_BYTES,
   LARGE_FILE_BYTES,
   removePreviewForSlug,
+  shouldAutoPreview,
   shouldWarnCellular,
   verifyLocalRecordIntegrity,
 } from "../../src/data/downloader";
@@ -83,6 +85,9 @@ describe("downloader", () => {
     expect(shouldWarnCellular(LARGE_FILE_BYTES - 1)).toBe(false);
     expect(shouldWarnCellular(LARGE_FILE_BYTES)).toBe(true);
     expect(shouldWarnCellular(31457280)).toBe(true);
+    expect(shouldAutoPreview(31457280)).toBe(true);
+    expect(shouldAutoPreview(AUTO_PREVIEW_MAX_BYTES)).toBe(true);
+    expect(shouldAutoPreview(AUTO_PREVIEW_MAX_BYTES + 1)).toBe(false);
   });
 
   it("refuses text-only records (file === null) and rejects non-allowlisted URLs", async () => {

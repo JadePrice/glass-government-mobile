@@ -8,6 +8,7 @@ import { WebsiteLink } from "../src/components/WebsiteLink";
 import { WipeLocalDataSection } from "../src/components/WipeLocalDataSection";
 import { DevBridgeSection } from "../src/dev";
 import { getAppDb } from "../src/data/db";
+import { showAllNoticesAgain } from "../src/data/hiddenNotices";
 import { getStorageSummary } from "../src/data/downloader";
 import { openRoute } from "../src/reader/nav";
 import {
@@ -22,6 +23,7 @@ import {
   type ThemeMode,
 } from "../src/theme/ThemeContext";
 import { useLayout } from "../src/theme/useLayout";
+import { MessageLine } from "../src/components/MessageLine";
 import { StatusText } from "../src/components/StatusText";
 
 const MODES: { mode: ThemeMode; label: string; hint: string }[] = [
@@ -82,6 +84,7 @@ export default function SettingsScreen() {
   const layout = useLayout();
   const [feedsOpen, setFeedsOpen] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
+  const [noticesMessage, setNoticesMessage] = useState<string | null>(null);
   const [storageSummary, setStorageSummary] = useState<{ count: number; bytes: number } | null>(null);
 
   useEffect(() => {
@@ -325,6 +328,28 @@ export default function SettingsScreen() {
           {`Offline storage: ${storageSummary.count} saved ${storageSummary.count === 1 ? "file" : "files"} · ${(storageSummary.bytes / (1024 * 1024)).toFixed(1)} MB`}
         </Text>
       ) : null}
+
+      <View style={styles.row}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Show hidden notices again"
+          accessibilityHint="Brings back notices you closed in the Library and on records."
+          onPress={() => {
+            void getAppDb()
+              .then(showAllNoticesAgain)
+              .then(
+                () => setNoticesMessage("Notices you closed will show again."),
+                () => setNoticesMessage("That did not work. Try again."),
+              );
+          }}
+          style={chip(false)}
+        >
+          <Text style={[styles.chipText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+            Show hidden notices again
+          </Text>
+        </Pressable>
+      </View>
+      <MessageLine message={noticesMessage} tone="quiet" onClose={() => setNoticesMessage(null)} />
 
       <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
         Check the app
