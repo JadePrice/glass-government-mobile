@@ -1391,7 +1391,7 @@ const baseStyles = StyleSheet.create({
   dossierTitleBtn: {
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: 200,
+    minWidth: 200,
     justifyContent: "center",
     gap: 2,
   },
@@ -1448,7 +1448,7 @@ const baseStyles = StyleSheet.create({
   itemMain: {
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: 200,
+    minWidth: 200,
     justifyContent: "center",
     gap: 2,
   },
@@ -1494,7 +1494,7 @@ const baseStyles = StyleSheet.create({
   starredInfo: {
     flexGrow: 1,
     flexShrink: 1,
-    flexBasis: 200,
+    minWidth: 200,
     gap: 2,
   },
   starredName: {
