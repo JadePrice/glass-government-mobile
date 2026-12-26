@@ -5,6 +5,8 @@ import { defaultFileStore, previewFileUri, recordFileUri } from "./files";
 import { fetchRecordPages, rowToStoredRecord } from "./roomSync";
 
 export const LARGE_FILE_BYTES = 25 * 1024 * 1024;
+/** Opening a record loads its preview by itself up to this size; larger files wait for a tap. */
+export const AUTO_PREVIEW_MAX_BYTES = 50 * 1024 * 1024;
 export const PREVIEW_MAX_BYTES = 75 * 1024 * 1024;
 export const PREVIEW_MAX_FILES = 15;
 const PREVIEW_INDEX_META_KEY = "preview_index_json";
@@ -19,6 +21,10 @@ export interface PreviewIndexEntry {
 
 export function shouldWarnCellular(bytes: number): boolean {
   return bytes >= LARGE_FILE_BYTES;
+}
+
+export function shouldAutoPreview(bytes: number): boolean {
+  return bytes <= AUTO_PREVIEW_MAX_BYTES;
 }
 
 export interface DownloadDeps {

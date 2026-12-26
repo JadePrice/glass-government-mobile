@@ -41,6 +41,7 @@ import {
   downloadAndVerifyRecord,
   fetchVerifiedPreview,
   getExistingVerifiedPreview,
+  shouldAutoPreview,
   shouldWarnCellular,
   verifyLocalRecordIntegrity,
 } from "../../src/data/downloader";
@@ -375,7 +376,9 @@ export default function RecordDetailScreen() {
     }
   };
 
-  const loadPreviewNow = useCallback(async (target: StoredRecord) => {
+  // `isCurrent` turns false once another record (or a saved copy) has taken over
+  // the screen, so a slow download can't put its file or error on the wrong one.
+  const loadPreviewNow = useCallback(async (target: StoredRecord, isCurrent: () => boolean = () => true) => {
     if (!target.file || target.file.snapshot || target.download_state === "verified") return;
     if (!target.file.sha256 || !(target.file.download_url || target.file.url)) return;
     setPreviewBusy(true);
@@ -383,15 +386,16 @@ export default function RecordDetailScreen() {
     try {
       const db = await getAppDb();
       const res = await fetchVerifiedPreview(db, target);
+      if (!isCurrent()) return;
       if (res.ok && res.path) {
         setPreviewPath(res.path);
       } else {
         setPreviewError(res.error || "Could not load document preview.");
       }
     } catch {
-      setPreviewError("Could not load document preview.");
+      if (isCurrent()) setPreviewError("Could not load document preview.");
     } finally {
-      setPreviewBusy(false);
+      if (isCurrent()) setPreviewBusy(false);
     }
   }, []);
 
@@ -399,6 +403,7 @@ export default function RecordDetailScreen() {
     let active = true;
     setPreviewPath(null);
     setPreviewError(null);
+    setPreviewBusy(false);
     if (!record || !record.file || record.file.snapshot || record.download_state === "verified") {
       return;
     }
@@ -412,8 +417,8 @@ export default function RecordDetailScreen() {
           setPreviewPath(cached);
           return;
         }
-        if (!shouldWarnCellular(target.file!.bytes)) {
-          await loadPreviewNow(target);
+        if (shouldAutoPreview(target.file!.bytes)) {
+          await loadPreviewNow(target, () => active);
         }
       } catch {
         // Non-fatal: user can still tap Save Offline or Load preview.
@@ -1185,7 +1190,7 @@ export default function RecordDetailScreen() {
                       reason={
                         previewError
                           ? `${previewError} Save Offline or try Text mode while offline.`
-                          : shouldWarnCellular(record.file.bytes)
+                          : !shouldAutoPreview(record.file.bytes)
                             ? `This file is ${formatMb(record.file.bytes)}. Tap Load preview or Save Offline to verify and open it, or use Text mode.`
                             : "Save this document offline or retry preview to verify its published SHA-256 before opening."
                       }

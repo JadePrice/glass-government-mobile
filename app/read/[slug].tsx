@@ -14,7 +14,7 @@ import { getAppDb } from "../../src/data/db";
 import {
   fetchVerifiedPreview,
   getExistingVerifiedPreview,
-  shouldWarnCellular,
+  shouldAutoPreview,
 } from "../../src/data/downloader";
 import { getRecord, getRecordPages, setLastReadPage } from "../../src/data/roomSync";
 import { CitePanel } from "../../src/reader/CitePanel";
@@ -183,7 +183,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
               const cached = await getExistingVerifiedPreview(db, rec);
               if (active && cached) {
                 setPreviewPath(cached);
-              } else if (!shouldWarnCellular(rec.file.bytes)) {
+              } else if (shouldAutoPreview(rec.file.bytes)) {
                 if (active) setPreviewBusy(true);
                 const fetched = await fetchVerifiedPreview(db, rec);
                 if (active && fetched.ok && fetched.path) {

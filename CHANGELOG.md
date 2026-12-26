@@ -6,6 +6,13 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Changed
+- **Library** is now the first tab, followed by Meetings, Search and Saved.
+- Opening a record loads its document preview by itself for files up to 50 MB (it was 25 MB). Larger files still show **Load preview** with the size, so a very big download never starts without a tap.
+
+### Fixed
+- If you leave one record for another while its preview is loading, the first record's file or error can no longer show up on the second.
+
 ## [0.4.5] - 2026-12-26
 
 ### Removed
