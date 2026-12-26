@@ -6,6 +6,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+## [0.4.6] - 2026-12-26
+
 ### Changed
 - **Library** is now the first tab, followed by Meetings, Search and Saved.
 - Opening a record loads its document preview by itself for files up to 50 MB (it was 25 MB). Larger files still show **Load preview** with the size, so a very big download never starts without a tap.
