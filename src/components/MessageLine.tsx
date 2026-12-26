@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
 import { StatusText } from "./StatusText";
@@ -14,7 +14,10 @@ export interface MessageLineProps {
   closeLabel?: string;
 }
 
-/** One line of feedback with a close button. */
+/**
+ * One line of feedback with a close button. When a message clears by itself its space
+ * stays, so the buttons around it do not move as someone reaches for them.
+ */
 export function MessageLine({
   message,
   tone = "ok",
@@ -27,21 +30,38 @@ export function MessageLine({
   const close = useRef(onClose);
   close.current = onClose;
 
+  const height = useRef(0);
+  const [heldHeight, setHeldHeight] = useState(0);
+
   useEffect(() => {
     if (!message || !autoHide) return;
-    const t = setTimeout(() => close.current(), MESSAGE_AUTO_HIDE_MS);
+    const t = setTimeout(() => {
+      setHeldHeight(height.current);
+      close.current();
+    }, MESSAGE_AUTO_HIDE_MS);
     return () => clearTimeout(t);
   }, [message, autoHide]);
 
-  if (!message) return null;
+  if (!message) {
+    return heldHeight > 0 ? <View testID="message-space" style={{ height: heldHeight }} /> : null;
+  }
   const ink = tone === "ok" ? status["ok-ink"] : tone === "bad" ? status["bad-ink"] : colors["ink-soft"];
   return (
-    <View style={styles.row}>
+    <View
+      testID="message-line"
+      style={styles.row}
+      onLayout={(e) => {
+        height.current = e.nativeEvent.layout.height;
+      }}
+    >
       <StatusText style={[styles.text, { color: ink, fontFamily: fontFamilies.display }]}>{message}</StatusText>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={closeLabel}
-        onPress={onClose}
+        onPress={() => {
+          setHeldHeight(0);
+          onClose();
+        }}
         style={[minTouchTargetStyle, styles.close]}
       >
         <Text style={[styles.x, { color: ink }]}>✕</Text>

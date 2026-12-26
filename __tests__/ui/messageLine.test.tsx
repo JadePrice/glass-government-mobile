@@ -29,6 +29,31 @@ describe("MessageLine", () => {
     await fireEvent.press(screen.getByRole("button", { name: "Close error" }));
     expect(badClosed).toHaveBeenCalledTimes(1);
   });
+
+  it("keeps its space when it clears by itself, and gives it back when closed", async () => {
+    function Line() {
+      const [message, setMessage] = React.useState<string | null>("Added to Favorites.");
+      return (
+        <>
+          <MessageLine message={message} autoHide onClose={() => setMessage(null)} />
+          <Text onPress={() => setMessage("Removed.")}>again</Text>
+        </>
+      );
+    }
+    await wrap(<Line />);
+    const layout = { nativeEvent: { layout: { x: 0, y: 0, width: 300, height: 48 } } };
+    await fireEvent(screen.getByTestId("message-line"), "layout", layout);
+    await act(async () => {
+      jest.advanceTimersByTime(MESSAGE_AUTO_HIDE_MS + 1);
+    });
+    expect(screen.queryByText("Added to Favorites.")).toBeNull();
+    expect(screen.getByTestId("message-space")).toHaveStyle({ height: 48 });
+
+    await fireEvent.press(screen.getByText("again"));
+    expect(screen.getByText("Removed.")).toBeTruthy();
+    await fireEvent.press(screen.getByRole("button", { name: "Close message" }));
+    expect(screen.queryByTestId("message-space")).toBeNull();
+  });
 });
 
 it("leaves a way back to a closed record notice", async () => {
