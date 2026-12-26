@@ -58,6 +58,7 @@ import type {
   PageTextEntry,
   StoredRecord,
 } from "../../src/types/contracts";
+import { StatusText } from "../../src/components/StatusText";
 
 type ReaderMode = "document" | "text" | "listen";
 
@@ -154,7 +155,7 @@ export default function RecordDetailScreen() {
   const { height: windowHeight } = useWindowDimensions();
   const layout = useLayout();
   const { slug, initialPage, initialMode } = readRouteParams();
-  const { colors, status, radii, fontFamilies, activeButtonStyle, textScale, defaultRecordView } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, textScale, defaultRecordView, starColor } = useTheme();
 
   const [loading, setLoading] = useState(true);
   // Focus management: when the full-screen reader closes, a screen reader's
@@ -787,7 +788,7 @@ export default function RecordDetailScreen() {
               !isDownloaded ? (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Save document offline"
+                  accessibilityLabel={downloadBusy ? "Downloading…" : `Save Offline (${formatMb(record.file.bytes)})`}
                   disabled={downloadBusy}
                   onPress={handleSaveOfflinePress}
                   style={[
@@ -813,7 +814,7 @@ export default function RecordDetailScreen() {
                 <>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel="Verify local file integrity now"
+                    accessibilityLabel="Verify integrity now"
                     onPress={() => {
                       void handleVerifyNow();
                     }}
@@ -885,7 +886,7 @@ export default function RecordDetailScreen() {
                   {
                     flexDirection: "row",
                     gap: 6,
-                    borderColor: focused ? colors.ink : favorite ? "#d49b00" : colors.rule,
+                    borderColor: focused ? colors.ink : favorite ? starColor : colors.rule,
                     backgroundColor: hovered ? colors.surface : colors["surface-sunk"],
                     borderRadius: radii.radius,
                   },
@@ -894,7 +895,7 @@ export default function RecordDetailScreen() {
             >
               {renderNavIcon(
                 favorite ? "star" : "star-outline",
-                favorite ? "#d49b00" : colors["ink-soft"],
+                favorite ? starColor : colors["ink-soft"],
                 18,
               )}
               <Text
@@ -909,7 +910,7 @@ export default function RecordDetailScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Save record to dossier"
+              accessibilityLabel="Save to Dossier"
               onPress={() => {
                 void openDossierModal();
               }}
@@ -935,7 +936,7 @@ export default function RecordDetailScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`Bookmark page ${currentPage}`}
+              accessibilityLabel={`Bookmark p. ${currentPage}`}
               onPress={() => {
                 void handleBookmarkPage();
               }}
@@ -961,26 +962,24 @@ export default function RecordDetailScreen() {
           </View>
 
           {statusMessage ? (
-            <Text
-              accessibilityLiveRegion="polite"
+            <StatusText
               style={[
                 styles.feedback,
                 { color: status["ok-ink"], fontFamily: fontFamilies.display },
               ]}
             >
               {statusMessage}
-            </Text>
+            </StatusText>
           ) : null}
           {statusError ? (
-            <Text
-              accessibilityLiveRegion="polite"
+            <StatusText
               style={[
                 styles.feedback,
                 { color: status["bad-ink"], fontFamily: fontFamilies.display },
               ]}
             >
               {statusError}
-            </Text>
+            </StatusText>
           ) : null}
         </View>
 
@@ -1102,7 +1101,7 @@ export default function RecordDetailScreen() {
                 <Pressable
                   ref={readerOpenerRef}
                   accessibilityRole="button"
-                  accessibilityLabel="Open the full-screen reader"
+                  accessibilityLabel="Open full screen"
                   accessibilityHint="Page controls, zoom and page text for this record."
                   onPress={() => {
                     returnFocusToOpener.current = true;
@@ -1123,22 +1122,21 @@ export default function RecordDetailScreen() {
                   <>
                     {viewerSource.isPreview && !previewBannerDismissed ? (
                       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                        <Text
-                          accessibilityLiveRegion="polite"
+                        <StatusText
                           style={[
                             styles.feedback,
                             { color: status["ok-ink"], fontFamily: fontFamilies.display, flex: 1 },
                           ]}
                         >
                           Temporary preview: matches published SHA-256. Save Offline to keep it on this device.
-                        </Text>
+                        </StatusText>
                         <Pressable
                           accessibilityRole="button"
                           accessibilityLabel="Hide temporary preview notice"
                           onPress={() => setPreviewBannerDismissed(true)}
                           style={[minTouchTargetStyle, { alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }]}
                         >
-                          <Text style={{ color: status["ok-ink"], fontSize: 16, fontWeight: "700" }}>✕</Text>
+                          <Text style={{ color: status["ok-ink"], fontSize: 16 * textScale, fontWeight: "700" }}>✕</Text>
                         </Pressable>
                       </View>
                     ) : null}
@@ -1305,7 +1303,7 @@ export default function RecordDetailScreen() {
                   <View style={styles.aidsRow}>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Decrease text size"
+                      accessibilityLabel="A-, smaller text"
                       onPress={() => setTextFontSize((s) => Math.max(13, s - 2))}
                       style={[
                         styles.aidBtn,
@@ -1328,7 +1326,7 @@ export default function RecordDetailScreen() {
                     </Pressable>
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel="Increase text size"
+                      accessibilityLabel="A+, larger text"
                       onPress={() => setTextFontSize((s) => Math.min(26, s + 2))}
                       style={[
                         styles.aidBtn,
@@ -1401,7 +1399,7 @@ export default function RecordDetailScreen() {
                           { color: colors.ink, fontFamily: fontFamilies.display },
                         ]}
                       >
-                        Prev
+                        Previous
                       </Text>
                     </Pressable>
 
@@ -1635,7 +1633,7 @@ export default function RecordDetailScreen() {
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Confirm download and verify"
+                accessibilityLabel="Download now"
                 onPress={() => {
                   void performDownload();
                 }}
@@ -1737,7 +1735,7 @@ export default function RecordDetailScreen() {
               />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Create dossier and save record"
+                accessibilityLabel="Create & Save"
                 onPress={async () => {
                   const name = newDossierName.trim();
                   if (!name) return;

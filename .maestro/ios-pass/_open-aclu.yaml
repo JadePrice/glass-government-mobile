@@ -17,7 +17,7 @@ appId: org.glassgovernment.mobile
 # The document comes first on this screen, and its checked preview opens in the
 # full-screen reader without saving. Flow 12 covers saving offline.
 - extendedWaitUntil:
-    visible: "Open the full-screen reader"
+    visible: "Open full screen"
     timeout: 30000
 - extendedWaitUntil:
     visible: "Temporary preview: .*|Offline copy.*"

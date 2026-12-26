@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
 
 const DEFAULT_DURATION_SECONDS = 180;
@@ -42,6 +42,18 @@ export function CommentPrepTimer({
     }, 1000);
     return () => clearInterval(id);
   }, [running]);
+
+  // Android speaks these two moments through accessibilityLiveRegion below; iOS ignores that.
+  useEffect(() => {
+    if (running && Platform.OS === "ios" && remaining === WARN_THRESHOLD_SECONDS) {
+      AccessibilityInfo.announceForAccessibilityWithOptions(`${WARN_THRESHOLD_SECONDS} seconds left`, { queue: true });
+    }
+  }, [remaining, running]);
+  useEffect(() => {
+    if (Platform.OS === "ios" && remaining === 0) {
+      AccessibilityInfo.announceForAccessibilityWithOptions("Time is up", { queue: true });
+    }
+  }, [remaining]);
 
   const isWarning = remaining <= WARN_THRESHOLD_SECONDS;
   const formatted = formatCommentTimer(remaining);

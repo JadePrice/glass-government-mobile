@@ -85,7 +85,7 @@ describe("PdfReader", () => {
     expect(screen.getByText("Page 2 of 5")).toBeTruthy();
     expect(announce).toHaveBeenLastCalledWith("Page 2 of 5");
     expect(screen.getByRole("image").props.accessibilityLabel).toBe(pageA11yLabel(2, 5, false));
-    expect(screen.getByRole("button", { name: "Page 2 has no text" }).props.accessibilityState).toEqual({ disabled: true });
+    expect(screen.getByRole("button", { name: "No text on this page, page 2" }).props.accessibilityState).toEqual({ disabled: true });
 
     // Next asks the viewer; the label doesn't move until the viewer reports.
     await fireEvent.press(screen.getByRole("button", { name: "Next page" }));
@@ -93,7 +93,7 @@ describe("PdfReader", () => {
     expect(screen.getByText("Page 2 of 5")).toBeTruthy();
     await act(async () => (calls.props as typeof props).onPageChanged(3, 5));
     expect(announce).toHaveBeenLastCalledWith("Page 3 of 5");
-    await fireEvent.press(screen.getByRole("button", { name: "Read page 3 as text" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Read this page as text, page 3" }));
     expect(onShowText).toHaveBeenCalledWith(3);
 
     // Zoom buttons are the pinch alternative.

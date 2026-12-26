@@ -7,15 +7,15 @@ name: "06 Dark mode and 150% text (A7, A9 at large text)"
 - repeat:
     times: 6
     while:
-      notVisible: "Larger text, now 150 percent"
+      notVisible: "A[+], larger text, now 150 percent"
     commands:
-      - tapOn: "Larger text, now .*"
+      - tapOn: "A[+], larger text, now .*"
 - takeScreenshot: 21-dark150-settings
 - runFlow: _wait-library.yaml
 - takeScreenshot: 15-dark150-library
 - runFlow: _open-aclu.yaml
 - takeScreenshot: 16-dark150-record-aclu
-- tapOn: "Open the full-screen reader"
+- tapOn: "Open full screen"
 - extendedWaitUntil:
     visible: "Close reader"
     timeout: 30000

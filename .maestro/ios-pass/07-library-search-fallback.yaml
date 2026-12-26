@@ -17,7 +17,15 @@ name: "07 Library search falls back like the website: Did you mean, no results"
 - extendedWaitUntil:
     notVisible: ".*Did you mean.*"
     timeout: 20000
-- assertVisible: "[0-9]+ of [0-9]+ records? match"
+# At large text a warning above the results can push the count off the screen.
+- scrollUntilVisible:
+    element: "[0-9]+ of [0-9]+ records? match"
+    direction: DOWN
+    timeout: 20000
+- scrollUntilVisible:
+    element: "Search the library.*"
+    direction: UP
+    timeout: 20000
 - tapOn: "Search the library.*"
 - eraseText: 40
 - inputText: "zzqxjv"

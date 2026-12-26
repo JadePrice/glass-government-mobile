@@ -16,6 +16,7 @@ import { resolveZip } from "../data/zipResolver";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
 import { useLayout } from "../theme/useLayout";
 import { useSheetTopInset } from "../theme/useSheetTopInset";
+import { StatusText } from "./StatusText";
 
 export interface OnboardingModalProps {
   visible: boolean;
@@ -31,7 +32,7 @@ const EMAIL_UPDATES_URL =
 export function OnboardingModal({ visible, onClose, mode = "welcome" }: OnboardingModalProps) {
   const editing = mode === "settings";
   const styles = useScaledStyles(baseStyles);
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, reduceMotion, textScale } = useTheme();
   const topInset = useSheetTopInset("fullScreen");
   const layout = useLayout();
 
@@ -174,7 +175,7 @@ export function OnboardingModal({ visible, onClose, mode = "welcome" }: Onboardi
   };
 
   return (
-    <Modal visible={visible} animationType="slide" onRequestClose={() => void handleDismiss()}>
+    <Modal visible={visible} animationType={reduceMotion ? "none" : "slide"} onRequestClose={() => void handleDismiss()}>
       <View style={[styles.root, { backgroundColor: colors["page-bg"], paddingTop: topInset }]}>
         <ScrollView
           contentContainerStyle={[
@@ -414,9 +415,9 @@ export function OnboardingModal({ visible, onClose, mode = "welcome" }: Onboardi
                 },
               ]}
             >
-              <Text style={{ color: status["ok-ink"], fontFamily: fontFamilies.body, fontSize: 13 }}>
+              <StatusText style={{ color: status["ok-ink"], fontFamily: fontFamilies.body, fontSize: 13 * textScale }}>
                 {notice}
-              </Text>
+              </StatusText>
             </View>
           ) : null}
 

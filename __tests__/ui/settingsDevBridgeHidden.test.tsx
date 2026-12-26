@@ -2,13 +2,8 @@ import React from "react";
 import { render, screen } from "@testing-library/react-native";
 
 // A store build: no __DEV__ and no EXPO_PUBLIC_GG_DEV_BRIDGE.
-jest.mock("../../src/dev/bridgeAvailable", () => ({
-  DEV_BRIDGE_AVAILABLE: false,
-  isDevBridgeAvailable: () => false,
-}));
-
 import SettingsScreen from "../../app/settings";
-import { DevBridgeProvider } from "../../src/dev/DevBridgeProvider";
+import { DevBridgeProvider } from "../../src/dev";
 import { ThemeProvider } from "../../src/theme/ThemeContext";
 
 jest.setTimeout(20000);

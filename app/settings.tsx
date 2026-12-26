@@ -6,8 +6,7 @@ import { FeedsAndExportsSheet } from "../src/components/FeedsAndExportsSheet";
 import { OnboardingModal } from "../src/components/OnboardingModal";
 import { WebsiteLink } from "../src/components/WebsiteLink";
 import { WipeLocalDataSection } from "../src/components/WipeLocalDataSection";
-import { DEV_BRIDGE_AVAILABLE } from "../src/dev/bridgeAvailable";
-import { useDevBridge } from "../src/dev/DevBridgeProvider";
+import { DevBridgeSection } from "../src/dev";
 import { getAppDb } from "../src/data/db";
 import { getStorageSummary } from "../src/data/downloader";
 import {
@@ -27,6 +26,7 @@ import {
   type ThemeMode,
 } from "../src/theme/ThemeContext";
 import { useLayout } from "../src/theme/useLayout";
+import { StatusText } from "../src/components/StatusText";
 
 const MODES: { mode: ThemeMode; label: string; hint: string }[] = [
   { mode: "system", label: "Match device", hint: "Follows the device's Light or Dark setting." },
@@ -84,8 +84,6 @@ export default function SettingsScreen() {
     setDefaultRecordView,
   } = useTheme();
   const layout = useLayout();
-  const { enabled: bridgeEnabled, status: bridgeStatus, url: bridgeUrl, setEnabled: setBridgeEnabled } =
-    useDevBridge();
   const [feedsOpen, setFeedsOpen] = useState(false);
   const [showSetup, setShowSetup] = useState(false);
   const [storageSummary, setStorageSummary] = useState<{ count: number; bytes: number } | null>(null);
@@ -212,7 +210,7 @@ export default function SettingsScreen() {
       <View style={styles.row}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Smaller text, now ${textScaleLabel(textScale)}`}
+          accessibilityLabel={`A−, smaller text, now ${textScaleLabel(textScale)}`}
           accessibilityHint="Decreases app text size by one step."
           accessibilityState={{ disabled: !canSmaller }}
           disabled={!canSmaller}
@@ -221,16 +219,17 @@ export default function SettingsScreen() {
         >
           <Text style={[styles.chipText, { color: colors.ink, fontFamily: fontFamilies.display }]}>A−</Text>
         </Pressable>
-        <Text
-          accessibilityLiveRegion="polite"
+        <StatusText
+          speakFirst={false}
+          spoken={`Text size ${textScaleLabel(textScale)}`}
           accessibilityLabel={`Text size ${textScaleLabel(textScale)}`}
           style={[styles.scaleValue, { color: colors.ink, fontFamily: fontFamilies.display }]}
         >
           {Math.round(textScale * 100)}%
-        </Text>
+        </StatusText>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Larger text, now ${textScaleLabel(textScale)}`}
+          accessibilityLabel={`A+, larger text, now ${textScaleLabel(textScale)}`}
           accessibilityHint="Increases app text size by one step."
           accessibilityState={{ disabled: !canLarger }}
           disabled={!canLarger}
@@ -369,7 +368,7 @@ export default function SettingsScreen() {
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Setup and interests"
+          accessibilityLabel="Setup & interests"
           accessibilityHint="Choose your place, watched topics, and update channels."
           onPress={() => setShowSetup(true)}
           style={chip(false)}
@@ -402,7 +401,7 @@ export default function SettingsScreen() {
           <WebsiteLink label="Visit glassgovernment.org" />
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Privacy and data"
+            accessibilityLabel="Privacy & data"
             accessibilityHint="Shows what the app collects, sends, and keeps on this device."
             onPress={() => openRoute("/privacy")}
             style={chip(false)}
@@ -413,7 +412,7 @@ export default function SettingsScreen() {
           </Pressable>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Feeds and exports"
+            accessibilityLabel="Feeds / Export"
             accessibilityHint="Opens RSS feeds and local dossier export options."
             onPress={() => setFeedsOpen(true)}
             style={chip(false)}
@@ -456,49 +455,7 @@ export default function SettingsScreen() {
         </Pressable>
       </View>
 
-      {DEV_BRIDGE_AVAILABLE ? (
-        <>
-          <Text accessibilityRole="header" style={[styles.heading, { color: colors.ink, fontFamily: fontFamilies.display }]}>
-            Developer testing
-          </Text>
-          <Text style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}>
-            {`Connects only to ${bridgeUrl} on this device so an automated test runner can inspect state and run checks. Off by default.`}
-          </Text>
-          <View style={styles.row}>
-            <Pressable
-              focusable
-              accessibilityRole="switch"
-              accessibilityLabel="Developer bridge"
-              accessibilityHint="Connects only to localhost for automated testing. Off by default."
-              accessibilityState={{ checked: bridgeEnabled }}
-              onPress={() => setBridgeEnabled(!bridgeEnabled)}
-              style={chip(bridgeEnabled)}
-            >
-              <Text
-                style={[
-                  styles.chipText,
-                  { color: colors.ink, fontFamily: fontFamilies.display },
-                  bridgeEnabled ? activeButtonStyle.text : null,
-                ]}
-              >
-                {bridgeEnabled ? "Developer bridge: On" : "Developer bridge: Off"}
-              </Text>
-            </Pressable>
-            {bridgeEnabled ? (
-              <Text
-                accessibilityLiveRegion="polite"
-                style={[styles.note, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
-              >
-                {bridgeStatus === "connected"
-                  ? "Connected to localhost"
-                  : bridgeStatus === "error"
-                    ? "Waiting for local bridge (retrying)"
-                    : "Connecting to localhost…"}
-              </Text>
-            ) : null}
-          </View>
-        </>
-      ) : null}
+      <DevBridgeSection />
 
       <WipeLocalDataSection />
 

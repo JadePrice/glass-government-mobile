@@ -24,6 +24,7 @@ import {
 import { fetchLiveMatter } from "../../../src/data/legisSync";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import type { Dossier, LiveMatterDetail } from "../../../src/types/contracts";
+import { StatusText } from "../../../src/components/StatusText";
 
 function readParams(): { jurisdiction: string; id: string } {
   try {
@@ -259,7 +260,7 @@ export default function MatterDetailScreen() {
           <View style={styles.actionsRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Save matter to dossier"
+              accessibilityLabel="Save to Dossier"
               onPress={() => {
                 void openDossierModal();
               }}
@@ -283,7 +284,7 @@ export default function MatterDetailScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Draft open records request for this matter"
+              accessibilityLabel="Draft records request for this matter"
               onPress={() => {
                 openRoute(
                   `/request/new?jurisdiction=${encodeURIComponent(jurisdiction)}&topic=${encodeURIComponent(matter.file || matter.title || "Legistar Matter")}&source=${encodeURIComponent(`matter:${jurisdiction}:${id}`)}`,
@@ -312,7 +313,7 @@ export default function MatterDetailScreen() {
             {matter.official_url && isAllowedExternalUrl(matter.official_url) ? (
               <Pressable
                 accessibilityRole="link"
-                accessibilityLabel="Open official Legistar matter page"
+                accessibilityLabel="Official Legistar page for this matter"
                 onPress={() => {
                   void openInSystemBrowser(matter.official_url!);
                 }}
@@ -339,15 +340,14 @@ export default function MatterDetailScreen() {
           </View>
 
           {actionMessage ? (
-            <Text
-              accessibilityLiveRegion="polite"
+            <StatusText
               style={[
                 styles.feedback,
                 { color: status["ok-ink"], fontFamily: fontFamilies.display },
               ]}
             >
               {actionMessage}
-            </Text>
+            </StatusText>
           ) : null}
         </View>
 
@@ -634,7 +634,7 @@ export default function MatterDetailScreen() {
               />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Create dossier and save matter"
+                accessibilityLabel="Create & Save"
                 onPress={async () => {
                   const name = newDossierName.trim();
                   if (!name) return;

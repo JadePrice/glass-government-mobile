@@ -78,6 +78,7 @@ import { renderNavIcon } from "../../../src/components/TabletNavRail";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
 import type { ReadingRoomCollectionMeta, SearchHit, StoredRecord } from "../../../src/types/contracts";
+import { StatusText } from "../../../src/components/StatusText";
 
 type OfflineFilter = "all" | "downloaded" | "favorites";
 
@@ -121,7 +122,7 @@ function navigateToRecord(slug: string, page?: number | null) {
 
 export default function LibraryScreen() {
   const styles = useScaledStyles(baseStyles);
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, starColor } = useTheme();
   const layout = useLayout();
   const [records, setRecords] = useState<StoredRecord[]>([]);
   const [favoriteSlugs, setFavoriteSlugs] = useState<Set<string>>(new Set());
@@ -563,13 +564,12 @@ export default function LibraryScreen() {
               {item.group}
             </Text>
             {item.notice && item.notice.length > 0 ? (
-              <Text
+              <StatusText
                 testID="library-search-notice"
-                accessibilityLiveRegion="polite"
                 style={[styles.searchNote, { color: colors["ink-soft"], fontFamily: fontFamilies.body }]}
               >
                 {item.notice.map((part) => (typeof part === "string" ? part : `"${part.text}"`)).join("")}
-              </Text>
+              </StatusText>
             ) : null}
             {(item.notice ?? []).map((part) =>
               typeof part === "string" ? null : (
@@ -594,15 +594,14 @@ export default function LibraryScreen() {
               ),
             )}
           </View>
-          <Text
-            accessibilityLiveRegion="polite"
+          <StatusText
             style={[
               styles.collectionCount,
               { color: colors["ink-soft"], fontFamily: fontFamilies.display },
             ]}
           >
             {item.countLine ?? `${item.count} ${item.count === 1 ? "record" : "records"}`}
-          </Text>
+          </StatusText>
         </View>
       );
     }
@@ -785,7 +784,7 @@ export default function LibraryScreen() {
                 {
                   justifyContent: "center",
                   alignItems: "center",
-                  borderColor: focused ? colors.ink : isFav ? "#d49b00" : colors.rule,
+                  borderColor: focused ? colors.ink : isFav ? starColor : colors.rule,
                   backgroundColor: hovered ? colors["surface-sunk"] : colors.surface,
                   borderRadius: radii.radiusPill,
                 },
@@ -794,7 +793,7 @@ export default function LibraryScreen() {
           >
             {renderNavIcon(
               isFav ? "star" : "star-outline",
-              isFav ? "#d49b00" : colors["ink-soft"],
+              isFav ? starColor : colors["ink-soft"],
               18,
             )}
           </Pressable>
@@ -902,7 +901,7 @@ export default function LibraryScreen() {
           {layout.isCompact ? <BrandMark height={24} /> : <View />}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Library menu: feeds, exports and sync"
+            accessibilityLabel={`${menuOpen ? "Close menu" : "Menu"}: feeds, exports and sync`}
             accessibilityState={{ expanded: menuOpen }}
             onPress={() => setMenuOpen((v) => !v)}
             style={[
@@ -924,7 +923,7 @@ export default function LibraryScreen() {
           <View style={styles.brandActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Feeds and exports"
+              accessibilityLabel="Feeds / Export"
               onPress={() => {
                 setMenuOpen(false);
                 setFeedsVisible(true);
@@ -950,7 +949,7 @@ export default function LibraryScreen() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Sync Reading Room catalog"
+              accessibilityLabel="Sync catalog"
               onPress={() => {
                 setMenuOpen(false);
                 void handleSync();
@@ -1122,7 +1121,7 @@ export default function LibraryScreen() {
           {!isHubMode ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Return to Collections hub"
+              accessibilityLabel="All collections"
               onPress={() => {
                 setSelectedCollection(null);
                 setShowAllRecords(false);
@@ -1467,7 +1466,7 @@ export default function LibraryScreen() {
             <View style={styles.hubFooter}>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel={`Browse all ${records.length} records`}
+                accessibilityLabel={`Browse all records (${records.length})`}
                 onPress={() => setShowAllRecords(true)}
                 style={[
                   styles.browseAllBtn,
@@ -1510,7 +1509,7 @@ export default function LibraryScreen() {
               <View style={styles.hubFooter}>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Show ${Math.min(RESULTS_PAGE, listTotal - shownCount)} more ${searching ? "results" : "records"}, ${listTotal - shownCount} left`}
+                  accessibilityLabel={`Show more ${searching ? "results" : "records"} (${listTotal - shownCount} left)`}
                   onPress={() => setShownCount((n) => n + RESULTS_PAGE)}
                   style={[
                     styles.browseAllBtn,

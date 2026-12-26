@@ -81,7 +81,7 @@ const TYPE_LABELS: Record<string, string> = {
 export default function PowerMapScreen() {
   const slug = readSlug();
   const styles = useScaledStyles(baseStyles);
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, reduceMotion } = useTheme();
   const layout = useLayout();
   const [map, setMap] = useState<PowerMap | null>(null);
   const [roomSlugs, setRoomSlugs] = useState<Set<string>>(new Set());
@@ -179,7 +179,7 @@ export default function PowerMapScreen() {
         {map.web_url ? (
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={`Open ${map.title} on glassgovernment.org`}
+            accessibilityLabel={`See the diagram on glassgovernment.org: ${map.title}`}
             onPress={() => void openSource(map.web_url)}
             style={[styles.linkBtn, minTouchTargetStyle]}
           >
@@ -301,7 +301,7 @@ export default function PowerMapScreen() {
 
       <Modal
         visible={openEdge !== null}
-        animationType="slide"
+        animationType={reduceMotion ? "none" : "slide"}
         presentationStyle="pageSheet"
         onRequestClose={() => setOpenEdge(null)}
       >
@@ -346,7 +346,7 @@ function EvidenceSheet({
       <View style={[styles.sheetBar, { borderBottomColor: colors.rule }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Close records"
+          accessibilityLabel="Done"
           onPress={onClose}
           style={[styles.linkBtn, minTouchTargetStyle]}
         >
@@ -424,7 +424,7 @@ function EvidenceItem({
         {inRoom && ev.room_slug ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Open this record in the app"
+            accessibilityLabel="Open record"
             onPress={() => onOpenRecord(ev.room_slug as string)}
             style={[styles.actionBtn, minTouchTargetStyle, { borderColor: colors.rule, borderRadius }]}
           >
@@ -434,7 +434,7 @@ function EvidenceItem({
         {canOpenSource ? (
           <Pressable
             accessibilityRole="link"
-            accessibilityLabel={`Open the source on ${hostOf(ev.url)}`}
+            accessibilityLabel={`${inRoom ? "Source on the web" : "Open source"}, ${hostOf(ev.url)}`}
             onPress={() => void openSource(ev.url)}
             style={[styles.actionBtn, minTouchTargetStyle, { borderColor: colors.rule, borderRadius }]}
           >

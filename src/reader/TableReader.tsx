@@ -15,6 +15,7 @@ import {
   type SortDir,
   type TableRow,
 } from "./contracts/tableOps";
+import { StatusText } from "../components/StatusText";
 
 /**
  * A saved, verified csv/tsv parsed with the engine's parser (ported, checked
@@ -75,9 +76,9 @@ export function TableReader({ uri, title, ext, bytes, read = readText, share, on
 
   if (tooLarge || error) {
     return (
-      <Text accessibilityRole="text" accessibilityLiveRegion="polite" style={[styles.message, { color: colors.ink, fontFamily: fontFamilies.body }]}>
+      <StatusText accessibilityRole="text" style={[styles.message, { color: colors.ink, fontFamily: fontFamilies.body }]}>
         {tooLarge ? TABLE_TOO_LARGE : error}
-      </Text>
+      </StatusText>
     );
   }
   if (!data) return <ActivityIndicator accessibilityLabel="Loading table" />;
@@ -98,9 +99,9 @@ export function TableReader({ uri, title, ext, bytes, read = readText, share, on
           placeholderTextColor={colors["ink-soft"]}
           style={[styles.input, minTouchTargetStyle, { borderColor: colors.rule, color: colors.ink, borderRadius: radii.radius, fontFamily: fontFamilies.body }]}
         />
-        <Text accessibilityRole="text" accessibilityLiveRegion="polite" style={{ color: colors["ink-soft"], fontFamily: fontFamilies.body }} testID="row-count">
+        <StatusText accessibilityRole="text" style={{ color: colors["ink-soft"], fontFamily: fontFamilies.body }} testID="row-count">
           {shown.length === data.rows.length ? `${data.rows.length} rows` : `${shown.length} of ${data.rows.length} rows`}
-        </Text>
+        </StatusText>
       </View>
       {citation ? (
         <View style={[styles.cite, { borderColor: status["warn-border"], backgroundColor: status["warn-bg"] }]}>
@@ -109,7 +110,7 @@ export function TableReader({ uri, title, ext, bytes, read = readText, share, on
           </Text>
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Share row citation"
+            accessibilityLabel="Share citation for this row"
             accessibilityHint="Opens the share sheet, which can copy it."
             onPress={() => void doShare(citation)}
             style={[styles.button, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius }]}

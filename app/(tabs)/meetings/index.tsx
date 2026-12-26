@@ -182,7 +182,7 @@ export function parseLiveUpcoming(raw: unknown): {
 
 export default function MeetingsScreen() {
   const styles = useScaledStyles(baseStyles);
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, starColor } = useTheme();
   const layout = useLayout();
   const [jurisdiction, setJurisdiction] = useState<JurisdictionSlug>("madison");
   const [jurisdictions, setJurisdictions] = useState<JurisdictionMeta[]>([
@@ -613,7 +613,7 @@ export default function MeetingsScreen() {
                 minTouchTargetStyle,
                 {
                   backgroundColor: hovered ? colors.surface : colors["surface-sunk"],
-                  borderColor: focused ? colors.ink : isStarred ? "#d49b00" : colors.rule,
+                  borderColor: focused ? colors.ink : isStarred ? starColor : colors.rule,
                   borderRadius: radii.radiusPill,
                 },
               ];
@@ -621,7 +621,7 @@ export default function MeetingsScreen() {
           >
             {renderNavIcon(
               isStarred ? "star" : "star-outline",
-              isStarred ? "#d49b00" : colors["ink-soft"],
+              isStarred ? starColor : colors["ink-soft"],
               20,
             )}
           </Pressable>
@@ -905,7 +905,7 @@ export default function MeetingsScreen() {
           <View style={styles.metaActions}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Feeds and exports"
+              accessibilityLabel="Feeds / Export"
               onPress={() => setFeedsVisible(true)}
               style={[
                 styles.refreshBtn,

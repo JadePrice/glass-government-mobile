@@ -5,6 +5,7 @@ import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeCo
 import { CitePanel } from "../reader/CitePanel";
 import { citeRecord, citationStyles } from "../reader/contracts/cite";
 import type { MobileFileSpec, RecordCitations } from "../types/contracts";
+import { StatusText } from "./StatusText";
 
 export interface ProvenanceHeaderProps {
   slug?: string | null;
@@ -327,7 +328,7 @@ export function ProvenanceHeader({
           {allowedSnapshotUrl ? (
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Open archived web page in browser"
+              accessibilityLabel="Open archived page in browser"
               onPress={() => {
                 void openExternalUrl(allowedSnapshotUrl);
               }}
@@ -373,7 +374,7 @@ export function ProvenanceHeader({
           <View style={styles.hashHeaderRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel={`SHA-256 hash ${shortHash(file.sha256)}. Tap to view full 64-character hash`}
+              accessibilityLabel={`File check, SHA-256: ${shortHash(file.sha256)}. Shows the full 64-character hash`}
               accessibilityState={{ expanded: hashExpanded }}
               onPress={() => setHashExpanded((prev) => !prev)}
               style={[
@@ -493,7 +494,7 @@ export function ProvenanceHeader({
 
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Copy or share SHA-256 hash"
+                accessibilityLabel="Copy / Share SHA-256 hash"
                 onPress={() => {
                   const text = file.view_sha256
                     ? `Original SHA-256: ${file.sha256}\nDerivative view_sha256: ${file.view_sha256}`
@@ -553,15 +554,14 @@ export function ProvenanceHeader({
       ) : null}
 
       {statusFeedback ? (
-        <Text
-          accessibilityLiveRegion="polite"
+        <StatusText
           style={[
             styles.feedback,
             { color: status["ok-ink"], fontFamily: fontFamilies.display },
           ]}
         >
           {statusFeedback}
-        </Text>
+        </StatusText>
       ) : null}
       </>
       ) : null}

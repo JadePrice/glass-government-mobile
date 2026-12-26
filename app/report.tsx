@@ -6,6 +6,7 @@ import { recentErrors, type LoggedError } from "../src/diagnostics/errorLog";
 import { buildReport, reportMailto } from "../src/diagnostics/report";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../src/theme/ThemeContext";
 import { useLayout } from "../src/theme/useLayout";
+import { StatusText } from "../src/components/StatusText";
 
 /** Settings, Report a problem. Shows the whole report; only the person sends it. */
 export default function ReportScreen() {
@@ -123,7 +124,7 @@ export default function ReportScreen() {
       </View>
 
       <View style={styles.row}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Email the report" onPress={() => void email()} style={button}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Email report" onPress={() => void email()} style={button}>
           <Text style={buttonText}>Email report</Text>
         </Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel="Share the report" onPress={() => void share()} style={button}>
@@ -131,9 +132,9 @@ export default function ReportScreen() {
         </Pressable>
       </View>
       {notice ? (
-        <Text accessibilityLiveRegion="polite" style={note}>
+        <StatusText style={note}>
           {notice}
-        </Text>
+        </StatusText>
       ) : null}
     </ScrollView>
   );

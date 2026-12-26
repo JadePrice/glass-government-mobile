@@ -77,6 +77,8 @@ export interface ThemeContextValue {
   setDefaultRecordView: (view: DefaultRecordViewPref) => void;
   colors: ThemeColors;
   status: StatusColors;
+  /** Filled star of a favorite or starred body. */
+  starColor: string;
   radii: {
     radius: number;
     radiusPill: number;
@@ -200,6 +202,8 @@ const CIVIC_LIGHT_COLORS: ThemeColors = {
   focus: "#0E5A9D",
   link: "#7B3D32",
   "page-link": "#7B3D32",
+  // Outlines of buttons and text boxes: at least 3 to 1.
+  rule: "rgba(41, 31, 24, 0.52)",
 };
 
 const CIVIC_DARK_COLORS: ThemeColors = {
@@ -209,7 +213,29 @@ const CIVIC_DARK_COLORS: ThemeColors = {
   focus: "#7ab3d6",
   link: "#eb8376",
   "page-link": "#eb8376",
+  rule: "rgba(232, 228, 221, 0.40)",
 };
+
+// Status text also sits straight on the page and on cards, so each ink reads
+// on those too (at least 4.5 to 1), not only on its own background.
+const CIVIC_LIGHT_STATUS: StatusColors = {
+  ...TOKENS.status,
+  "warn-ink": "#735a12",
+};
+
+const CIVIC_DARK_STATUS: StatusColors = {
+  "ok-bg": "#12291d",
+  "ok-border": "#6fb58d",
+  "ok-ink": "#a9dcbd",
+  "warn-bg": "#2e2408",
+  "warn-border": "#c9a640",
+  "warn-ink": "#f0d27a",
+  "bad-bg": "#3a1818",
+  "bad-border": "#d98a8a",
+  "bad-ink": "#f7b9b9",
+};
+
+const STAR_COLOR = { light: "#8f6400", dark: "#d49b00" } as const;
 
 export function resolveThemePalette(
   scheme: ResolvedColorScheme,
@@ -217,6 +243,7 @@ export function resolveThemePalette(
 ): {
   colors: ThemeColors;
   status: StatusColors;
+  starColor: string;
   activeButtonStyle: ActiveButtonStyle;
 } {
   if (palette === "colorblind") {
@@ -225,13 +252,15 @@ export function resolveThemePalette(
     return {
       colors,
       status,
+      starColor: STAR_COLOR[scheme],
       activeButtonStyle: resolveActiveButtonStyle(colors),
     };
   }
   const colors: ThemeColors = scheme === "dark" ? CIVIC_DARK_COLORS : CIVIC_LIGHT_COLORS;
   return {
     colors,
-    status: TOKENS.status,
+    status: scheme === "dark" ? CIVIC_DARK_STATUS : CIVIC_LIGHT_STATUS,
+    starColor: STAR_COLOR[scheme],
     activeButtonStyle: resolveActiveButtonStyle(colors),
   };
 }
@@ -255,6 +284,7 @@ const DEFAULT_CONTEXT: ThemeContextValue = {
   setDefaultRecordView: () => {},
   colors: DEFAULT_PALETTE.colors,
   status: DEFAULT_PALETTE.status,
+  starColor: DEFAULT_PALETTE.starColor,
   radii: {
     radius: parsePx(TOKENS.radii.radius, 6),
     radiusPill: parsePx(TOKENS.radii["radius-pill"], 4),
@@ -375,6 +405,7 @@ export function ThemeProvider({
       },
       colors: resolvedPalette.colors,
       status: resolvedPalette.status,
+      starColor: resolvedPalette.starColor,
       radii: {
         radius: parsePx(TOKENS.radii.radius, 6),
         radiusPill: parsePx(TOKENS.radii["radius-pill"], 4),

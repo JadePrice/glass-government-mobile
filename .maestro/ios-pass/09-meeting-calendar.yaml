@@ -26,11 +26,11 @@ name: "09 Meetings: list, calendar, Add to Calendar opens the system form"
 - tapOn: "List view"
 - tapOn: "Open meeting .*"
 - scrollUntilVisible:
-    element: "Add meeting to calendar"
+    element: "Add to Calendar"
     direction: DOWN
     timeout: 30000
     centerElement: true
-- tapOn: "Add meeting to calendar"
+- tapOn: "Add to Calendar"
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: 42a-after-add-to-calendar

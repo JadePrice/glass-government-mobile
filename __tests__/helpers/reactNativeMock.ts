@@ -9,6 +9,7 @@ export const AccessibilityInfo = {
   isReduceMotionEnabled: async () => false,
   addEventListener: () => ({ remove: () => {} }),
   announceForAccessibility: (_msg: string) => {},
+  announceForAccessibilityWithOptions: (_msg: string, _options: { queue?: boolean }) => {},
   setAccessibilityFocus: (_node: number) => {},
 };
 

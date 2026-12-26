@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from "react-native";
 import { readText } from "../data/files";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
+import { StatusText } from "../components/StatusText";
 
 /**
  * A saved, verified text file (txt, md, json, xml, html) shown verbatim:
@@ -65,9 +66,9 @@ export function TextReader({ uri, bytes, read = readText, onTooLarge }: TextRead
 
   if (tooLarge || error) {
     return (
-      <Text accessibilityRole="text" accessibilityLiveRegion="polite" style={[styles.message, { color: colors.ink, fontFamily: fontFamilies.body }]}>
+      <StatusText accessibilityRole="text" style={[styles.message, { color: colors.ink, fontFamily: fontFamilies.body }]}>
         {tooLarge ? TEXT_TOO_LARGE : error}
-      </Text>
+      </StatusText>
     );
   }
   if (text === null) return <ActivityIndicator accessibilityLabel="Loading text" />;

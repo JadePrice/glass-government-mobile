@@ -18,10 +18,7 @@ import {
 
 // A development build, where the developer bridge section is shown
 // (store builds: settingsDevBridgeHidden.test.tsx).
-jest.mock("../../src/dev/bridgeAvailable", () => ({
-  DEV_BRIDGE_AVAILABLE: true,
-  isDevBridgeAvailable: () => true,
-}));
+jest.mock("../../src/dev", () => jest.requireActual("../../src/dev/bridge"));
 
 jest.setTimeout(20000);
 
@@ -159,7 +156,7 @@ describe("SettingsScreen", () => {
     expect(screen.getByRole("radio", { name: "Dark" }).props.accessibilityState).toMatchObject({ selected: true, checked: true });
     await fireEvent.press(screen.getByRole("radio", { name: "Colorblind-safe" }));
     expect(screen.getByRole("radio", { name: "Colorblind-safe" }).props.accessibilityState).toMatchObject({ selected: true, checked: true });
-    await fireEvent.press(screen.getByRole("button", { name: "Larger text, now 115 percent" }));
+    await fireEvent.press(screen.getByRole("button", { name: "A+, larger text, now 115 percent" }));
     expect(screen.getByText("130%")).toBeTruthy();
     await fireEvent.press(screen.getByRole("radio", { name: "Single column" }));
     await fireEvent.press(screen.getByRole("radio", { name: "Large" }));

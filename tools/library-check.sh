@@ -124,7 +124,7 @@ shot 4-results
 if [ -n "$total" ] && [ "$total" -gt 20 ]; then
   if scroll_to 'Show more results \([0-9]+ left\)' 20 && dismiss_toast; then
     left=$((total - 20))
-    btn="Show $((left < 20 ? left : 20)) more results, $left left"
+    btn="Show more results ($left left)"
     if "$E" tap "$btn" >/dev/null; then
       sleep 2
       if [ "$total" -le 40 ]; then

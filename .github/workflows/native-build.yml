@@ -45,6 +45,9 @@ jobs:
           npx expo export --platform android --output-dir /tmp/gg-export-android
           npx expo export --platform ios --output-dir /tmp/gg-export-ios
 
+      - name: Check that the bundles do not contain the developer bridge
+        run: tools/check-no-dev-bridge.sh /tmp/gg-export-android /tmp/gg-export-ios
+
   android-debug-apk:
     name: Android Prebuild & Debug APK
     runs-on: ubuntu-latest

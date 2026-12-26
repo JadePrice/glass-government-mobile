@@ -124,7 +124,7 @@ export function ReadAloudBar({
               { color: colors.ink, fontFamily: fontFamilies.display },
             ]}
           >
-            Prev Page
+            Previous
           </Text>
         </Pressable>
 
@@ -178,7 +178,7 @@ export function ReadAloudBar({
               { color: colors.ink, fontFamily: fontFamilies.display },
             ]}
           >
-            Next Page
+            Next
           </Text>
         </Pressable>
       </View>

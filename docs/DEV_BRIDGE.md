@@ -4,7 +4,7 @@ An **LLM-agnostic, localhost-only** test bridge (`ws://127.0.0.1:8765` + `http:/
 
 ## Security & Privacy Posture
 
-- **Not in store builds:** The bridge exists only in development builds (`__DEV__`) or in a test build made with `EXPO_PUBLIC_GG_DEV_BRIDGE=1` set at build time (`src/dev/bridgeAvailable.ts`). Elsewhere the Developer testing section is hidden and no socket is ever opened. `.github/workflows/release.yml` forces the variable empty and fails if a `.env` file sets it.
+- **Not in store builds:** The bridge exists only in development builds (`__DEV__`) or in a test build made with `EXPO_PUBLIC_GG_DEV_BRIDGE=1` set at build time (`src/dev/index.ts`). Store builds do not contain its code; `tools/check-no-dev-bridge.sh` checks the bundle. `.github/workflows/release.yml` forces the variable empty and fails if a `.env` file sets it.
 - **Off by default:** The bridge does not open any socket until you explicitly enable **Settings → Developer testing → Developer bridge**.
 - **Loopback only:** `isLoopbackBridgeUrl()` in `src/dev/devBridge.ts` restricts connections strictly to `ws://127.0.0.1:<port>` or `ws://localhost:<port>`.
 - **Strict command allowlist:** `executeBridgeCommand()` accepts only the documented read/navigation/test commands below; arbitrary code execution is not supported.

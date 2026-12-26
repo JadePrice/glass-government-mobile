@@ -216,7 +216,7 @@ export function PdfReader({
         {onShowText ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={hasText ? `Read page ${page} as text` : `Page ${page} has no text`}
+            accessibilityLabel={hasText ? `Read this page as text, page ${page}` : `No text on this page, page ${page}`}
             accessibilityState={{ disabled: !hasText }}
             disabled={!hasText}
             onPress={() => onShowText(page)}
@@ -234,7 +234,7 @@ export function PdfReader({
         {canSpread ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={useSpread ? "Switch to single page view" : "Switch to two-page spread view"}
+            accessibilityLabel={useSpread ? "Spread: On. Switch to single page view" : "Switch to two-page spread view"}
             accessibilityState={{ selected: useSpread }}
             onPress={() => setSpread((v) => !v)}
             style={[

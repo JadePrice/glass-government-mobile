@@ -209,7 +209,7 @@ describe("Native routing & screen integration regressions", () => {
       );
     });
 
-    const optIn = findButtonByLabel(renderer.root, "Opt in to street address");
+    const optIn = findButtonByLabel(renderer.root, "Look up districts by street address");
     await act(async () => {
       optIn.props.onPress();
     });
@@ -219,7 +219,7 @@ describe("Native routing & screen integration regressions", () => {
       streetInput.props.onChangeText("210 Martin Luther King Jr Blvd");
     });
 
-    const submitBtn = findButtonByLabel(renderer.root, "Submit street address");
+    const submitBtn = findButtonByLabel(renderer.root, "Look up districts for this street address");
     await act(async () => {
       submitBtn.props.onPress();
     });

@@ -177,7 +177,7 @@ export function MeetingsCalendar({
           ]}
         >
           <Text style={[styles.navText, { color: colors.ink, fontFamily: fontFamilies.display }]}>
-            Prev
+            Previous
           </Text>
         </Pressable>
 
@@ -211,7 +211,7 @@ export function MeetingsCalendar({
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Jump to current month"
+            accessibilityLabel="Today"
             onPress={() => {
               const now = isoDateParts(new Date());
               setCursor({ year: now.year, month: now.month });
