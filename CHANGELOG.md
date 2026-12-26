@@ -6,6 +6,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+## [0.4.4] - 2026-12-25
+
 ### Added
 - Search understands common Spanish words, such as "policía" or "cámaras corporales", and shows the English words it also searched for. Records and the app itself are still in English.
 
