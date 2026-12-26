@@ -3,7 +3,7 @@ name: "08 Read aloud: plays, survives the Home button, pauses"
 ---
 - runFlow: _wait-library.yaml
 - runFlow: _open-aclu.yaml
-- tapOn: "Open the full-screen reader"
+- tapOn: "Open full screen"
 - extendedWaitUntil:
     visible: "Close reader"
     timeout: 30000

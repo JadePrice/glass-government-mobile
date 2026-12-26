@@ -28,6 +28,7 @@ import { openRoute } from "../../src/reader/nav";
 import { cancelFoiaFollowUp, scheduleFoiaFollowUp } from "../../src/reminders/foiaFollowUp";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../../src/theme/ThemeContext";
 import { useLayout } from "../../src/theme/useLayout";
+import { StatusText } from "../../src/components/StatusText";
 
 const RECORD_TYPE_CHOICES = [
   "Emails & correspondence",
@@ -61,7 +62,7 @@ function readQueryParams(): {
 export default function NewFoiaRequestScreen() {
   const params = readQueryParams();
   const styles = useScaledStyles(baseStyles);
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, textScale } = useTheme();
   const layout = useLayout();
 
   const [templates, setTemplates] = useState<FoiaAgencyTemplate[]>([...FALLBACK_FOIA_TEMPLATES]);
@@ -248,10 +249,10 @@ export default function NewFoiaRequestScreen() {
           marginTop: 10,
         }}
       >
-        <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 13, fontWeight: "700" }}>
+        <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 13 * textScale, fontWeight: "700" }}>
           Wisconsin Best Practice (not sent to agency)
         </Text>
-        <Text style={{ color: colors["ink-soft"], fontFamily: fontFamilies.body, fontSize: 13, marginTop: 4 }}>
+        <Text style={{ color: colors["ink-soft"], fontFamily: fontFamilies.body, fontSize: 13 * textScale, marginTop: 4 }}>
           {WI_OPEN_RECORDS_BEST_PRACTICE}
         </Text>
       </View>
@@ -408,7 +409,7 @@ export default function NewFoiaRequestScreen() {
       {editedManually ? (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Rebuild the letter from the choices above"
+          accessibilityLabel="Discard my edits and rebuild"
           onPress={() => setEditedManually(false)}
           style={[styles.btn, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius }]}
         >
@@ -419,16 +420,16 @@ export default function NewFoiaRequestScreen() {
       ) : null}
 
       {feedback ? (
-        <Text accessibilityLiveRegion="polite" style={[styles.note, { color: status["ok-ink"], fontFamily: fontFamilies.display }]}>
+        <StatusText style={[styles.note, { color: status["ok-ink"], fontFamily: fontFamilies.display }]}>
           {feedback}
-        </Text>
+        </StatusText>
       ) : null}
 
       <View style={styles.actions}>
         {!selectedTemplate.custodian_email?.trim() && selectedTemplate.portal_url?.trim() ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Open the agency's request form"
+            accessibilityLabel="Open Request Form for this agency"
             onPress={() => {
               void (async () => {
                 const url = selectedTemplate.portal_url!.trim();
@@ -450,7 +451,7 @@ export default function NewFoiaRequestScreen() {
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Send via Email"
+            accessibilityLabel="Send via Mail & Track"
             onPress={() => void sendByEmail()}
             style={[styles.btn, minTouchTargetStyle, activeButtonStyle.container, { borderRadius: radii.radius }]}
           >
@@ -461,7 +462,7 @@ export default function NewFoiaRequestScreen() {
         )}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Share or copy request"
+          accessibilityLabel="Share / Copy"
           onPress={() => {
             void Share.share({ message: `${subject}\n\n${body}`, title: subject });
           }}
@@ -483,7 +484,7 @@ export default function NewFoiaRequestScreen() {
         </Pressable>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="View saved requests"
+          accessibilityLabel="Open Saved requests"
           onPress={() => openRoute("/dossiers")}
           style={[styles.btn, minTouchTargetStyle, { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius }]}
         >

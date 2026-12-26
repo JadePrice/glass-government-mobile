@@ -32,7 +32,7 @@ it("shows the report and sends only what is shown, when asked", async () => {
   expect(screen.queryByText(/page failed/)).toBeNull();
   expect(open).not.toHaveBeenCalled();
 
-  await fireEvent.press(screen.getByRole("button", { name: "Email the report" }));
+  await fireEvent.press(screen.getByRole("button", { name: "Email report" }));
   const url = decodeURIComponent(String(open.mock.calls[0][0]));
   expect(url).toContain("The map is blank");
   expect(url).not.toContain("page failed");

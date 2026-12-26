@@ -1,14 +1,17 @@
 import React, { useEffect, useState } from "react";
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text } from "react-native";
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useColorScheme } from "react-native";
 import { appVersionLabel } from "../appInfo";
+import { StatusText } from "../components/StatusText";
 import { logError, scrub } from "./errorLog";
 import { buildReport, REPORT_EMAIL, reportMailto } from "./report";
 
 /**
  * Shown instead of a blank screen when a screen fails to draw. It replaces the
- * whole app, theme included, so it uses plain fixed colors.
+ * whole app, theme included, so it uses plain fixed colors,
+ * light or dark to match the device.
  */
 export function CrashScreen({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  const styles = useColorScheme() === "dark" ? darkStyles : lightStyles;
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
     void logError(error);
@@ -45,16 +48,19 @@ export function CrashScreen({ error, retry }: { error: Error; retry: () => Promi
       <Pressable accessibilityRole="button" onPress={() => void email()} style={styles.button}>
         <Text style={styles.buttonText}>Email a report</Text>
       </Pressable>
-      {notice ? <Text style={styles.text}>{notice}</Text> : null}
+      {notice ? <StatusText style={styles.text}>{notice}</StatusText> : null}
     </ScrollView>
   );
 }
 
-const styles = StyleSheet.create({
-  page: { flex: 1, backgroundColor: "#f7f5f0" },
+const makeStyles = (page: string, ink: string) => StyleSheet.create({
+  page: { flex: 1, backgroundColor: page },
   body: { padding: 24, paddingTop: 96, gap: 16 },
-  title: { fontSize: 22, fontWeight: "700", color: "#1d1b18" },
-  text: { fontSize: 16, lineHeight: 23, color: "#1d1b18" },
-  button: { minHeight: 48, borderWidth: 1, borderColor: "#1d1b18", borderRadius: 6, padding: 12, justifyContent: "center" },
-  buttonText: { fontSize: 16, fontWeight: "700", color: "#1d1b18" },
+  title: { fontSize: 22, fontWeight: "700", color: ink },
+  text: { fontSize: 16, lineHeight: 23, color: ink },
+  button: { minHeight: 48, borderWidth: 1, borderColor: ink, borderRadius: 6, padding: 12, justifyContent: "center" },
+  buttonText: { fontSize: 16, fontWeight: "700", color: ink },
 });
+
+const lightStyles = makeStyles("#f7f5f0", "#1d1b18");
+const darkStyles = makeStyles("#191511", "#e8e4dd");

@@ -55,11 +55,19 @@
           "backgroundColor": "#f7f5f0",
           "ios": {
             "image": "./assets/splash-ios.png",
-            "imageWidth": 320
+            "imageWidth": 320,
+            "dark": {
+              "image": "./assets/splash-ios-dark.png",
+              "backgroundColor": "#191511"
+            }
           },
           "android": {
             "image": "./assets/splash-icon.png",
-            "imageWidth": 288
+            "imageWidth": 288,
+            "dark": {
+              "image": "./assets/splash-icon-dark.png",
+              "backgroundColor": "#191511"
+            }
           }
         }
       ],

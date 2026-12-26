@@ -52,6 +52,7 @@ import {
   useScaledStyles,
 } from "../../../src/theme/ThemeContext";
 import type { Dossier, DossierItem, StoredRecord } from "../../../src/types/contracts";
+import { StatusText } from "../../../src/components/StatusText";
 
 interface StarredBodyRow {
   jurisdiction: string;
@@ -329,15 +330,14 @@ export default function DossiersScreen() {
               },
             ]}
           >
-            <Text
-              accessibilityLiveRegion="polite"
+            <StatusText
               style={[
                 styles.feedbackText,
                 { color: status["ok-ink"], fontFamily: fontFamilies.display },
               ]}
             >
               {feedback}
-            </Text>
+            </StatusText>
           </View>
         ) : null}
 
@@ -741,7 +741,7 @@ export default function DossiersScreen() {
           <View style={styles.exportRow}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Export dossiers as JSON"
+              accessibilityLabel="Export JSON of your dossiers"
               onPress={() => {
                 void handleExport();
               }}
@@ -767,7 +767,7 @@ export default function DossiersScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Import dossiers from JSON"
+              accessibilityLabel="Import JSON of dossiers"
               onPress={() => {
                 void handleImport();
               }}
@@ -899,7 +899,7 @@ export default function DossiersScreen() {
             </Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="New open records request"
+              accessibilityLabel="New Request for open records"
               onPress={() => openRoute("/request/new")}
               style={[
                 styles.smallBtn,
@@ -936,7 +936,7 @@ export default function DossiersScreen() {
                   {req.status === "draft" ? (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={`Mark ${req.subject} as sent`}
+                      accessibilityLabel={`Mark sent: ${req.subject}`}
                       onPress={() => {
                         void (async () => {
                           const db = await getAppDb();
@@ -960,7 +960,7 @@ export default function DossiersScreen() {
                   {req.attached_pdf_uri ? (
                     <Pressable
                       accessibilityRole="button"
-                      accessibilityLabel={`Open response PDF for ${req.subject}`}
+                      accessibilityLabel={`${missingPdfId === req.id ? "PDF missing, attach it again" : "Open PDF"}: response to ${req.subject}`}
                       onPress={() => {
                         void (async () => {
                           const uri = await attachmentUri(req.attached_pdf_uri!).catch(() => null);
@@ -981,7 +981,7 @@ export default function DossiersScreen() {
                   ) : null}
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Attach response PDF to ${req.subject}`}
+                    accessibilityLabel={`${req.attached_pdf_uri ? "Replace PDF" : "Attach PDF"}: response to ${req.subject}`}
                     onPress={() => {
                       void (async () => {
                         try {
@@ -1087,7 +1087,7 @@ export default function DossiersScreen() {
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Stop watching ${ws.query}`}
+                  accessibilityLabel={`Unwatch ${ws.query}`}
                   onPress={() => {
                     void (async () => {
                       const db = await getAppDb();
@@ -1382,12 +1382,16 @@ const baseStyles = StyleSheet.create({
   },
   dossierTop: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "flex-start",
     justifyContent: "space-between",
     gap: 8,
   },
+  // The row wraps: at large text sizes the buttons go below the words.
   dossierTitleBtn: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 200,
     justifyContent: "center",
     gap: 2,
   },
@@ -1401,6 +1405,7 @@ const baseStyles = StyleSheet.create({
   },
   dossierActions: {
     flexDirection: "row",
+    flexWrap: "wrap",
     gap: 6,
   },
   smallBtn: {
@@ -1435,12 +1440,15 @@ const baseStyles = StyleSheet.create({
     borderWidth: 1,
     padding: 10,
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,
   },
   itemMain: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 200,
     justifyContent: "center",
     gap: 2,
   },
@@ -1476,6 +1484,7 @@ const baseStyles = StyleSheet.create({
   },
   starredRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     paddingVertical: 8,
@@ -1483,7 +1492,9 @@ const baseStyles = StyleSheet.create({
     gap: 8,
   },
   starredInfo: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 200,
     gap: 2,
   },
   starredName: {

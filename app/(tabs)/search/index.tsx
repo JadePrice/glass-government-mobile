@@ -86,7 +86,7 @@ function navigateToHit(hit: SearchHit) {
 
 export default function SearchScreen() {
   const styles = useScaledStyles(baseStyles);
-  const { colors, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, radii, fontFamilies, activeButtonStyle, starColor } = useTheme();
   const layout = useLayout();
   const params = useRouteParams();
   const [query, setQuery] = useState("");
@@ -303,7 +303,7 @@ export default function SearchScreen() {
                 accessibilityRole="button"
                 accessibilityLabel={
                   savedSearches.some((s) => s.query.toLowerCase() === query.trim().toLowerCase())
-                    ? `Stop watching ${query.trim()}`
+                    ? `Watching ${query.trim()}`
                     : `Watch search ${query.trim()}`
                 }
                 onPress={() => {
@@ -323,7 +323,7 @@ export default function SearchScreen() {
                     borderColor: savedSearches.some(
                       (s) => s.query.toLowerCase() === query.trim().toLowerCase(),
                     )
-                      ? "#d49b00"
+                      ? starColor
                       : colors.rule,
                     backgroundColor: colors.surface,
                     borderRadius: radii.radius,

@@ -360,7 +360,7 @@ describe("ZipFinderModal", () => {
     // Opt-in street lookup
     const optInBtn = findButtonByLabel(
       renderer.root,
-      "Opt in to street address district lookup",
+      "Look up districts by street address",
     );
     await act(async () => {
       optInBtn.props.onPress();
@@ -373,7 +373,7 @@ describe("ZipFinderModal", () => {
     });
     const submitAddr = findButtonByLabel(
       renderer.root,
-      "Submit street address for district lookup",
+      "Look up districts for this street address",
     );
     await act(async () => {
       submitAddr.props.onPress();
@@ -453,7 +453,7 @@ describe("ProvenanceHeader", () => {
     expect(initial).toContain("Derivative viewing copy");
     expect(initial).not.toContain(originalHash);
 
-    const hashBtn = findButtonByLabel(renderer.root, "SHA-256 hash");
+    const hashBtn = findButtonByLabel(renderer.root, "File check, SHA-256");
     assertMinTouchTarget(hashBtn);
     await act(async () => {
       hashBtn.props.onPress();
@@ -548,7 +548,7 @@ describe("ProvenanceHeader", () => {
     expect(text).toContain("Archived web page (WACZ, captured 2026-01-31 from wayback).");
     expect(text).not.toContain("—");
 
-    const openBtn = findButtonByLabel(renderer.root, "Open archived web page in browser");
+    const openBtn = findButtonByLabel(renderer.root, "Open archived page in browser");
     assertMinTouchTarget(openBtn);
     await act(async () => {
       openBtn.props.onPress();

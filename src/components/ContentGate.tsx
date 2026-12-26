@@ -31,7 +31,7 @@ export interface ContentGateProps {
 
 export function ContentGate({ gate, notice, children, onUnlock }: ContentGateProps) {
   const styles = useScaledStyles(baseStyles);
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, textScale } = useTheme();
   const [unlocked, setUnlocked] = useState(false);
   const [noticeDismissed, setNoticeDismissed] = useState(false);
 
@@ -156,7 +156,7 @@ export function ContentGate({ gate, notice, children, onUnlock }: ContentGatePro
               onPress={() => setNoticeDismissed(true)}
               style={[minTouchTargetStyle, { alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }]}
             >
-              <Text style={{ color: status["warn-ink"], fontSize: 16, fontWeight: "700" }}>✕</Text>
+              <Text style={{ color: status["warn-ink"], fontSize: 16 * textScale, fontWeight: "700" }}>✕</Text>
             </Pressable>
           </View>
           {notice.lead ? (

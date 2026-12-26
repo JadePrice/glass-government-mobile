@@ -1,6 +1,7 @@
 import React from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
+import { StatusText } from "../components/StatusText";
 
 /**
  * The reader's fallback, after the web engine's contract: when a renderer
@@ -29,13 +30,12 @@ export function Fallback({ message, actions = [] }: FallbackProps) {
       style={[styles.box, { backgroundColor: status["warn-bg"], borderColor: status["warn-border"], borderRadius: radii.radius }]}
       testID="reader-fallback"
     >
-      <Text
+      <StatusText
         accessibilityRole="text"
-        accessibilityLiveRegion="polite"
         style={[styles.message, { color: status["warn-ink"], fontFamily: fontFamilies.body }]}
       >
         {message}
-      </Text>
+      </StatusText>
       {actions.length > 0 ? (
         <View style={styles.actions}>
           {actions.map((a) => (

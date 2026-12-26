@@ -10,6 +10,7 @@ import {
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
 import { useSheetTopInset } from "../theme/useSheetTopInset";
 import { openAllowedWebsite } from "./WebsiteLink";
+import { StatusText } from "./StatusText";
 
 export interface ExportActionItem {
   id: string;
@@ -34,7 +35,7 @@ export function FeedsAndExportsSheet({
   exportActions = [],
 }: FeedsAndExportsSheetProps) {
   const styles = useScaledStyles(baseStyles);
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, reduceMotion } = useTheme();
   const topInset = useSheetTopInset("pageSheet");
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -76,7 +77,7 @@ export function FeedsAndExportsSheet({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
@@ -110,8 +111,7 @@ export function FeedsAndExportsSheet({
 
         <ScrollView contentContainerStyle={styles.content}>
           {notice ? (
-            <Text
-              accessibilityLiveRegion="polite"
+            <StatusText
               style={[
                 styles.notice,
                 {
@@ -124,7 +124,7 @@ export function FeedsAndExportsSheet({
               ]}
             >
               {notice}
-            </Text>
+            </StatusText>
           ) : null}
 
           {exportActions.length > 0 ? (
@@ -201,7 +201,7 @@ export function FeedsAndExportsSheet({
                 <View style={styles.feedButtons}>
                   <Pressable
                     accessibilityRole="button"
-                    accessibilityLabel={`Share or copy URL for ${feed.title}`}
+                    accessibilityLabel={`Share / Copy URL for ${feed.title}`}
                     onPress={() => {
                       void handleShareFeedUrl(feed);
                     }}

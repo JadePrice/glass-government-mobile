@@ -108,7 +108,7 @@ describe("power map screen", () => {
     const r = await render();
     await act(async () => byLabel(r.root, /^Flock Safety contracts with/)!.props.onPress());
     expect(texts(r.root)).toContain("“no cost agreement”");
-    await act(async () => byLabel(r.root, "Open this record in the app")!.props.onPress());
+    await act(async () => byLabel(r.root, "Open record")!.props.onPress());
     expect(mockPush).toHaveBeenCalledWith("/record/dcso");
   });
 });

@@ -76,6 +76,8 @@ jobs:
             -archivePath "$RUNNER_TEMP/gg.xcarchive" \
             CODE_SIGNING_ALLOWED=NO \
             archive
+          cd ..
+          tools/check-no-dev-bridge.sh "$RUNNER_TEMP/gg.xcarchive/Products/Applications/GlassGovernment.app/main.jsbundle"
           tar -C "$RUNNER_TEMP" -czf "$RUNNER_TEMP/gg.xcarchive.tgz" gg.xcarchive
       - uses: actions/upload-artifact@v7
         with:

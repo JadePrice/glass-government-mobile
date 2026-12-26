@@ -9,15 +9,15 @@ name: "11 Wipe all local data removes saved work, then the Library syncs again"
     direction: DOWN
     timeout: 60000
 - tapOn: "Wipe all local data"
-- tapOn: "Confirm wipe all local data"
+- tapOn: "Wipe everything on this device"
 - extendedWaitUntil:
-    notVisible: "Confirm wipe all local data"
+    notVisible: "Wipe everything on this device"
     timeout: 30000
 - takeScreenshot: 60-wiped
 - runFlow: _wait-library.yaml
 - tapOn: "Saved tab"
 - scrollUntilVisible:
-    element: "New open records request"
+    element: "New Request for open records"
     direction: DOWN
     timeout: 30000
 - assertNotVisible: "Delete request .*"

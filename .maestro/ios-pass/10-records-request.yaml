@@ -4,12 +4,12 @@ name: "10 Records request: write a letter and save it as a draft (sends nothing)
 - runFlow: _wait-library.yaml
 - tapOn: "Saved tab"
 - scrollUntilVisible:
-    element: "New open records request"
+    element: "New Request for open records"
     direction: DOWN
     timeout: 30000
     # At large text the button can sit half under the tab bar.
     centerElement: true
-- tapOn: "New open records request"
+- tapOn: "New Request for open records"
 - waitForAnimationToEnd:
     timeout: 5000
 - takeScreenshot: 49-after-new-request
@@ -21,7 +21,7 @@ name: "10 Records request: write a letter and save it as a draft (sends nothing)
 - repeat:
     times: 15
     while:
-      notVisible: "View saved requests"
+      notVisible: "Open Saved requests"
     commands:
       - swipe:
           start: "1%,75%"
@@ -37,12 +37,12 @@ name: "10 Records request: write a letter and save it as a draft (sends nothing)
 - repeat:
     times: 15
     while:
-      notVisible: "View saved requests"
+      notVisible: "Open Saved requests"
     commands:
       - swipe:
           start: "1%,75%"
           end: "1%,35%"
-- tapOn: "View saved requests"
+- tapOn: "Open Saved requests"
 - scrollUntilVisible:
     element: "Delete request .*"
     direction: DOWN

@@ -46,6 +46,7 @@ import type {
   StaticMeetingEvent,
   StaticMeetingItem,
 } from "../../../src/types/contracts";
+import { StatusText } from "../../../src/components/StatusText";
 
 function readParams(): { jurisdiction: string; id: string } {
   try {
@@ -123,7 +124,7 @@ export function normalizeVotes(raw: unknown): RollCallVoteRow[] {
 export default function MeetingDetailScreen() {
   const styles = useScaledStyles(baseStyles);
   const { jurisdiction, id } = readParams();
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, textScale } = useTheme();
 
   const [loading, setLoading] = useState(true);
   const [staticEvent, setStaticEvent] = useState<StaticMeetingEvent | null>(null);
@@ -415,7 +416,7 @@ export default function MeetingDetailScreen() {
           <View style={styles.actionGrid}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Export meeting as ICS calendar file"
+              accessibilityLabel="Export .ics calendar file"
               onPress={() => {
                 const ev: StaticMeetingEvent = {
                   jurisdiction,
@@ -455,7 +456,7 @@ export default function MeetingDetailScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Open meeting Atom feeds and exports"
+              accessibilityLabel="Feeds / Export for this meeting"
               onPress={() => setFeedsModalOpen(true)}
               style={[
                 styles.actionBtn,
@@ -479,7 +480,7 @@ export default function MeetingDetailScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Add meeting to calendar"
+              accessibilityLabel="Add to Calendar"
               onPress={() => {
                 void handleAddToCalendar();
               }}
@@ -506,7 +507,7 @@ export default function MeetingDetailScreen() {
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={
-                reminderSet ? "Cancel local reminder" : "Set local meeting reminder"
+                reminderSet ? "Reminder set. Cancel it" : "Remind me about this meeting"
               }
               accessibilityState={{ selected: reminderSet }}
               onPress={() => {
@@ -537,7 +538,7 @@ export default function MeetingDetailScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Save meeting to dossier"
+              accessibilityLabel="Save to Dossier"
               onPress={() => {
                 void openDossierModal();
               }}
@@ -563,7 +564,7 @@ export default function MeetingDetailScreen() {
 
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Draft open records request for this meeting"
+              accessibilityLabel="Draft records request for this meeting"
               onPress={() => {
                 openRoute(
                   `/request/new?jurisdiction=${encodeURIComponent(jurisdiction)}&topic=${encodeURIComponent(liveDetail?.body_name || staticEvent?.body || "Public Meeting")}&source=${encodeURIComponent(`meeting:${jurisdiction}:${id}`)}`,
@@ -592,7 +593,7 @@ export default function MeetingDetailScreen() {
             {officialUrl && isAllowedExternalUrl(officialUrl) ? (
               <Pressable
                 accessibilityRole="link"
-                accessibilityLabel="Open official Legistar meeting page"
+                accessibilityLabel="Official Legistar page for this meeting"
                 onPress={() => {
                   void openExternal(officialUrl);
                 }}
@@ -619,15 +620,14 @@ export default function MeetingDetailScreen() {
           </View>
 
           {actionMessage ? (
-            <Text
-              accessibilityLiveRegion="polite"
+            <StatusText
               style={[
                 styles.feedback,
                 { color: status["ok-ink"], fontFamily: fontFamilies.display },
               ]}
             >
               {actionMessage}
-            </Text>
+            </StatusText>
           ) : null}
         </View>
 
@@ -714,7 +714,7 @@ export default function MeetingDetailScreen() {
               {madisonRegUrl && isAllowedExternalUrl(madisonRegUrl) ? (
                 <Pressable
                   accessibilityRole="link"
-                  accessibilityLabel="Open official public comment registration form"
+                  accessibilityLabel={jurisdiction === "dane" ? "Hybrid Zoom / Registration" : "Register to speak / comment"}
                   onPress={() => {
                     void openExternal(madisonRegUrl);
                   }}
@@ -754,7 +754,7 @@ export default function MeetingDetailScreen() {
               {watchUrl && isAllowedExternalUrl(watchUrl) ? (
                 <Pressable
                   accessibilityRole="link"
-                  accessibilityLabel="Watch meeting livestream or video"
+                  accessibilityLabel="Watch meeting / Zoom link"
                   onPress={() => {
                     void openExternal(watchUrl);
                   }}
@@ -825,7 +825,7 @@ export default function MeetingDetailScreen() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Save comment notes"
+              accessibilityLabel="Save notes"
               onPress={() => {
                 void getAppDb()
                   .then((db) => saveMeetingNote(db, jurisdiction, id, commentNote))
@@ -845,7 +845,7 @@ export default function MeetingDetailScreen() {
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Copy comment notes"
+              accessibilityLabel="Copy notes"
               onPress={() => {
                 void Share.share({ message: commentNote }).catch(() => {});
               }}
@@ -864,9 +864,9 @@ export default function MeetingDetailScreen() {
               </Text>
             </Pressable>
             {noteSavedMsg ? (
-              <Text style={{ color: status["ok-ink"], fontFamily: fontFamilies.display, fontSize: 13 }}>
+              <StatusText style={{ color: status["ok-ink"], fontFamily: fontFamilies.display, fontSize: 13 * textScale }}>
                 {noteSavedMsg}
-              </Text>
+              </StatusText>
             ) : null}
           </View>
           <CommentPrepTimer />
@@ -1259,7 +1259,7 @@ export default function MeetingDetailScreen() {
               />
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Create dossier and save meeting"
+                accessibilityLabel="Create & Save"
                 onPress={async () => {
                   const name = newDossierName.trim();
                   if (!name) return;

@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { Text, View } from "react-native";
 import { ThemeProvider, useTheme, type ThemePrefs } from "../src/theme/ThemeContext";
-import { DevBridgeProvider } from "../src/dev/DevBridgeProvider";
+import { DevBridgeProvider } from "../src/dev";
 import { OnboardingModal } from "../src/components/OnboardingModal";
 import { getAppDb } from "../src/data/db";
 import { isOnboardingComplete } from "../src/data/onboarding";

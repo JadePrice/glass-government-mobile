@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { WebsiteLink } from "../src/components/WebsiteLink";
 import { useScaledStyles, useTheme } from "../src/theme/ThemeContext";
 import { useLayout } from "../src/theme/useLayout";
+import { devPrivacyLines } from "../src/dev";
 
 export default function PrivacyScreen() {
   const styles = useScaledStyles(baseStyles);
@@ -94,7 +95,7 @@ export default function PrivacyScreen() {
         "Saved dossiers, favorites, starred bodies, watched searches, meeting comment notes, and open records request drafts with any PDF you attach.",
         "Your settings, the ZIP code you enter at setup, and your last five Library searches. Searches run on your device.",
         "Open records requests are handed off to your own email app or share sheet; nothing is stored on our servers.",
-        "Store builds have no developer bridge. Test builds can include one, off by default, that connects only to this device (127.0.0.1).",
+        ...devPrivacyLines,
         "Your phone's own backup or phone-to-phone transfer may copy this data, for example to iCloud. We never receive it.",
         "Settings -> Wipe all local data deletes the local database, saved files, reminders, and preferences. Meetings you added to your calendar and files you exported stay where you put them.",
       ])}

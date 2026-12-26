@@ -3,6 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
 import { getAppDb } from "../data/db";
 import { wipeAllLocalData } from "../data/dossiers";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../theme/ThemeContext";
+import { StatusText } from "./StatusText";
 
 /**
  * "Wipe all local data" with its confirmation. Lives in Settings, away from
@@ -63,12 +64,11 @@ export function WipeLocalDataSection() {
         </Text>
       </Pressable>
       {feedback ? (
-        <Text
-          accessibilityLiveRegion="polite"
+        <StatusText
           style={[styles.body, { color: colors.ink, fontFamily: fontFamilies.display }]}
         >
           {feedback}
-        </Text>
+        </StatusText>
       ) : null}
 
       <Modal visible={confirmOpen} transparent animationType="fade" onRequestClose={() => setConfirmOpen(false)}>
@@ -106,7 +106,7 @@ export function WipeLocalDataSection() {
               </Pressable>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Confirm wipe all local data"
+                accessibilityLabel="Wipe everything on this device"
                 accessibilityHint="Permanently deletes all local dossiers, bookmarks, favorites, and offline files."
                 accessibilityState={{ disabled: busy }}
                 disabled={busy}

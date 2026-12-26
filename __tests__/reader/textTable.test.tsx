@@ -51,7 +51,7 @@ describe("TableReader", () => {
     await fireEvent.press(cell);
     expect(screen.getByRole("button", { name: "Amount: 25, row 2" }).props.accessibilityState).toEqual({ selected: true });
     expect(screen.getByText("Contracts, Row 2 (Amount: 25)")).toBeTruthy();
-    await fireEvent.press(screen.getByRole("button", { name: "Share row citation" }));
+    await fireEvent.press(screen.getByRole("button", { name: "Share citation for this row" }));
     expect(share).toHaveBeenCalledWith("Contracts, Row 2 (Amount: 25)");
   });
 

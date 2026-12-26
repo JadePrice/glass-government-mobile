@@ -15,6 +15,7 @@ import { sha256Text } from "../src/data/textHash";
 import { appVersionLabel } from "../src/appInfo";
 import { formatReport, runSelfTest, type CheckResult, type SelfTestDeps } from "../src/selftest/selfTest";
 import { minTouchTargetStyle, TOUCH_TARGET_MIN, useScaledStyles, useTheme } from "../src/theme/ThemeContext";
+import { StatusText } from "../src/components/StatusText";
 
 const deviceDeps: SelfTestDeps = {
   fetchImpl: (...args) => fetch(...args),
@@ -169,14 +170,14 @@ export default function SelfTestScreen({ deps }: { deps?: SelfTestDeps }) {
         );
       })}
       {finished ? (
-        <Text accessibilityLiveRegion="polite" style={[styles.summary, { color: colors.ink, fontFamily: fontFamilies.display }]}>
+        <StatusText style={[styles.summary, { color: colors.ink, fontFamily: fontFamilies.display }]}>
           {results.filter((r) => r.status === "pass").length} passed, {results.filter((r) => r.status === "warn").length} to check,{" "}
           {results.filter((r) => r.status === "fail").length} failed
           {results.some((r) => r.status === "info")
             ? `, ${results.filter((r) => r.status === "info").length} for information`
             : ""}
           .
-        </Text>
+        </StatusText>
       ) : null}
     </ScrollView>
   );

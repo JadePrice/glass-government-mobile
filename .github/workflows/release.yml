@@ -16,7 +16,7 @@ concurrency:
   group: release-${{ github.ref_name }}
   cancel-in-progress: false
 
-# Store builds never carry the developer test bridge (src/dev/bridgeAvailable.ts).
+# Store builds never carry the developer test bridge (src/dev/index.ts).
 env:
   EXPO_PUBLIC_GG_DEV_BRIDGE: ""
 
@@ -107,6 +107,9 @@ jobs:
           AAB=android/app/build/outputs/bundle/release/app-release.aab
           unzip -l "$APK" | grep -q "assets/index.android.bundle"
           unzip -l "$AAB" | grep -q "base/assets/index.android.bundle"
+          unzip -p "$APK" assets/index.android.bundle > "$RUNNER_TEMP/apk.bundle"
+          unzip -p "$AAB" base/assets/index.android.bundle > "$RUNNER_TEMP/aab.bundle"
+          tools/check-no-dev-bridge.sh "$RUNNER_TEMP/apk.bundle" "$RUNNER_TEMP/aab.bundle"
           BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$BT/apksigner" verify --print-certs "$APK" | tee signer.txt
           grep -q "CN=Glass Government Mobile" signer.txt
@@ -161,6 +164,7 @@ jobs:
         run: |
           APP_PATH="ios/build/ios-device/Build/Products/Release-iphoneos/GlassGovernment.app"
           test -f "$APP_PATH/main.jsbundle"
+          tools/check-no-dev-bridge.sh "$APP_PATH/main.jsbundle"
           V=$(/usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP_PATH/Info.plist")
           test "$V" = "${{ needs.verify.outputs.version }}"
           mkdir -p build/Payload

@@ -21,6 +21,7 @@ import type {
   MobileJurisdictionsFeed,
   ZipResolution,
 } from "../types/contracts";
+import { StatusText } from "./StatusText";
 
 export const ZIP_CAVEAT_TEXT =
   "ZIP codes do not follow government lines, so your street address determines your exact local districts.";
@@ -85,7 +86,7 @@ export function ZipFinderModal({
   onLookupAddress,
 }: ZipFinderModalProps) {
   const styles = useScaledStyles(baseStyles);
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, reduceMotion } = useTheme();
   const topInset = useSheetTopInset("pageSheet");
   const [zipInput, setZipInput] = useState("");
   const [resolution, setResolution] = useState<ZipResolution | null>(null);
@@ -141,7 +142,7 @@ export function ZipFinderModal({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >
@@ -352,7 +353,7 @@ export function ZipFinderModal({
                   isAllowedExternalUrl(resolution.check_address_url) ? (
                     <Pressable
                       accessibilityRole="link"
-                      accessibilityLabel="Open City of Madison official address lookup"
+                      accessibilityLabel="City of Madison address lookup"
                       onPress={() => {
                         void openOfficialLookup(resolution.check_address_url!);
                       }}
@@ -381,7 +382,7 @@ export function ZipFinderModal({
                   isAllowedExternalUrl(resolution.county_lookup_url) ? (
                     <Pressable
                       accessibilityRole="link"
-                      accessibilityLabel="Open Dane County supervisor district lookup"
+                      accessibilityLabel="Dane County supervisor lookup"
                       onPress={() => {
                         void openOfficialLookup(resolution.county_lookup_url!);
                       }}
@@ -514,7 +515,7 @@ export function ZipFinderModal({
             {!addressOptIn ? (
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Opt in to street address district lookup"
+                accessibilityLabel="Look up districts by street address"
                 onPress={() => setAddressOptIn(true)}
                 style={[
                   styles.linkBtn,
@@ -576,7 +577,7 @@ export function ZipFinderModal({
 
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel="Submit street address for district lookup"
+                  accessibilityLabel="Look up districts for this street address"
                   disabled={addressBusy}
                   onPress={() => {
                     void handleAddressLookup();
@@ -604,14 +605,14 @@ export function ZipFinderModal({
                 </Pressable>
 
                 {addressError ? (
-                  <Text
+                  <StatusText
                     style={[
                       styles.errorText,
                       { color: status["bad-ink"], fontFamily: fontFamilies.display },
                     ]}
                   >
                     {addressError}
-                  </Text>
+                  </StatusText>
                 ) : null}
 
                 {addressRows.length > 0 ? (

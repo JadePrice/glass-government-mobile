@@ -32,7 +32,7 @@ export function LegistarCatalogSheet({
   onSelectJurisdiction,
 }: LegistarCatalogSheetProps) {
   const styles = useScaledStyles(baseStyles);
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, reduceMotion } = useTheme();
   const topInset = useSheetTopInset("pageSheet");
   const [query, setQuery] = useState("");
   const [stateFilter, setStateFilter] = useState<string>("ALL");
@@ -62,7 +62,7 @@ export function LegistarCatalogSheet({
   return (
     <Modal
       visible={visible}
-      animationType="slide"
+      animationType={reduceMotion ? "none" : "slide"}
       presentationStyle="pageSheet"
       onRequestClose={onClose}
     >

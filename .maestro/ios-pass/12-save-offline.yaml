@@ -7,12 +7,12 @@ name: "12 Save a record offline, then remove it"
 - repeat:
     times: 12
     while:
-      notVisible: "Save document offline"
+      notVisible: "Save Offline .*"
     commands:
       - swipe:
           start: "1%,75%"
           end: "1%,30%"
-- tapOn: "Save document offline"
+- tapOn: "Save Offline .*"
 - extendedWaitUntil:
     visible: "Remove offline.*"
     timeout: 120000
@@ -25,9 +25,9 @@ name: "12 Save a record offline, then remove it"
 - repeat:
     times: 12
     while:
-      notVisible: "Save document offline"
+      notVisible: "Save Offline .*"
     commands:
       - swipe:
           start: "1%,75%"
           end: "1%,30%"
-- assertVisible: "Save document offline"
+- assertVisible: "Save Offline .*"
