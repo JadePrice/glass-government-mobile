@@ -34,7 +34,14 @@ name: "09 Meetings: list, calendar, Add to Calendar opens the system form"
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: 42a-after-add-to-calendar
+# A slow machine can still be drawing the form in 42a, which then looks blank.
+# Nothing has this name, so this only waits; 42b shows the finished form.
+- extendedWaitUntil:
+    visible: "nothing has this name"
+    timeout: 15000
+    optional: true
+- takeScreenshot: 42b-calendar-form
 # iOS 17 and later opens the phone's own New Event form, with no permission
-# prompt. Maestro cannot see inside that form, so check picture 42a by eye;
+# prompt. Maestro cannot see inside that form, so check picture 42b by eye;
 # the test itself only catches the app's own failure messages.
 - assertNotVisible: "No calendar app could be opened.|Calendar permission denied.*|This meeting has no date.*"

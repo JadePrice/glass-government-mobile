@@ -19,6 +19,8 @@ appId: org.glassgovernment.mobile
 - extendedWaitUntil:
     visible: "Open full screen"
     timeout: 30000
+# The page count shows once the document has loaded. Do not wait for the notice
+# under it: people can hide that, and its wording changes.
 - extendedWaitUntil:
-    visible: "Temporary preview: .*|Offline copy.*"
+    visible: "Page 1 of [0-9]+"
     timeout: 60000

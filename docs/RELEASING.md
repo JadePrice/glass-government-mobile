@@ -47,7 +47,7 @@ The whole path, in order. Stop at the first step that fails: fix it and start ag
    gh run download <run id> -D <new empty folder>
    ```
 
-   A push that touches `.maestro/ios-pass/` starts it by itself. Look at the screenshots too: a flow can pass on a screen that looks wrong. When a flow fails, first find out whether the app or the flow is out of date. Maestro cannot see inside Apple's New Event form, so check picture `42a` by eye. If Maestro did not start, or one download was slow, rerun that job: `gh run rerun <run id> --failed`.
+   A push that touches `.maestro/ios-pass/` starts it by itself. Look at the screenshots too: a flow can pass on a screen that looks wrong. When a flow fails, first find out whether the app or the flow is out of date. Maestro cannot see inside Apple's New Event form, so check picture `42b` by eye. If Maestro did not start, or one download was slow, rerun that job: `gh run rerun <run id> --failed`.
 3. **Merge** once every check is green on both devices.
 4. **Cut the release** from a clean checkout of the merged `main`, as above, and wait for the Release workflow to finish. The tag also starts another simulator pass; check that one too before publishing.
 5. **Download the draft and check it:**
