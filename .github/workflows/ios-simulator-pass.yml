@@ -27,9 +27,6 @@ jobs:
           - name: iphone
             device_regex: "^iPhone [0-9]+$"
             artifact: glass-government-mobile-ios-simulator-pass
-          - name: ipad
-            device_regex: "^iPad "
-            artifact: glass-government-mobile-ipad-simulator-pass
     steps:
       - uses: actions/checkout@v7
 

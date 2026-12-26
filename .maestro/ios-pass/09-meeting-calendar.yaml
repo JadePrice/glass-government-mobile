@@ -34,6 +34,16 @@ name: "09 Meetings: list, calendar, Add to Calendar opens the system form"
 - waitForAnimationToEnd:
     timeout: 8000
 - takeScreenshot: 42a-after-add-to-calendar
+- extendedWaitUntil:
+    visible: "nothing has this name"
+    timeout: 15000
+    optional: true
+- takeScreenshot: 42b-15s-later
+- extendedWaitUntil:
+    visible: "nothing has this name"
+    timeout: 20000
+    optional: true
+- takeScreenshot: 42c-35s-later
 # iOS 17 and later opens the phone's own New Event form, with no permission
 # prompt. Maestro cannot see inside that form, so check picture 42a by eye;
 # the test itself only catches the app's own failure messages.
