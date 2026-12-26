@@ -60,7 +60,7 @@ export default function PrivacyScreen() {
       {section("No accounts, no tracking", [
         "There are no accounts and no sign-in.",
         "The app has no analytics, crash reporting, advertising, or push-notification servers.",
-        "Like any website, our servers see the IP address of each request the app makes, and which page or file it asks for. Our web server keeps that log for about two weeks.",
+        "Like any website, our servers see the IP address of each request the app makes, and which page or file it asks for. Our web server's log of these requests does not keep IP addresses, and is deleted after about two weeks.",
         "Requests to our sites pass through Cloudflare, the network service we use, which also sees them.",
       ])}
 
