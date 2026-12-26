@@ -1,0 +1,44 @@
+{
+  "about": "What the app does, and where each part is on the website and tested on iPhone, iPad and Android. __tests__/release/parity.test.ts checks this file. See docs/PARITY.md.",
+  "features": [
+    { "id": "welcome", "name": "Welcome screen, shown once", "screens": ["app/_layout.tsx"], "web": "app only: the website has no setup", "ios": ["01-launch-settings.yaml"], "android": "by hand: docs/RELEASING.md step 7" },
+    { "id": "library", "name": "Library: browse, search, close matches", "screens": ["app/index.tsx", "app/(tabs)/_layout.tsx", "app/(tabs)/library/index.tsx"], "web": ["collections", "corpus-search", "civic-synonyms"], "ios": ["02-library-search.yaml", "07-library-search-fallback.yaml"], "android": "script: pass" },
+    { "id": "search", "name": "Search across records and meetings, with Spanish words", "screens": ["app/(tabs)/search/index.tsx"], "web": ["corpus-search", "watched-searches"], "ios": "not tested: jest only", "android": "by hand: v0.4.4" },
+    { "id": "record", "name": "Record page and full-screen reader", "screens": ["app/record/[slug].tsx", "app/read/[slug].tsx"], "web": ["reader-pdf", "reader-text", "reader-cite", "reader-search", "content-gate"], "ios": ["03-record-reader.yaml"], "android": "script: pass" },
+    { "id": "offline", "name": "Save a record offline and remove it", "screens": ["app/record/[slug].tsx"], "web": ["pwa-offline-shell", "derivative-view-hash"], "ios": ["12-save-offline.yaml"], "android": "script: offline" },
+    { "id": "read-aloud", "name": "Read aloud, with the screen locked", "screens": ["app/record/[slug].tsx", "app/read/[slug].tsx"], "web": ["read-aloud", "lockscreen-tts"], "ios": ["08-read-aloud.yaml"], "android": "by hand: docs/RELEASING.md step 7" },
+    { "id": "saved", "name": "Saved: dossiers, favorites, offline storage", "screens": ["app/(tabs)/dossiers/index.tsx"], "web": ["favorites", "unified-dossiers"], "ios": ["04-dossiers.yaml"], "android": "script: pass" },
+    { "id": "meetings", "name": "Meetings list, calendar and Add to Calendar", "screens": ["app/(tabs)/meetings/index.tsx", "app/meeting/[jurisdiction]/[id].tsx"], "web": ["jurisdiction-madison", "jurisdiction-dane", "calendar-export", "local-reminders", "meetings-calendar-view", "comment-notes"], "ios": ["09-meeting-calendar.yaml"], "android": "by hand: docs/RELEASING.md step 7" },
+    { "id": "matter", "name": "Legislation page and votes", "screens": ["app/matter/[jurisdiction]/[id].tsx"], "web": ["roll-call-votes"], "ios": "not tested: needs the live Legistar service", "android": "not tested: needs the live Legistar service" },
+    { "id": "power-map", "name": "Power maps", "screens": ["app/power-map/[slug].tsx"], "web": ["power-maps"], "ios": "not tested: jest only", "android": "not tested: jest only" },
+    { "id": "request", "name": "Write a records request and save the draft", "screens": ["app/request/new.tsx", "app/(tabs)/dossiers/index.tsx"], "web": ["records-requests"], "ios": ["10-records-request.yaml"], "android": "by hand: docs/RELEASING.md step 7" },
+    { "id": "settings", "name": "Settings, dark mode, text size", "screens": ["app/settings.tsx"], "web": ["setup-interests"], "ios": ["01-launch-settings.yaml", "06-dark-150.yaml"], "android": "script: dark_large" },
+    { "id": "wipe", "name": "Wipe all local data", "screens": ["app/settings.tsx"], "web": "app only: a browser clears its own site data", "ios": ["11-wipe.yaml"], "android": "script: pass" },
+    { "id": "self-test", "name": "Self-test", "screens": ["app/self-test.tsx"], "web": "app only: checks the app's own files and feeds", "ios": ["05-selftest.yaml"], "android": "script: selftest" },
+    { "id": "report", "name": "Report a problem", "screens": ["app/report.tsx"], "web": "undecided: not looked at yet", "ios": "not tested: opens an email app", "android": "by hand: v0.4.3, screen only" },
+    { "id": "privacy", "name": "Privacy policy", "screens": ["app/privacy.tsx"], "web": "same text: glassgovernment.org/privacy/ must match docs/PRIVACY.md", "ios": "not tested: static text", "android": "not tested: static text" }
+  ],
+  "platformDifferences": {
+    "src/appInfo.ts": "Reads the build number from each platform's own setting.",
+    "app/report.tsx": "Names the system in the report.",
+    "src/diagnostics/CrashScreen.tsx": "Names the system in the report.",
+    "src/components/CommentPrepTimer.tsx": "iOS has no live regions, so the timer is announced in code.",
+    "src/components/StatusText.tsx": "iOS has no live regions, so messages are announced in code.",
+    "src/theme/useSheetTopInset.ts": "Android draws sheets under the status bar.",
+    "src/theme/ThemeContext.tsx": "System fallback fonts."
+  },
+  "androidScriptButtons": [
+    "Sync catalog",
+    "Menu",
+    "Save Offline (",
+    "Verify integrity now",
+    "Wipe all local data",
+    "Wipe everything on this device",
+    "Open full screen",
+    "Run the self-test",
+    "Search the library",
+    "larger text, now",
+    "smaller text, now",
+    "Match device"
+  ]
+}
