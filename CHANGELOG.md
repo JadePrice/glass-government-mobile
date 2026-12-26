@@ -6,6 +6,9 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Changed
+- The privacy policy now says the app keeps recent previews of records you opened on your device, along with any records you save offline.
+
 ## [0.4.6] - 2026-12-26
 
 ### Changed
