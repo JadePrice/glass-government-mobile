@@ -38,7 +38,7 @@ The owner reads the draft and presses **Publish**. Nothing is public until then.
 
 The whole path, in order. Stop at the first step that fails: fix it and start again from step 1. After the tag is pushed, a fix means the next patch version.
 
-1. **Check the branch.** `npm run typecheck && npm test`, then push. The pull request runs the tests, the Android debug build and the unsigned iOS build.
+1. **Check the branch.** `npm run typecheck && npm test`, and the two website checks in [PARITY.md](./PARITY.md#the-website-side), then push. The pull request runs the tests, the Android debug build and the unsigned iOS build.
 2. **Run the iOS simulator pass** on the commit you will merge, for iPhone and iPad:
 
    ```bash
