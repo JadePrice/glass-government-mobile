@@ -15,6 +15,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ### Fixed
 - Opening the app no longer flashes the word "index" after the launch picture, and the Library no longer slides in.
+- iPad and wide screens: "Government" in the sidebar no longer drops its last letter to a new line.
 
 ## [0.4.2] - 2026-12-23
 
