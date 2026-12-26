@@ -9,7 +9,17 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 ### Added
 - Search understands common Spanish words, such as "policía" or "cámaras corporales", and shows the English words it also searched for. Records and the app itself are still in English.
 
+### Changed
+- The launch screen has a dark version for devices set to Dark.
+- Colors are easier to read. In Dark, green, yellow and red messages are light text on dark. In Light, yellow warnings and the favorite star are darker. Button and text box outlines are stronger in both.
+- Store builds no longer contain the code for the developer bridge. It was already switched off in them.
+
 ### Fixed
+- VoiceOver on iPhone and iPad now speaks messages such as "Saved", errors, and how many records match a search.
+- Voice Control: you can say the words you see on a button to press it.
+- With Reduce Motion on, sheets no longer slide in.
+- Saved at large text sizes: a long title no longer shrinks to one letter per line beside its buttons.
+- A few lines of text ignored the text size in Settings.
 - Search finds meetings on a new install. Before, it found none until you had opened **Meetings**.
 - Search handles words with accents: "José" and "Jose" find the same records.
 
@@ -20,17 +30,9 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 - If a screen fails, the app shows a message with **Try again** and **Email a report** instead of a blank screen.
 
 ### Changed
-- The launch screen has a dark version for devices set to Dark.
-- Colors are easier to read. In Dark, green, yellow and red messages are light text on dark. In Light, yellow warnings and the favorite star are darker. Button and text box outlines are stronger in both.
-- Store builds no longer contain the code for the developer bridge. It was already switched off in them.
 - The launch screen shows a stack of records under the Glass Government magnifying glass, with the Glass Government name below it on iPhone and iPad.
 
 ### Fixed
-- VoiceOver on iPhone and iPad now speaks messages such as "Saved", errors, and how many records match a search.
-- Voice Control: you can say the words you see on a button to press it.
-- With Reduce Motion on, sheets no longer slide in.
-- Saved at large text sizes: a long title no longer shrinks to one letter per line beside its buttons.
-- A few lines of text ignored the text size in Settings.
 - Opening the app no longer flashes the word "index" after the launch picture, and the Library no longer slides in.
 - iPad and wide screens: "Government" in the sidebar no longer drops its last letter to a new line.
 
