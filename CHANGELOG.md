@@ -6,19 +6,23 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Added
+- Search understands common Spanish words, such as "policía" or "cámaras corporales", and shows the English words it also searched for. Records and the app itself are still in English.
+
+### Fixed
+- Search finds meetings on a new install. Before, it found none until you had opened **Meetings**.
+- Search handles words with accents: "José" and "Jose" find the same records.
+
 ## [0.4.3] - 2026-12-25
 
 ### Added
 - Settings > **Report a problem**: write what went wrong, see exactly what will be sent, and send it from your own email app. The app never sends reports by itself.
 - If a screen fails, the app shows a message with **Try again** and **Email a report** instead of a blank screen.
-- Search understands common Spanish words, such as "policía" or "cámaras corporales", and shows the English words it also searched for. Records and the app itself are still in English.
 
 ### Changed
 - The launch screen shows a stack of records under the Glass Government magnifying glass, with the Glass Government name below it on iPhone and iPad.
 
 ### Fixed
-- Search finds meetings on a new install. Before, it found none until you had opened **Meetings**.
-- Search handles words with accents: "José" and "Jose" find the same records.
 - Opening the app no longer flashes the word "index" after the launch picture, and the Library no longer slides in.
 - iPad and wide screens: "Government" in the sidebar no longer drops its last letter to a new line.
 
