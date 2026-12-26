@@ -2,6 +2,7 @@ import React from "react";
 import { fireEvent, render, screen } from "@testing-library/react-native";
 import {
   activeTabKeyFromPathname,
+  TAB_NAV_ITEMS,
   TabletNavRail,
 } from "../../src/components/TabletNavRail";
 import { ThemeProvider } from "../../src/theme/ThemeContext";
@@ -13,6 +14,10 @@ describe("TabletNavRail", () => {
     expect(activeTabKeyFromPathname("/search")).toBe("search");
     expect(activeTabKeyFromPathname("/dossiers")).toBe("dossiers");
     expect(activeTabKeyFromPathname("/")).toBe("library");
+  });
+
+  it("puts Library first", () => {
+    expect(TAB_NAV_ITEMS.map((t) => t.title)).toEqual(["Library", "Meetings", "Search", "Saved"]);
   });
 
   it("renders accessible tabs, settings, and website link on wide viewports", async () => {

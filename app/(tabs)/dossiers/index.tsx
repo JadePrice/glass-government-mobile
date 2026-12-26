@@ -52,7 +52,7 @@ import {
   useScaledStyles,
 } from "../../../src/theme/ThemeContext";
 import type { Dossier, DossierItem, StoredRecord } from "../../../src/types/contracts";
-import { StatusText } from "../../../src/components/StatusText";
+import { MessageLine } from "../../../src/components/MessageLine";
 
 interface StarredBodyRow {
   jurisdiction: string;
@@ -330,14 +330,7 @@ export default function DossiersScreen() {
               },
             ]}
           >
-            <StatusText
-              style={[
-                styles.feedbackText,
-                { color: status["ok-ink"], fontFamily: fontFamilies.display },
-              ]}
-            >
-              {feedback}
-            </StatusText>
+            <MessageLine message={feedback} onClose={() => setFeedback(null)} />
           </View>
         ) : null}
 

@@ -14,7 +14,7 @@ import {
   isAllowedExternalUrl,
   ORIGIN_LEGIS,
 } from "./allowlist";
-import { asOfMillis } from "./asOf";
+import { asOfMillis, latestRead, localToday, sourceReadMillis } from "./asOf";
 import type { SqliteAdapter } from "./db";
 
 export { asOfMillis };
@@ -292,6 +292,24 @@ export async function syncStaticLegistar(
       );
     }
 
+    // Rows from the calendar file only stood in until this feed arrived. It lists the
+    // same meetings, some under another id, so keeping them would show those twice.
+    for (const jur of new Set(feed.events.map((ev) => ev.jurisdiction))) {
+      const stored = await db.getAllAsync<{ event_id: string; as_of: string }>(
+        "SELECT event_id, as_of FROM meetings WHERE jurisdiction = ?",
+        [jur],
+      );
+      for (const row of stored) {
+        if (sourceReadMillis(row.as_of) > 0) continue;
+        const eventId = String(row.event_id);
+        await db.runAsync("DELETE FROM meetings WHERE jurisdiction = ? AND event_id = ?", [
+          jur,
+          eventId,
+        ]);
+        touched.set(`${jur}:${eventId}`, { jurisdiction: jur, eventId });
+      }
+    }
+
     for (const ev of feed.events) {
       const eventId = String(ev.event_id);
       const asOf = ev.as_of ?? feed.as_of;
@@ -301,7 +319,7 @@ export async function syncStaticLegistar(
         "SELECT as_of FROM meetings WHERE jurisdiction = ? AND event_id = ?",
         [ev.jurisdiction, eventId],
       );
-      // A daily snapshot must not overwrite a fresher live or ICS row.
+      // A daily snapshot must not overwrite a fresher live row.
       if (existing && asOfMillis(existing.as_of) > asOfMillis(asOf)) continue;
 
       await db.runAsync(
@@ -768,7 +786,6 @@ export function parseUpstreamMeetingsIcs(
   let inEvent = false;
   let props: Record<string, string> = {};
   const wantJur = jurisdictionFilter ? jurisdictionFilter.trim().toLowerCase() : null;
-  const nowIso = new Date().toISOString();
 
   const flushEvent = () => {
     const uid = props.UID ?? "";
@@ -810,7 +827,8 @@ export function parseUpstreamMeetingsIcs(
       agenda_url: safeUrl,
       minutes_url: "",
       source_url: safeUrl,
-      as_of: props.DTSTAMP || nowIso,
+      // DTSTAMP is when the file was built, not when the meeting was last checked.
+      as_of: "",
       scheduled_only: false,
     });
   };
@@ -898,7 +916,9 @@ export async function upsertMeetingsRows(
 }
 
 /**
- * Fetch and persist the fast static `madison-dane-meetings.ics` schedule feed.
+ * Fetch the fast static `madison-dane-meetings.ics` schedule feed. Its rows are saved
+ * only while this device has no upcoming meeting from a dated source: the daily feed
+ * lists more meetings and says when each was last checked.
  */
 export async function fetchUpstreamIcsMeetings(
   db: SqliteAdapter,
@@ -913,13 +933,23 @@ export async function fetchUpstreamIcsMeetings(
   }
   const text = await res.text();
   const rows = parseUpstreamMeetingsIcs(text, jurisdiction);
-  await upsertMeetingsRows(db, rows).catch(() => {});
+  const today = localToday();
+  const stored = await db
+    .getAllAsync<{ date: string; as_of: string }>(
+      "SELECT date, as_of FROM meetings WHERE jurisdiction = ?",
+      [jurisdiction],
+    )
+    .catch(() => []);
+  if (!stored.some((m) => m.date >= today && sourceReadMillis(m.as_of) > 0)) {
+    await upsertMeetingsRows(db, rows).catch(() => {});
+  }
   return rows;
 }
 
 /**
  * Upsert live upcoming meetings for a jurisdiction into local SQLite `meetings`
- * and `meetings_fts` (without deleting other jurisdictions' cached meetings).
+ * and `meetings_fts` (without deleting other jurisdictions' cached meetings). An answer
+ * read at its source before the saved schedule was is an old copy, and is not saved.
  */
 export async function upsertLiveMeetings(
   db: SqliteAdapter,
@@ -927,6 +957,9 @@ export async function upsertLiveMeetings(
   raw: unknown,
 ): Promise<StaticMeetingEvent[]> {
   const normalized = extractUpcomingMeetings(jurisdiction, raw);
+  const answered = sourceReadMillis(normalized[0]?.as_of);
+  const saved = sourceReadMillis(latestRead(await listMeetings(db, { jurisdiction })));
+  if (answered > 0 && answered < saved) return [];
   return upsertMeetingsRows(db, normalized);
 }
 

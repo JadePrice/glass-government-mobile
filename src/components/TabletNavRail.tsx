@@ -18,20 +18,20 @@ export interface TabNavItem {
 
 export const TAB_NAV_ITEMS: readonly TabNavItem[] = [
   {
-    key: "meetings",
-    screenName: "meetings/index",
-    route: "/meetings",
-    title: "Meetings",
-    accessibilityLabel: "Meetings tab",
-    icon: "calendar-outline",
-  },
-  {
     key: "library",
     screenName: "library/index",
     route: "/library",
     title: "Library",
     accessibilityLabel: "Library tab",
     icon: "book-outline",
+  },
+  {
+    key: "meetings",
+    screenName: "meetings/index",
+    route: "/meetings",
+    title: "Meetings",
+    accessibilityLabel: "Meetings tab",
+    icon: "calendar-outline",
   },
   {
     key: "search",

@@ -183,4 +183,91 @@ describe("MeetingsScreen live & fallback loading", () => {
     });
     expect(await screen.findByText("COMMON COUNCIL (ICS)")).toBeTruthy();
   });
+
+  it("shows the daily schedule as soon as it downloads, dated by its last real check", async () => {
+    const db = new InMemorySqliteAdapter();
+    await initDatabase(db);
+    setAppDbForTesting(db);
+    global.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("madison-dane-meetings.ics")) return new Response(SAMPLE_ICS, { status: 200 });
+      if (url.includes("mobile-meetings.v1.json")) {
+        await new Promise((r) => setTimeout(r, 50));
+        const event = {
+          jurisdiction: "madison", event_id: "site-2099-12-09-library-board", body: "Library Board",
+          date: "2099-12-09", time: "5:00 PM", agenda_status: "agenda not posted", minutes_status: "",
+          agenda_url: "", minutes_url: "", source_url: "", as_of: "2026-01-16T18:20:51+00:00",
+        };
+        return new Response(
+          JSON.stringify({ schema_version: 1, as_of: "2026-12-26T16:03:37+00:00", events: [event], items: [] }),
+          { status: 200 },
+        );
+      }
+      return new Response("Unavailable", { status: 503 });
+    }) as typeof fetch;
+
+    await render(
+      <ThemeProvider initialMode="light">
+        <MeetingsScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText("Library Board")).toBeTruthy();
+    expect(screen.queryByText("COMMON COUNCIL (ICS)")).toBeNull();
+    expect(await screen.findByText(/As of: Jan 16, 2026/)).toBeTruthy();
+    expect(screen.getByText("Stale copy")).toBeTruthy();
+  });
+
+  it.each([
+    ["first", 0, 60],
+    ["last", 60, 0],
+  ])("keeps the newer daily schedule and its date when an old lookup answers %s", async (_when, liveMs, feedMs) => {
+    const db = new InMemorySqliteAdapter();
+    await initDatabase(db);
+    setAppDbForTesting(db);
+    const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+    global.fetch = (async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("madison-dane-meetings.ics")) return new Response(SAMPLE_ICS, { status: 200 });
+      if (url.includes("mobile-meetings.v1.json")) {
+        await wait(feedMs);
+        const event = {
+          jurisdiction: "madison", event_id: "web1", body: "Library Board",
+          date: "2099-12-09", time: "5:00 PM", agenda_status: "", minutes_status: "",
+          agenda_url: "", minutes_url: "", source_url: "", as_of: "2026-01-16T18:20:51+00:00",
+        };
+        return new Response(
+          JSON.stringify({ schema_version: 1, as_of: "2026-12-26T16:03:37+00:00", events: [event], items: [] }),
+          { status: 200 },
+        );
+      }
+      if (url.includes("/upcoming?")) {
+        await wait(liveMs);
+        // As the server really answered on 2026-12-26: rows without ids, an old date.
+        return new Response(
+          JSON.stringify({
+            meetings: [],
+            scheduled: [{ web_meeting_id: "1", body_name: "Library Board", date: "2099-12-09", time: "5:00 PM" }],
+            source: { mode: "fallback", retrieved_at: "2026-01-07 10:03:41" },
+          }),
+          { status: 200 },
+        );
+      }
+      return new Response("Unavailable", { status: 503 });
+    }) as typeof fetch;
+
+    await render(
+      <ThemeProvider initialMode="light">
+        <MeetingsScreen />
+      </ThemeProvider>,
+    );
+    expect(await screen.findByText("Library Board")).toBeTruthy();
+    expect(await screen.findByText(/As of: Jan 16, 2026/)).toBeTruthy();
+    await act(async () => {
+      await wait(120);
+    });
+    expect(screen.getByText(/As of: Jan 16, 2026/)).toBeTruthy();
+    expect(screen.getByText("Stale copy")).toBeTruthy();
+    expect(screen.queryByText("Offline export")).toBeNull();
+    expect(screen.getAllByText("Library Board")).toHaveLength(1);
+  });
 });

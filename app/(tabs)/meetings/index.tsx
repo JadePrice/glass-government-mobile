@@ -13,6 +13,7 @@ import {
   FeedsAndExportsSheet,
   type ExportActionItem,
 } from "../../../src/components/FeedsAndExportsSheet";
+import { latestRead, sourceReadMillis } from "../../../src/data/asOf";
 import { FreshnessLine } from "../../../src/components/FreshnessLine";
 import { GapBanner } from "../../../src/components/GapBanner";
 import { LegistarCatalogSheet } from "../../../src/components/LegistarCatalogSheet";
@@ -21,6 +22,7 @@ import {
   isoDateParts,
   MeetingsCalendar,
 } from "../../../src/components/MeetingsCalendar";
+import { MessageLine } from "../../../src/components/MessageLine";
 import { renderNavIcon } from "../../../src/components/TabletNavRail";
 import { ZipFinderModal } from "../../../src/components/ZipFinderModal";
 import { meetingsToCsv, shareExportText } from "../../../src/data/dataExport";
@@ -63,6 +65,8 @@ import type {
 type MeetingsFilter = "all" | "starred" | "open_reg";
 type MeetingsViewMode = "list" | "calendar";
 const STALE_REFRESH_MS = 60_000;
+/** A saved schedule last checked longer ago than this is called a stale copy, not a recent one. */
+const RECENT_COPY_MS = 48 * 60 * 60 * 1000;
 /** Controls taller than this share of the window scroll with the meetings, so large text leaves room to read. */
 const MAX_FIXED_CONTROLS = 0.4;
 
@@ -239,6 +243,7 @@ export default function MeetingsScreen() {
   const [freshnessTime, setFreshnessTime] = useState<string | null>(null);
   const [freshnessMode, setFreshnessMode] = useState<SourceMode>("offline-export");
   const [liveGap, setLiveGap] = useState<string | null>(null);
+  const [liveGapClosed, setLiveGapClosed] = useState(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [zipVisible, setZipVisible] = useState<boolean>(false);
@@ -270,9 +275,7 @@ export default function MeetingsScreen() {
     if (Array.isArray(feed.jurisdictions) && feed.jurisdictions.length > 0) {
       setJurisdictions(feed.jurisdictions);
     }
-    if (list[0]?.as_of) {
-      setFreshnessTime(list[0].as_of);
-    }
+    setFreshnessTime(latestRead(list));
     return list;
   }, []);
 
@@ -285,7 +288,23 @@ export default function MeetingsScreen() {
         const db = await getAppDb();
 
         // Non-blocking background sync for optional bulk feed + live jurisdiction list
+        let liveShownMs: number | null = null;
         void syncStaticLegistar(db)
+          .then(async () => {
+            // Show the new schedule now, not on the next visit.
+            const rows = await listMeetings(db, { jurisdiction: jur });
+            if (seq !== reqSeqRef.current || rows.length === 0) return;
+            setEvents(rows);
+            const read = latestRead(rows);
+            if (liveShownMs === null) {
+              setFreshnessTime(read);
+            } else if (sourceReadMillis(read) > liveShownMs) {
+              // The lookup answered first, with an older copy than this schedule.
+              liveShownMs = null;
+              setFreshnessTime(read);
+              setFreshnessMode("cached");
+            }
+          })
           .then(() =>
             refreshSavedSearchCounts(
               db,
@@ -308,9 +327,6 @@ export default function MeetingsScreen() {
             if (seq !== reqSeqRef.current || icsRows.length === 0) return icsRows;
             showedAny = true;
             setEvents((prev) => (prev.length > 0 ? prev : icsRows));
-            if (icsRows[0]?.as_of) {
-              setFreshnessTime((prev) => prev ?? icsRows[0].as_of);
-            }
             setFreshnessMode((prev) => (prev === "offline-export" ? "cached" : prev));
             setLoading(false);
             return icsRows;
@@ -330,7 +346,19 @@ export default function MeetingsScreen() {
         const parsed = parseLiveUpcoming(liveRaw);
         const liveEvents = liveRaw.data ? extractUpcomingMeetings(jur, liveRaw.data) : [];
 
-        if (liveEvents.length > 0) {
+        // The lookup can answer from an old copy, or list meetings without the ids the
+        // app needs. Then the saved schedule is what is on screen, so date it by that.
+        const savedRead = sourceReadMillis(
+          latestRead(await listMeetings(db, { jurisdiction: jur }).catch(() => [])),
+        );
+        if (seq !== reqSeqRef.current) return;
+        const liveReadMs = sourceReadMillis(parsed.retrievedAt);
+        const answeredLive = parsed.mode === "live" || parsed.mode === "cached";
+        const liveUnusable =
+          (liveReadMs > 0 && liveReadMs < savedRead) ||
+          (liveEvents.length === 0 && !answeredLive);
+
+        if (liveEvents.length > 0 && !liveUnusable) {
           await upsertLiveMeetings(db, jur, liveRaw.data).catch(() => {});
           if (seq !== reqSeqRef.current) return;
           const dbRows = await listMeetings(db, { jurisdiction: jur }).catch(() => []);
@@ -343,6 +371,7 @@ export default function MeetingsScreen() {
           if (seq !== reqSeqRef.current) return;
           if (dbRows.length > 0) {
             setEvents(dbRows);
+            if (liveUnusable) setFreshnessTime(latestRead(dbRows));
             showedAny = true;
           } else if (icsRows.length > 0) {
             setEvents(icsRows);
@@ -350,7 +379,7 @@ export default function MeetingsScreen() {
           }
         }
 
-        if (parsed.failed || liveRaw.data === null) {
+        if (parsed.failed || liveRaw.data === null || liveUnusable) {
           setLiveRegMap(new Map());
           setFreshnessMode(showedAny ? "cached" : "stale");
           const detail = parsed.error || liveRaw.error;
@@ -369,8 +398,12 @@ export default function MeetingsScreen() {
         } else {
           // A lean answer carries no registration; keep what we had and fill it in below.
           if (parsed.regMap.size > 0) setLiveRegMap(parsed.regMap);
-          if (parsed.retrievedAt) setFreshnessTime(parsed.retrievedAt);
-          setFreshnessMode(parsed.mode ?? "live");
+          if (parsed.retrievedAt) {
+            liveShownMs = liveReadMs;
+            setFreshnessTime(parsed.retrievedAt);
+          }
+          // "fallback" means the lookup used another official site; its date says how old it is.
+          setFreshnessMode(parsed.mode === "fallback" ? "cached" : (parsed.mode ?? "live"));
           if (parsed.mode === "stale" && parsed.error) {
             setLiveGap(parsed.error);
           }
@@ -887,7 +920,15 @@ export default function MeetingsScreen() {
         </View>
 
         <View style={styles.metaBar}>
-          <FreshnessLine timestamp={freshnessTime} mode={freshnessMode} />
+          <FreshnessLine
+            timestamp={freshnessTime}
+            mode={
+              freshnessMode === "cached" &&
+              Date.now() - sourceReadMillis(freshnessTime) > RECENT_COPY_MS
+                ? "stale"
+                : freshnessMode
+            }
+          />
           <View style={styles.metaActions}>
             <Pressable
               accessibilityRole="button"
@@ -940,17 +981,15 @@ export default function MeetingsScreen() {
           </View>
         </View>
 
-        {liveGap ? (
+        {/* The line above always says how old the schedule is, so this can be closed. */}
+        {liveGap && !liveGapClosed ? (
           events.length > 0 ? (
-            <Text
-              accessibilityRole="text"
-              style={[
-                styles.freshnessNote,
-                { color: colors["ink-soft"], fontFamily: fontFamilies.body },
-              ]}
-            >
-              {liveGap}
-            </Text>
+            <MessageLine
+              message={liveGap}
+              tone="quiet"
+              closeLabel="Hide live status notice"
+              onClose={() => setLiveGapClosed(true)}
+            />
           ) : (
             <GapBanner kind="unavailable" subject="Live status" reason={liveGap} />
           )

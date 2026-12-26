@@ -265,7 +265,7 @@ export interface MobileMeetingsFeed {
   gaps: GapInfo[];
 }
 
-export type SourceMode = "live" | "cached" | "stale" | "fixture" | "offline-export";
+export type SourceMode = "live" | "cached" | "stale" | "fallback" | "fixture" | "offline-export";
 
 export interface RegistrationInfo {
   state: "open" | "closed" | "unavailable" | string;

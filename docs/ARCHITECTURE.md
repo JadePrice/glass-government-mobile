@@ -50,6 +50,7 @@ This document covers the architecture, privacy boundaries, native modules, acces
 
 - `downloadAndVerifyRecord()` serializes downloads through a single-concurrency promise queue (`enqueueDownload`) to protect mobile memory and storage.
 - `shouldWarnCellular(bytes)` flags files `>= 25 MB` (`LARGE_FILE_BYTES = 25 * 1024 * 1024`) before transfer.
+- `shouldAutoPreview(bytes)` lets a record load its preview when it opens, up to 50 MB (`AUTO_PREVIEW_MAX_BYTES`). Larger files show **Load preview** with the size.
 - After download, `sha256File()` hashes the file on disk. On hash mismatch, the downloaded file is deleted immediately and `download_state` is set to `'failed'`.
 - `verifyLocalRecordIntegrity()` re-hashes any saved PDF on demand; `getStorageSummary()` summarizes total verified offline bytes.
 

@@ -75,6 +75,8 @@ import { listPowerMaps } from "../../../src/data/powerMaps";
 import type { PowerMap } from "../../../src/types/contracts";
 import { listFavoriteSlugs, toggleFavorite } from "../../../src/data/favorites";
 import { renderNavIcon } from "../../../src/components/TabletNavRail";
+import { useHiddenNotice } from "../../../src/components/useHiddenNotice";
+import { BRIEFING_NOTICE_KEY, briefingHasNews, briefingSnapshot } from "../../../src/data/hiddenNotices";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import { useLayout } from "../../../src/theme/useLayout";
 import type { ReadingRoomCollectionMeta, SearchHit, StoredRecord } from "../../../src/types/contracts";
@@ -152,7 +154,7 @@ export default function LibraryScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [briefingDismissed, setBriefingDismissed] = useState(false);
+  const briefingNotice = useHiddenNotice(BRIEFING_NOTICE_KEY);
   const [briefingData, setBriefingData] = useState<{
     placeLabel: string;
     upcomingMeetingsCount: number;
@@ -1261,7 +1263,12 @@ export default function LibraryScreen() {
         ) : null}
 
         {syncError ? (
-          <GapBanner kind="unavailable" subject="Catalog sync" reason={syncError} />
+          <GapBanner
+            kind="unavailable"
+            subject="Catalog sync"
+            reason={syncError}
+            onClose={() => setSyncError(null)}
+          />
         ) : null}
       </View>
 
@@ -1294,7 +1301,8 @@ export default function LibraryScreen() {
           ]}
           ListHeaderComponent={
             <View>
-              {!briefingDismissed &&
+              {briefingNotice.closedWith !== undefined &&
+              (briefingNotice.closedWith === null || briefingHasNews(briefingNotice.closedWith, briefingData)) &&
               (briefingData.upcomingMeetingsCount > 0 ||
                 briefingData.watchedAlerts.length > 0 ||
                 briefingData.pendingFoiaCount > 0) ? (
@@ -1308,7 +1316,7 @@ export default function LibraryScreen() {
                     onOpenMeetings={() => openRoute("/(tabs)/meetings")}
                     onOpenSearch={(q) => openRoute(`/(tabs)/search?q=${encodeURIComponent(q)}`)}
                     onOpenRequests={() => openRoute("/(tabs)/dossiers")}
-                    onDismiss={() => setBriefingDismissed(true)}
+                    onDismiss={() => briefingNotice.hide(briefingSnapshot(briefingData))}
                   />
                 </View>
               ) : null}

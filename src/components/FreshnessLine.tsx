@@ -14,6 +14,7 @@ const MODE_LABELS: Record<SourceMode, string> = {
   live: "Live",
   cached: "Recent copy",
   stale: "Stale copy",
+  fallback: "Saved copy",
   fixture: "Offline export",
   "offline-export": "Offline export",
 };

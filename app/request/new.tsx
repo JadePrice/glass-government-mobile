@@ -28,7 +28,7 @@ import { openRoute } from "../../src/reader/nav";
 import { cancelFoiaFollowUp, scheduleFoiaFollowUp } from "../../src/reminders/foiaFollowUp";
 import { minTouchTargetStyle, useScaledStyles, useTheme } from "../../src/theme/ThemeContext";
 import { useLayout } from "../../src/theme/useLayout";
-import { StatusText } from "../../src/components/StatusText";
+import { MessageLine } from "../../src/components/MessageLine";
 
 const RECORD_TYPE_CHOICES = [
   "Emails & correspondence",
@@ -419,11 +419,7 @@ export default function NewFoiaRequestScreen() {
         </Pressable>
       ) : null}
 
-      {feedback ? (
-        <StatusText style={[styles.note, { color: status["ok-ink"], fontFamily: fontFamilies.display }]}>
-          {feedback}
-        </StatusText>
-      ) : null}
+      <MessageLine message={feedback} onClose={() => setFeedback(null)} />
 
       <View style={styles.actions}>
         {!selectedTemplate.custodian_email?.trim() && selectedTemplate.portal_url?.trim() ? (

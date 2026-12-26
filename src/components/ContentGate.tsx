@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
+import { useHiddenNotice } from "./useHiddenNotice";
 import type { RecordNotice } from "../types/contracts";
 
 const NOTES_NOTICE_HEADING = "About these records";
@@ -25,15 +26,17 @@ export function recordNotice(
 export interface ContentGateProps {
   gate?: boolean;
   notice?: RecordNotice;
+  /** Remembers a closed notice for this record. */
+  hideKey?: string;
   children: React.ReactNode;
   onUnlock?: () => void;
 }
 
-export function ContentGate({ gate, notice, children, onUnlock }: ContentGateProps) {
+export function ContentGate({ gate, notice, hideKey, children, onUnlock }: ContentGateProps) {
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies, activeButtonStyle, textScale } = useTheme();
   const [unlocked, setUnlocked] = useState(false);
-  const [noticeDismissed, setNoticeDismissed] = useState(false);
+  const { closedWith, hide, show } = useHiddenNotice(hideKey);
 
   const isBlocked = Boolean(gate) && Boolean(notice) && !unlocked;
 
@@ -130,7 +133,19 @@ export function ContentGate({ gate, notice, children, onUnlock }: ContentGatePro
 
   return (
     <View style={styles.unlockedWrap}>
-      {notice && !noticeDismissed ? (
+      {notice && typeof closedWith === "string" ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Show ${notice.heading} notice`}
+          onPress={show}
+          style={[minTouchTargetStyle, { justifyContent: "center" }]}
+        >
+          <Text style={[styles.inlineBody, { color: colors["ink-soft"], fontFamily: fontFamilies.display }]}>
+            {`${notice.heading}: show notice`}
+          </Text>
+        </Pressable>
+      ) : null}
+      {notice && closedWith === null ? (
         <View
           style={[
             styles.inlineNotice,
@@ -153,7 +168,7 @@ export function ContentGate({ gate, notice, children, onUnlock }: ContentGatePro
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Hide ${notice.heading} notice`}
-              onPress={() => setNoticeDismissed(true)}
+              onPress={() => hide()}
               style={[minTouchTargetStyle, { alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }]}
             >
               <Text style={{ color: status["warn-ink"], fontSize: 16 * textScale, fontWeight: "700" }}>✕</Text>
