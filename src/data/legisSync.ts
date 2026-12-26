@@ -159,6 +159,42 @@ async function rebuildMeetingFts(
   }
 }
 
+/** How long the saved meetings are good enough for Search before it fetches the feed again. */
+export const SEARCH_MEETINGS_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+let searchSync: Promise<boolean> | null = null;
+
+/**
+ * Get the meetings feed for Search if this device has none or its copy is old,
+ * so meetings can be found before the Meetings tab is ever opened. Only the
+ * site's own daily feed is read, never the live records service. Resolves true
+ * when new rows were saved; false when the copy was fresh or the feed failed.
+ */
+export function syncMeetingsForSearch(
+  db: SqliteAdapter,
+  fetchImpl?: typeof fetch,
+  now = Date.now(),
+): Promise<boolean> {
+  searchSync ??= (async () => {
+    try {
+      const last = await db.getFirstAsync<{ updated_at: string }>(
+        "SELECT updated_at FROM sync_meta WHERE key = ?",
+        ["legis_as_of"],
+      );
+      const age = last ? now - Date.parse(last.updated_at) : NaN;
+      if (age >= 0 && age < SEARCH_MEETINGS_MAX_AGE_MS) return false;
+      await syncStaticLegistar(db, fetchImpl);
+      return true;
+    } catch {
+      // Offline or feed trouble: Search still works on what is saved.
+      return false;
+    } finally {
+      searchSync = null;
+    }
+  })();
+  return searchSync;
+}
+
 /**
  * Sync the daily static Legistar snapshot (`mobile-meetings.v1.json` and
  * `mobile-jurisdictions.v1.json`) into local SQLite and `meetings_fts`.
