@@ -59,7 +59,9 @@ import type {
   PageTextEntry,
   StoredRecord,
 } from "../../src/types/contracts";
-import { StatusText } from "../../src/components/StatusText";
+import { MessageLine } from "../../src/components/MessageLine";
+import { useHiddenNotice } from "../../src/components/useHiddenNotice";
+import { PREVIEW_NOTICE_KEY, recordNoticeKey } from "../../src/data/hiddenNotices";
 
 type ReaderMode = "document" | "text" | "listen";
 
@@ -185,7 +187,7 @@ export default function RecordDetailScreen() {
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [pdfPageCount, setPdfPageCount] = useState<number>(0);
   const [pdfLoadError, setPdfLoadError] = useState<boolean>(false);
-  const [previewBannerDismissed, setPreviewBannerDismissed] = useState<boolean>(false);
+  const previewNotice = useHiddenNotice(PREVIEW_NOTICE_KEY);
 
   const [textFontSize, setTextFontSize] = useState<number>(16);
   const [pickParagraph, setPickParagraph] = useState(false);
@@ -966,26 +968,8 @@ export default function RecordDetailScreen() {
             </Pressable>
           </View>
 
-          {statusMessage ? (
-            <StatusText
-              style={[
-                styles.feedback,
-                { color: status["ok-ink"], fontFamily: fontFamilies.display },
-              ]}
-            >
-              {statusMessage}
-            </StatusText>
-          ) : null}
-          {statusError ? (
-            <StatusText
-              style={[
-                styles.feedback,
-                { color: status["bad-ink"], fontFamily: fontFamilies.display },
-              ]}
-            >
-              {statusError}
-            </StatusText>
-          ) : null}
+          <MessageLine message={statusMessage} autoHide onClose={() => setStatusMessage(null)} />
+          <MessageLine message={statusError} tone="bad" onClose={() => setStatusError(null)} />
         </View>
 
       {/* Source, share, file check and cite sit under the actions, so Read
@@ -1008,7 +992,7 @@ export default function RecordDetailScreen() {
   );
 
   const viewerColumn = (
-    <ContentGate gate={record.display.gate} notice={framing.notice}>
+    <ContentGate gate={record.display.gate} notice={framing.notice} hideKey={recordNoticeKey(record.slug)}>
           {/* 3-mode switcher */}
           <View
             style={styles.modeRow}
@@ -1125,26 +1109,16 @@ export default function RecordDetailScreen() {
 
                 {viewerSource.kind === "pdf" && PdfComponent && !pdfLoadError ? (
                   <>
-                    {viewerSource.isPreview && !previewBannerDismissed ? (
-                      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                        <StatusText
-                          style={[
-                            styles.feedback,
-                            { color: status["ok-ink"], fontFamily: fontFamilies.display, flex: 1 },
-                          ]}
-                        >
-                          Temporary preview: matches published SHA-256. Save Offline to keep it on this device.
-                        </StatusText>
-                        <Pressable
-                          accessibilityRole="button"
-                          accessibilityLabel="Hide temporary preview notice"
-                          onPress={() => setPreviewBannerDismissed(true)}
-                          style={[minTouchTargetStyle, { alignItems: "center", justifyContent: "center", paddingHorizontal: 8 }]}
-                        >
-                          <Text style={{ color: status["ok-ink"], fontSize: 16 * textScale, fontWeight: "700" }}>✕</Text>
-                        </Pressable>
-                      </View>
-                    ) : null}
+                    <MessageLine
+                      message={
+                        viewerSource.isPreview && previewNotice.closedWith === null
+                          ? "Preview only. Save Offline to keep a copy."
+                          : null
+                      }
+                      tone="quiet"
+                      closeLabel="Hide preview notice"
+                      onClose={() => previewNotice.hide()}
+                    />
                     <View
                       style={[
                         styles.pdfFrame,

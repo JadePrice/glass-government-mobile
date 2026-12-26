@@ -24,7 +24,7 @@ import {
 import { fetchLiveMatter } from "../../../src/data/legisSync";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../../../src/theme/ThemeContext";
 import type { Dossier, LiveMatterDetail } from "../../../src/types/contracts";
-import { StatusText } from "../../../src/components/StatusText";
+import { MessageLine } from "../../../src/components/MessageLine";
 
 function readParams(): { jurisdiction: string; id: string } {
   try {
@@ -339,16 +339,7 @@ export default function MatterDetailScreen() {
             ) : null}
           </View>
 
-          {actionMessage ? (
-            <StatusText
-              style={[
-                styles.feedback,
-                { color: status["ok-ink"], fontFamily: fontFamilies.display },
-              ]}
-            >
-              {actionMessage}
-            </StatusText>
-          ) : null}
+          <MessageLine message={actionMessage} autoHide onClose={() => setActionMessage(null)} />
         </View>
 
         {/* Sponsors */}

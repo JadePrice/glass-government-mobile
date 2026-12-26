@@ -21,6 +21,7 @@ import {
   isoDateParts,
   MeetingsCalendar,
 } from "../../../src/components/MeetingsCalendar";
+import { MessageLine } from "../../../src/components/MessageLine";
 import { renderNavIcon } from "../../../src/components/TabletNavRail";
 import { ZipFinderModal } from "../../../src/components/ZipFinderModal";
 import { meetingsToCsv, shareExportText } from "../../../src/data/dataExport";
@@ -239,6 +240,7 @@ export default function MeetingsScreen() {
   const [freshnessTime, setFreshnessTime] = useState<string | null>(null);
   const [freshnessMode, setFreshnessMode] = useState<SourceMode>("offline-export");
   const [liveGap, setLiveGap] = useState<string | null>(null);
+  const [liveGapClosed, setLiveGapClosed] = useState(false);
   const [loading, setLoading] = useState<boolean>(true);
   const [refreshing, setRefreshing] = useState<boolean>(false);
   const [zipVisible, setZipVisible] = useState<boolean>(false);
@@ -940,17 +942,15 @@ export default function MeetingsScreen() {
           </View>
         </View>
 
-        {liveGap ? (
+        {/* The line above always says how old the schedule is, so this can be closed. */}
+        {liveGap && !liveGapClosed ? (
           events.length > 0 ? (
-            <Text
-              accessibilityRole="text"
-              style={[
-                styles.freshnessNote,
-                { color: colors["ink-soft"], fontFamily: fontFamilies.body },
-              ]}
-            >
-              {liveGap}
-            </Text>
+            <MessageLine
+              message={liveGap}
+              tone="quiet"
+              closeLabel="Hide live status notice"
+              onClose={() => setLiveGapClosed(true)}
+            />
           ) : (
             <GapBanner kind="unavailable" subject="Live status" reason={liveGap} />
           )

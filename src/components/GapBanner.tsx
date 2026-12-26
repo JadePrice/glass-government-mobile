@@ -1,6 +1,6 @@
 import React from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { useTheme, useScaledStyles } from "../theme/ThemeContext";
+import { Pressable, StyleSheet, Text, View } from "react-native";
+import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
 
 export type GapBannerKind = "unavailable" | "none_listed";
 
@@ -8,9 +8,11 @@ export interface GapBannerProps {
   kind: GapBannerKind;
   subject?: string;
   reason?: string | null;
+  /** For passing trouble only, never for a gap in the record itself. */
+  onClose?: () => void;
 }
 
-export function GapBanner({ kind, subject, reason }: GapBannerProps) {
+export function GapBanner({ kind, subject, reason, onClose }: GapBannerProps) {
   const styles = useScaledStyles(baseStyles);
   const { colors, status, radii, fontFamilies } = useTheme();
 
@@ -51,54 +53,26 @@ export function GapBanner({ kind, subject, reason }: GapBannerProps) {
   }
 
   return (
-    <View
-      style={[
-        styles.banner,
-        containerStyle,
-        { borderRadius: radii.radius },
-      ]}
-      accessibilityRole="text"
-      accessibilityLabel={`${headingText}. ${bodyText}`}
-    >
-      <View style={styles.row}>
-        <View
-          style={[
-            styles.tag,
-            {
-              borderColor: isUnavailable ? status["warn-border"] : colors.rule,
-              backgroundColor: isUnavailable ? colors.surface : colors["page-bg"],
-              borderRadius: radii.radiusPill,
-            },
-          ]}
-        >
-          <Text
-            style={[
-              styles.tagText,
-              { color: titleColor, fontFamily: fontFamilies.display },
-            ]}
-          >
-            {statusLabel}
-          </Text>
-        </View>
-        {subject ? (
-          <Text
-            style={[
-              styles.subject,
-              { color: titleColor, fontFamily: fontFamilies.display },
-            ]}
-          >
-            {subject}
-          </Text>
-        ) : null}
-      </View>
-      <Text
-        style={[
-          styles.reason,
-          { color: bodyColor, fontFamily: fontFamilies.body },
-        ]}
+    <View style={[styles.banner, containerStyle, { borderRadius: radii.radius }]}>
+      <View
+        style={styles.words}
+        accessible
+        accessibilityRole="text"
+        accessibilityLabel={`${headingText}. ${bodyText}`}
       >
-        {bodyText}
-      </Text>
+        <Text style={[styles.subject, { color: titleColor, fontFamily: fontFamilies.display }]}>{headingText}</Text>
+        <Text style={[styles.reason, { color: bodyColor, fontFamily: fontFamilies.body }]}>{bodyText}</Text>
+      </View>
+      {onClose ? (
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={`Hide ${subject ?? "unavailable"} notice`}
+          onPress={onClose}
+          style={[minTouchTargetStyle, styles.close]}
+        >
+          <Text style={[styles.subject, { color: titleColor }]}>✕</Text>
+        </Pressable>
+      ) : null}
     </View>
   );
 }
@@ -106,26 +80,20 @@ export function GapBanner({ kind, subject, reason }: GapBannerProps) {
 const baseStyles = StyleSheet.create({
   banner: {
     borderWidth: 1,
-    padding: 12,
-    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    gap: 8,
     marginVertical: 6,
-  },
-  row: {
     flexDirection: "row",
     alignItems: "center",
-    flexWrap: "wrap",
-    gap: 8,
   },
-  tag: {
-    borderWidth: 1,
-    paddingHorizontal: 8,
-    paddingVertical: 2,
+  words: {
+    flex: 1,
+    gap: 2,
   },
-  tagText: {
-    fontSize: 12,
-    fontWeight: "700",
-    textTransform: "uppercase",
-    letterSpacing: 0.5,
+  close: {
+    alignItems: "center",
+    justifyContent: "center",
   },
   subject: {
     fontSize: 14,
