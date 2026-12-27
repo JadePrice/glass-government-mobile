@@ -18,7 +18,7 @@ The app only fetches from two sites we run (`src/data/allowlist.ts`):
 - `glassgovernment.org`: the Reading Room catalog and files, power maps, meeting feeds, and the calendar feed.
 - `legis.glassgovernment.org`: live meeting, agenda, vote and legislation data.
 
-Links to official sources (Legistar, city and county sites, archive.org, foiafriend.org) open in a browser window. The app does not fetch them, but those sites see your visit.
+Links to official sources (Legistar, city and county sites, archive.org, foiafriend.org) and our YouTube, Facebook and Instagram pages open in a browser window. The app does not fetch them, but those sites see your visit.
 
 ## The one thing you can choose to send: your address
 

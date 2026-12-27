@@ -5,6 +5,7 @@ import { BrandMark } from "../src/components/BrandMark";
 import { FeedsAndExportsSheet } from "../src/components/FeedsAndExportsSheet";
 import { OnboardingModal } from "../src/components/OnboardingModal";
 import { WebsiteLink } from "../src/components/WebsiteLink";
+import { SOCIAL_LINKS } from "../src/data/allowlist";
 import { WipeLocalDataSection } from "../src/components/WipeLocalDataSection";
 import { DevBridgeSection } from "../src/dev";
 import { getAppDb } from "../src/data/db";
@@ -406,6 +407,14 @@ export default function SettingsScreen() {
         </Text>
         <View style={styles.row}>
           <WebsiteLink label="Visit glassgovernment.org" />
+          {SOCIAL_LINKS.map((link) => (
+            <WebsiteLink
+              key={link.name}
+              url={link.url}
+              label={link.name}
+              accessibilityHint={`Opens the Glass Government ${link.name} page in your browser.`}
+            />
+          ))}
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Privacy & data"

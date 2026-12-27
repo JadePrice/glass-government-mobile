@@ -6,6 +6,9 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+### Added
+- Settings now links to Glass Government on YouTube, Facebook and Instagram. They open in your browser.
+
 ### Changed
 - The privacy policy now says the app keeps recent previews of records you opened on your device, along with any records you save offline.
 
