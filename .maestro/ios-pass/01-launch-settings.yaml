@@ -17,6 +17,12 @@ name: "01 first launch, welcome screen shows once, Settings version"
 - takeScreenshot: 00-launch-library
 - tapOn: "Settings"
 - scrollUntilVisible:
+    element: "Instagram"
+    direction: DOWN
+- assertVisible: "YouTube"
+- assertVisible: "Facebook"
+- takeScreenshot: 01-settings-social-links
+- scrollUntilVisible:
     element: "Version .*"
     direction: DOWN
 - takeScreenshot: 01-settings-version
