@@ -25,6 +25,7 @@ import {
   ReadAloudBar,
   type ReadAloudVoiceOption,
 } from "../../src/components/ReadAloudBar";
+import { ListenParagraphs } from "../../src/components/ListenParagraphs";
 import { openReader, useFocusEffectSafe } from "../../src/reader/nav";
 import { resolveViewerSource } from "../../src/reader/viewerSource";
 import { savedCopyCheckLine, tidyRecordSummary } from "../../src/data/libraryView";
@@ -565,14 +566,13 @@ export default function RecordDetailScreen() {
       return;
     }
 
-    if (!st || st.slug !== record.slug || st.totalPages !== pages.length) {
-      ctrl.loadDocument?.({
-        slug: record.slug,
-        title: record.title,
-        pages,
-        startPage: currentPage,
-      });
-    }
+    // Always reload: the last run may have started partway down a page or been "this page only".
+    ctrl.loadDocument?.({
+      slug: record.slug,
+      title: record.title,
+      pages,
+      startPage: currentPage,
+    });
     void ctrl.play?.(currentPage);
   };
 
@@ -1515,6 +1515,14 @@ export default function RecordDetailScreen() {
               onNextPage={handleNextAudioPage}
               onSelectRate={handleSelectRate}
               onSelectVoice={handleSelectVoice}
+            />
+          ) : null}
+          {mode === "listen" && currentPageEntry?.text?.trim() ? (
+            <ListenParagraphs
+              text={currentPageEntry.text}
+              fontSize={textFontSize}
+              lineHeightScale={lineHeightScale}
+              onPick={(i) => startListening(currentPage, i, false)}
             />
           ) : null}
         </ContentGate>

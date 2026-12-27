@@ -16,7 +16,18 @@ jest.mock(
   { virtual: true },
 );
 
+jest.mock("../../modules/tts-media-session", () => ({
+  speakPage: jest.fn(async () => undefined),
+  pause: jest.fn(async () => undefined),
+  resume: jest.fn(async () => undefined),
+  stop: jest.fn(async () => undefined),
+  setRate: jest.fn(async () => undefined),
+  getVoices: jest.fn(async () => []),
+  addListener: jest.fn(() => ({ remove: () => undefined })),
+}));
+
 import ReaderScreen from "../../app/read/[slug]";
+import { readAloudController } from "../../src/audio/readAloudController";
 
 function verifiedRecord(slug: string, title: string): StoredRecord {
   return {
@@ -84,5 +95,39 @@ describe("ReaderScreen non-OCR total pages and slug reset", () => {
 
     await fireEvent.press(screen.getByRole("button", { name: "Cite this page" }));
     expect(screen.getByTestId("cite-page-line").props.children).toBe("Page 1");
+  });
+});
+
+describe("ReaderScreen read aloud", () => {
+  const pages = [
+    { n: 1, provenance: "ocr" as const, text: "First.\n\nSecond." },
+    { n: 2, provenance: "ocr" as const, text: "Page two." },
+  ];
+  const button = (name: string) => screen.getByRole("button", { name });
+
+  it("starts at the top of the page, keeps its place on pause, and moves the voice with the page", async () => {
+    const loadDocument = jest.spyOn(readAloudController, "loadDocument");
+    const pause = jest.spyOn(readAloudController, "pause");
+    const resume = jest.spyOn(readAloudController, "resume");
+    const goToPage = jest.spyOn(readAloudController, "goToPage");
+    const loadRecord = async (slug: string) => ({ record: verifiedRecord(slug, "Aloud"), pages });
+    await render(<ReaderScreen slug="aloud" page={null} loadRecord={loadRecord} />);
+    await screen.findByText("Aloud");
+    await fireEvent.press(button("Read aloud"));
+
+    await fireEvent.press(button("Play reading aloud"));
+    expect(loadDocument).toHaveBeenCalledTimes(1);
+    expect((loadDocument.mock.calls[0][0] as unknown as { pages: typeof pages }).pages[0].text).toBe(pages[0].text);
+
+    await fireEvent.press(button("Pause reading aloud"));
+    expect(pause).toHaveBeenCalledTimes(1);
+    await fireEvent.press(button("Play reading aloud"));
+    expect(resume).toHaveBeenCalledTimes(1);
+    expect(loadDocument).toHaveBeenCalledTimes(1);
+
+    // The player sits above the document, which has its own Next page button.
+    await fireEvent.press(screen.getAllByRole("button", { name: "Next page" })[0]);
+    expect(goToPage).toHaveBeenCalledWith(2);
+    await act(async () => readAloudController.stop());
   });
 });
