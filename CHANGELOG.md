@@ -6,6 +6,8 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ## [Unreleased]
 
+## [0.4.7] - 2026-12-27
+
 ### Added
 - Settings now links to Glass Government on YouTube, Facebook and Instagram. They open in your browser.
 - The **Listen** tab shows the page's text. Tap a paragraph to start listening there.
