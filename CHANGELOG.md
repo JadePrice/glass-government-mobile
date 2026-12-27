@@ -8,9 +8,14 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ### Added
 - Settings now links to Glass Government on YouTube, Facebook and Instagram. They open in your browser.
+- The **Listen** tab shows the page's text. Tap a paragraph to start listening there.
 
 ### Changed
+- Read aloud uses the usual play, pause, skip and stop symbols instead of words.
 - The privacy policy now says the app keeps recent previews of records you opened on your device, along with any records you save offline.
+
+### Fixed
+- Full-screen reader: **Read aloud** no longer skips the first paragraph of a page, pausing keeps your place, and the skip buttons move the voice along with the page.
 
 ## [0.4.6] - 2026-12-26
 

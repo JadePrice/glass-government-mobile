@@ -27,3 +27,25 @@ name: "08 Read aloud: plays, survives the Home button, pauses"
 # Closing and reopening the app must not start it again.
 - runFlow: _wait-library.yaml
 - assertNotVisible: "Pause reading aloud"
+# The Listen tab: tapping a paragraph starts reading there.
+- runFlow: _open-aclu.yaml
+- scrollUntilVisible:
+    element: "Listen view"
+    direction: UP
+- tapOn: "Listen view"
+- scrollUntilVisible:
+    element:
+      id: "listen-paragraph-0"
+    direction: DOWN
+    visibilityPercentage: 30
+- takeScreenshot: 31-listen-paragraphs
+- tapOn:
+    id: "listen-paragraph-0"
+- scrollUntilVisible:
+    element: "Pause reading aloud"
+    direction: UP
+- takeScreenshot: 32-listen-playing
+- tapOn: "Pause reading aloud"
+- extendedWaitUntil:
+    visible: "Play reading aloud"
+    timeout: 10000

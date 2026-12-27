@@ -20,8 +20,7 @@ import { getRecord, getRecordPages, setLastReadPage } from "../../src/data/roomS
 import { CitePanel } from "../../src/reader/CitePanel";
 import { citePage, type PageCite } from "../../src/reader/contracts/cite";
 import { Fallback, type FallbackAction } from "../../src/reader/Fallback";
-import { pagesStartingAt } from "../../src/audio/listenFrom";
-import { readAloudController } from "../../src/audio/readAloudController";
+import { readAloudController, type ReadAloudState } from "../../src/audio/readAloudController";
 import { ReadAloudBar, type ReadAloudVoiceOption } from "../../src/components/ReadAloudBar";
 import { SearchPanel } from "../../src/reader/SearchPanel";
 import { goBack, recordPath, useRouteParams } from "../../src/reader/nav";
@@ -246,12 +245,14 @@ export default function ReaderScreen(props: ReaderScreenProps) {
   const pageEntry = useCallback((n: number) => pages.find((p) => p.n === n), [pages]);
 
   useEffect(() => {
-    return readAloudController.subscribe((snap) => {
+    const sync = (snap: ReadAloudState) => {
       // Another record may be the one playing.
       setIsPlaying(snap.status === "playing" && (!snap.slug || snap.slug === slug));
       setTtsRate(snap.rate);
       setTtsVoiceId(snap.voiceId);
-    });
+    };
+    sync(readAloudController.getState()); // it may already be playing from the record screen
+    return readAloudController.subscribe(sync);
   }, [slug]);
 
   useEffect(() => {
@@ -263,17 +264,31 @@ export default function ReaderScreen(props: ReaderScreenProps) {
       .catch(() => {});
   }, []);
 
+  const pausedOnPage = useRef<number | null>(null);
+  const skipToPage = (n: number) => {
+    setJumpTo((j) => ({ page: n, seq: (j?.seq ?? 0) + 1 }));
+    if (isPlaying) void readAloudController.goToPage(n);
+  };
+
   const handleTogglePlay = useCallback(async () => {
     if (!record || pages.length === 0) return;
     if (isPlaying) {
-      await readAloudController.stop();
+      pausedOnPage.current = currentPage;
+      await readAloudController.pause();
       return;
     }
-    const queue = pagesStartingAt(pages, currentPage, 1);
+    // Pick up where it paused, unless the reader has moved to another page since.
+    const st = readAloudController.getState();
+    const moved = pausedOnPage.current !== null && pausedOnPage.current !== currentPage;
+    pausedOnPage.current = null;
+    if (st.status === "paused" && st.slug === record.slug && !moved) {
+      await readAloudController.resume();
+      return;
+    }
     readAloudController.loadDocument({
       slug: record.slug,
       title: record.title,
-      pages: queue,
+      pages,
       startPage: currentPage,
     });
     await readAloudController.play(currentPage);
@@ -555,8 +570,8 @@ export default function ReaderScreen(props: ReaderScreenProps) {
           voices={ttsVoices}
           disabled={pages.length === 0}
           onTogglePlay={() => void handleTogglePlay()}
-          onPrevPage={() => setJumpTo((j) => ({ page: Math.max(1, currentPage - 1), seq: (j?.seq ?? 0) + 1 }))}
-          onNextPage={() => setJumpTo((j) => ({ page: Math.min(pages.length, currentPage + 1), seq: (j?.seq ?? 0) + 1 }))}
+          onPrevPage={() => skipToPage(Math.max(1, currentPage - 1))}
+          onNextPage={() => skipToPage(Math.min(pages.length, currentPage + 1))}
           onSelectRate={(r) => {
             setTtsRate(r);
             void readAloudController.setRate(r);

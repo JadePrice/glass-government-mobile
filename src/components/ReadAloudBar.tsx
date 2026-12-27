@@ -2,6 +2,7 @@ import React, { useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { MACHINE_AUDIO_DISCLAIMER } from "../audio/readAloudController";
 import { minTouchTargetStyle, useTheme, useScaledStyles } from "../theme/ThemeContext";
+import { renderNavIcon } from "./TabletNavRail";
 
 export const READ_ALOUD_SPEEDS = [0.75, 1.0, 1.25, 1.5] as const;
 
@@ -45,7 +46,7 @@ export function ReadAloudBar({
   onSelectVoice,
 }: ReadAloudBarProps) {
   const styles = useScaledStyles(baseStyles);
-  const { colors, status, radii, fontFamilies, activeButtonStyle } = useTheme();
+  const { colors, status, radii, fontFamilies, activeButtonStyle, textScale } = useTheme();
   const [showVoices, setShowVoices] = useState(false);
 
   const disclaimer =
@@ -118,14 +119,7 @@ export function ReadAloudBar({
             },
           ]}
         >
-          <Text
-            style={[
-              styles.controlBtnText,
-              { color: colors.ink, fontFamily: fontFamilies.display },
-            ]}
-          >
-            Previous
-          </Text>
+          {renderNavIcon("play-skip-back", colors.ink, 22 * textScale)}
         </Pressable>
 
         <Pressable
@@ -144,15 +138,7 @@ export function ReadAloudBar({
             },
           ]}
         >
-          <Text
-            style={[
-              styles.playBtnText,
-              activeButtonStyle.text,
-              { fontFamily: fontFamilies.display },
-            ]}
-          >
-            {isPlaying ? "Pause" : "Play"}
-          </Text>
+          {renderNavIcon(isPlaying ? "pause" : "play", activeButtonStyle.text.color, 26 * textScale)}
         </Pressable>
 
         <Pressable
@@ -172,14 +158,7 @@ export function ReadAloudBar({
             },
           ]}
         >
-          <Text
-            style={[
-              styles.controlBtnText,
-              { color: colors.ink, fontFamily: fontFamilies.display },
-            ]}
-          >
-            Next
-          </Text>
+          {renderNavIcon("play-skip-forward", colors.ink, 22 * textScale)}
         </Pressable>
       </View>
 
@@ -340,10 +319,6 @@ const baseStyles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  controlBtnText: {
-    fontSize: 14,
-    fontWeight: "600",
-  },
   playBtn: {
     flex: 1,
     borderWidth: 1,
@@ -351,10 +326,6 @@ const baseStyles = StyleSheet.create({
     paddingVertical: 10,
     alignItems: "center",
     justifyContent: "center",
-  },
-  playBtnText: {
-    fontSize: 15,
-    fontWeight: "700",
   },
   pageIndicator: {
     fontSize: 13,

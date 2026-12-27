@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { Pressable, StyleSheet, View } from "react-native";
 import {
   readAloudController as defaultController,
   type ReadAloudController,
   type ReadAloudState,
 } from "../audio/readAloudController";
 import { minTouchTargetStyle, useTheme } from "../theme/ThemeContext";
+import { renderNavIcon } from "./TabletNavRail";
 
 /**
  * Listen keeps playing after you leave the record (on purpose: it also keeps
@@ -18,7 +19,7 @@ export function NowReadingControls({
 }: {
   controller?: Pick<ReadAloudController, "subscribe" | "getState" | "pause" | "resume" | "stop">;
 }) {
-  const { colors, radii, fontFamilies, textScale } = useTheme();
+  const { colors, radii, textScale } = useTheme();
   const [state, setState] = useState<ReadAloudState>(() => controller.getState());
 
   useEffect(() => controller.subscribe(setState), [controller]);
@@ -27,7 +28,7 @@ export function NowReadingControls({
 
   const playing = state.status === "playing";
   const title = state.title || "this record";
-  const button = (label: string, a11y: string, onPress: () => void) => (
+  const button = (icon: string, a11y: string, onPress: () => void) => (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={a11y}
@@ -38,18 +39,18 @@ export function NowReadingControls({
         { borderColor: colors.rule, backgroundColor: colors.surface, borderRadius: radii.radius },
       ]}
     >
-      <Text style={{ color: colors.ink, fontFamily: fontFamilies.display, fontSize: 14 * textScale, fontWeight: "700" }}>{label}</Text>
+      {renderNavIcon(icon, colors.ink, 20 * textScale)}
     </Pressable>
   );
 
   return (
     <View style={styles.row} testID="now-reading-controls">
       {button(
-        playing ? "Pause" : "Resume",
+        playing ? "pause" : "play",
         playing ? `Pause reading ${title}` : `Resume reading ${title}`,
         () => void (playing ? controller.pause() : controller.resume()),
       )}
-      {button("Stop", `Stop reading ${title}`, () => void controller.stop())}
+      {button("stop", `Stop reading ${title}`, () => void controller.stop())}
     </View>
   );
 }
