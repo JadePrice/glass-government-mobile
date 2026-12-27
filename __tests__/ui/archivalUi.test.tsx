@@ -671,6 +671,34 @@ describe("ReadAloudBar & FreshnessLine", () => {
     expect(onSelectRate).toHaveBeenCalledWith(1.25);
   });
 
+  it("keeps speed and voice behind More in the compact player", async () => {
+    let renderer!: TestRenderer.ReactTestRenderer;
+    await act(async () => {
+      renderer = TestRenderer.create(
+        <ThemeProvider initialMode="light">
+          <ReadAloudBar
+            compact
+            isPlaying={false}
+            currentPage={1}
+            totalPages={3}
+            rate={1.0}
+            onTogglePlay={() => {}}
+            onPrevPage={() => {}}
+            onNextPage={() => {}}
+            onSelectRate={() => {}}
+          />
+        </ThemeProvider>,
+      );
+    });
+    expect(collectText(renderer.root)).toContain("Machine-read audio");
+    expect(renderer.root.findAllByProps({ accessibilityLabel: "Speed 1.25x" })).toHaveLength(0);
+    const more = findButtonByLabel(renderer.root, "More: speed and voice");
+    assertMinTouchTarget(more);
+    await act(async () => more.props.onPress());
+    assertMinTouchTarget(findButtonByLabel(renderer.root, "Speed 1.25x"));
+    expect(collectText(renderer.root)).toContain("Verify quotes against the original document.");
+  });
+
   it("renders FreshnessLine mode badges cleanly", async () => {
     let renderer!: TestRenderer.ReactTestRenderer;
     await act(async () => {

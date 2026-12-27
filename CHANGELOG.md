@@ -12,6 +12,7 @@ Write notes under **Unreleased** as changes land, in plain words a tester can ch
 
 ### Changed
 - Read aloud uses the usual play, pause, skip and stop symbols instead of words.
+- Full-screen reader: the read-aloud player is one row, so more of the page stays in view. Speed and voice are under **More**.
 - The privacy policy now says the app keeps recent previews of records you opened on your device, along with any records you save offline.
 
 ### Fixed
