@@ -15,6 +15,13 @@ const ALLOWED_EXTERNAL_DOMAINS = [
   "foiafriend.org",
 ] as const;
 
+/** Glass Government's own social pages. Matched as whole addresses, so the rest of each site stays blocked. */
+export const SOCIAL_LINKS = [
+  { name: "YouTube", url: "https://www.youtube.com/@glassgovernment" },
+  { name: "Facebook", url: "https://www.facebook.com/profile.php?id=61590588741687" },
+  { name: "Instagram", url: "https://www.instagram.com/glass_government/" },
+] as const;
+
 const ALLOWED_MAILTO_ADDRESSES = new Set([
   "info@glassgovernment.org",
   "county_board_recipients@danecounty.gov",
@@ -142,6 +149,10 @@ export function isAllowedExternalUrl(url: string): boolean {
   }
   if (parsed.username || parsed.password || parsed.port) {
     return false;
+  }
+
+  if (SOCIAL_LINKS.some((link) => link.url === trimmed)) {
+    return true;
   }
 
   const host = parsed.hostname.toLowerCase();

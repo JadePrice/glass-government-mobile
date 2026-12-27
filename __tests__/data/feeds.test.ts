@@ -1,4 +1,4 @@
-import { isAllowedExternalUrl } from "../../src/data/allowlist";
+import { isAllowedExternalUrl, SOCIAL_LINKS } from "../../src/data/allowlist";
 import {
   agendasAtomUrl,
   bodyAtomUrl,
@@ -15,6 +15,15 @@ describe("upstream feeds and website links", () => {
     for (const f of STATIC_UPSTREAM_FEEDS) {
       expect(isAllowedExternalUrl(f.url)).toBe(true);
     }
+  });
+
+  it("allows our own social pages but nothing else on those sites", () => {
+    for (const link of SOCIAL_LINKS) {
+      expect(isAllowedExternalUrl(link.url)).toBe(true);
+    }
+    expect(isAllowedExternalUrl("https://www.youtube.com/@someoneelse")).toBe(false);
+    expect(isAllowedExternalUrl("https://www.facebook.com/profile.php?id=1")).toBe(false);
+    expect(isAllowedExternalUrl("https://www.instagram.com/someoneelse/")).toBe(false);
   });
 
   it("builds valid allowlisted Legiskit Atom feed URLs", () => {
