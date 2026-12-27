@@ -562,6 +562,7 @@ export default function ReaderScreen(props: ReaderScreenProps) {
       )}
       {!fullScreen && listenOpen && pages.length > 0 ? (
         <ReadAloudBar
+          compact
           isPlaying={isPlaying}
           currentPage={currentPage}
           totalPages={pages.length}

@@ -13,6 +13,10 @@ name: "08 Read aloud: plays, survives the Home button, pauses"
     visible: "Pause reading aloud"
     timeout: 20000
 - takeScreenshot: 30-read-aloud-playing
+- tapOn: "More: speed and voice"
+- assertVisible: "Speed 1.25x"
+- takeScreenshot: 30b-read-aloud-more
+- tapOn: "Hide speed and voice"
 # Leave the app and come back: still playing, and the button still says so.
 - pressKey: Home
 - launchApp:
